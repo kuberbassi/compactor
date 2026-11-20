@@ -320,3 +320,190 @@
 #simple-nav .nav-private svg {
   color: #151615 !important;
 }
+
+/* ArtCraft Centered Orbital Hero, Seamless 1px Hairline Grid & Scroll Ruler */
+.dashboard-v2__hero--artcraft {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  min-height: 44rem !important;
+  padding: 8rem 1.5rem 5rem !important;
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-v2__hero-copy--centered {
+  max-width: 44rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+}
+
+.artcraft-wordmark {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4.5vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #ffffff;
+  text-transform: uppercase;
+  margin-bottom: 0.75rem;
+}
+
+.dashboard-v2__hero-copy--centered h1 {
+  font-size: clamp(2.1rem, 3.4vw, 3.2rem) !important;
+  max-width: 22ch !important;
+  margin: 0.25rem 0 1.15rem !important;
+}
+
+.dashboard-v2__hero-copy--centered > p {
+  max-width: 34rem !important;
+  margin-inline: auto !important;
+}
+
+.dashboard-v2__hero-copy--centered .dashboard-v2__hero-actions,
+.dashboard-v2__hero-copy--centered .dashboard-v2__proof {
+  justify-content: center !important;
+}
+
+/* Concentric Orbital Rings & Floating Tool Badges */
+.artcraft-orbit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.artcraft-orbit__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.85;
+}
+
+.artcraft-orbit__badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.6rem 0.32rem 0.32rem;
+  background: rgba(21, 22, 21, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.artcraft-orbit__badge-icon {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.artcraft-orbit__badge-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #ececed;
+}
+
+@media (max-width: 900px) {
+  .artcraft-orbit__badge {
+    display: none;
+  }
+}
+
+/* Seamless 1px Architectural Hairline Grid for Tool Lineup */
+.dashboard-v2__grid {
+  gap: 1px !important;
+  background: rgba(255, 255, 255, 0.11) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+}
+
+.dashboard-v2__grid .tool-card-v2 {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #151615 !important;
+  min-height: 16.5rem;
+}
+
+.dashboard-v2__grid .tool-card-v2:hover {
+  background: #1c1d1c !important;
+  box-shadow: none !important;
+}
+
+/* Solid White Active Nav Item (ArtCraft Top Bar Style) */
+#simple-nav .nav-desktop__trigger.bg-zinc-800 {
+  background: #ececed !important;
+  color: #151615 !important;
+  border-bottom-color: transparent !important;
+  font-weight: 600 !important;
+}
+
+/* Right-Edge Architectural Scroll Ruler */
+.artcraft-ruler {
+  position: fixed;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1rem;
+  pointer-events: auto;
+}
+
+.artcraft-ruler__ticks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.artcraft-ruler__ticks span {
+  width: 6px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.artcraft-ruler__ticks span.is-major {
+  width: 14px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.artcraft-ruler__nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.artcraft-ruler__nav button {
+  background: transparent;
+  border: 0;
+  padding: 0.1rem 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.34);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.artcraft-ruler__nav button:hover,
+.artcraft-ruler__nav button.is-active {
+  color: #ffffff;
+}
+
+@media (max-width: 1180px) {
+  .artcraft-ruler {
+    display: none;
+  }
+}
