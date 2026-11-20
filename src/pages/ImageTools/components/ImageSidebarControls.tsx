@@ -7,6 +7,7 @@ import { CompressionPresetSelector } from '../../../components/Common/Compressio
 import type { CompressionPreset } from '../../../utils/batch';
 import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToolsConfig';
 import { detectDocumentContours } from '../../../utils/imageContours';
+import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetection';
 
 export interface ImageSidebarControlsProps {
   activeTab: ImageTabId;
@@ -88,6 +89,9 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   const rotation = activeSettings?.rotation ?? 0;
   const format = activeSettings?.format ?? 'preserve';
   const grayscale = activeSettings?.grayscale ?? false;
+  const blurRegions = activeSettings?.blurRegions ?? [];
+  const [detectingFaces, setDetectingFaces] = React.useState(false);
+  const [faceDetectNote, setFaceDetectNote] = React.useState<string | null>(null);
 
   const getFormatLabel = (fmt: string) => {
     switch (fmt) {
@@ -603,6 +607,161 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     onCheckedChange={checked => updateSetting('halftoneInvert', checked)}
                   />
                 </label>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-white/10">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-white uppercase tracking-wider">Privacy &amp; Face Blur</span>
+              {blurRegions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSetting('blurRegions', []);
+                    setFaceDetectNote(null);
+                  }}
+                  className="text-[10px] text-zinc-400 hover:text-white transition-colors"
+                >
+                  Clear ({blurRegions.length})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={detectingFaces || !imageRef.current}
+                onClick={async () => {
+                  const img = imageRef.current;
+                  if (!img) return;
+                  setDetectingFaces(true);
+                  setFaceDetectNote(null);
+                  try {
+                    const detected = await detectFacesInImage(img, {
+                      style: blurRegions[0]?.style ?? 'pixelate',
+                      strength: blurRegions[0]?.strength ?? 14,
+                    });
+                    if (detected.length > 0) {
+                      updateSetting('blurRegions', detected);
+                      setFaceDetectNote(`Detected ${detected.length} face region${detected.length === 1 ? '' : 's'}.`);
+                    } else {
+                      setFaceDetectNote('No faces auto-detected — add a manual box below.');
+                    }
+                  } finally {
+                    setDetectingFaces(false);
+                  }
+                }}
+                className="py-2 px-2.5 rounded-lg border border-white/15 bg-zinc-900/70 hover:bg-zinc-800 text-[11px] font-semibold text-zinc-100 disabled:opacity-50 transition-colors"
+              >
+                {detectingFaces ? 'Scanning...' : 'Auto-Detect Faces'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextRegion: BlurRegion = {
+                    id: `manual-${Date.now().toString(36)}`,
+                    leftPct: 35,
+                    topPct: 35,
+                    widthPct: 30,
+                    heightPct: 25,
+                    style: blurRegions[0]?.style ?? 'pixelate',
+                    strength: blurRegions[0]?.strength ?? 14,
+                  };
+                  updateSetting('blurRegions', [...blurRegions, nextRegion]);
+                  setFaceDetectNote(null);
+                }}
+                className="py-2 px-2.5 rounded-lg border border-white/10 bg-zinc-900/50 hover:bg-zinc-800 text-[11px] font-semibold text-zinc-200 transition-colors"
+              >
+                + Manual Blur Box
+              </button>
+            </div>
+
+            {faceDetectNote && (
+              <p className="text-[10px] text-zinc-400">{faceDetectNote}</p>
+            )}
+
+            {blurRegions.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-1.5">
+                  {(['pixelate', 'blur'] as const).map(styleOption => {
+                    const active = (blurRegions[0]?.style ?? 'pixelate') === styleOption;
+                    return (
+                      <button
+                        key={styleOption}
+                        type="button"
+                        onClick={() => {
+                          updateSetting(
+                            'blurRegions',
+                            blurRegions.map(r => ({ ...r, style: styleOption })),
+                          );
+                        }}
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                          active
+                            ? 'bg-zinc-100 text-zinc-900 border-zinc-100'
+                            : 'bg-zinc-900/50 text-zinc-300 border-white/10 hover:bg-zinc-800'
+                        }`}
+                      >
+                        {styleOption === 'pixelate' ? 'Pixelate' : 'Smooth Blur'}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
+                  {blurRegions.map((region, idx) => (
+                    <div
+                      key={region.id}
+                      className="p-2 rounded-lg border border-white/10 bg-zinc-950/50 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between text-[10px] text-zinc-300 font-semibold">
+                        <span>Region #{idx + 1}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSetting(
+                              'blurRegions',
+                              blurRegions.filter(r => r.id !== region.id),
+                            )
+                          }
+                          className="text-zinc-500 hover:text-red-400"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1 text-[10px]">
+                        {(
+                          [
+                            ['X%', 'leftPct'],
+                            ['Y%', 'topPct'],
+                            ['W%', 'widthPct'],
+                            ['H%', 'heightPct'],
+                          ] as const
+                        ).map(([label, field]) => (
+                          <label key={field} className="block text-zinc-400">
+                            {label}
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={Math.round(region[field])}
+                              onChange={e => {
+                                const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                updateSetting(
+                                  'blurRegions',
+                                  blurRegions.map(r =>
+                                    r.id === region.id ? { ...r, [field]: val } : r,
+                                  ),
+                                );
+                              }}
+                              className="mt-0.5 w-full rounded border border-white/10 bg-zinc-900 px-1 py-0.5 text-[10px] text-zinc-200"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

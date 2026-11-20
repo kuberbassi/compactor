@@ -1,3 +1,4 @@
+import type { BlurRegion } from '../../utils/faceDetection';
 import { 
   Sliders,
   Crop as CropIcon, 
@@ -42,6 +43,7 @@ export interface FileSettings {
   scanEnhanceMode: 'none' | 'smart-contrast' | 'crisp-bw' | 'halftone';
   halftoneDotSize: number;
   halftoneInvert: boolean;
+  blurRegions?: BlurRegion[];
 }
 
 export const IMAGE_TABS = [

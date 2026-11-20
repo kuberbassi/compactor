@@ -2,6 +2,7 @@
  * Utility helper for image compression, resizing, and format conversion
  */
 import { encodeJpegWithRust, encodePngWithRust, loadRustCore } from './rustCore';
+import type { BlurRegion } from './faceDetection';
 
 export interface ImageProcessOptions {
   quality: number; // 0.1 to 1.0
@@ -22,6 +23,7 @@ export interface ImageProcessOptions {
   cropWidthPct?: number;
   cropHeightPct?: number;
   pixelateBox?: { leftPct: number; topPct: number; widthPct: number; heightPct: number; pixelSize?: number };
+  blurRegions?: BlurRegion[];
   watermarkText?: string;
   watermarkOpacity?: number;
 }
@@ -266,24 +268,90 @@ export const processImage = async (
   ctx.restore();
   drawWatermark(ctx, canvas.width, canvas.height);
 
-  // 3. Pixelating Blur Censorship Brush Overlay
-  if (options.pixelateBox && options.pixelateBox.widthPct > 0 && options.pixelateBox.heightPct > 0) {
-    const pxSize = options.pixelateBox.pixelSize || 14;
-    const pxLeft = (options.pixelateBox.leftPct / 100) * canvas.width;
-    const pxTop = (options.pixelateBox.topPct / 100) * canvas.height;
-    const pxWidth = (options.pixelateBox.widthPct / 100) * canvas.width;
-    const pxHeight = (options.pixelateBox.heightPct / 100) * canvas.height;
+  const applyBlurRegionsToCanvas = (
+    targetCtx: CanvasRenderingContext2D,
+    canvasW: number,
+    canvasH: number,
+  ) => {
+    const regions: Array<{
+      leftPct: number;
+      topPct: number;
+      widthPct: number;
+      heightPct: number;
+      style: 'pixelate' | 'blur';
+      strength: number;
+    }> = [];
 
-    for (let x = pxLeft; x < pxLeft + pxWidth; x += pxSize) {
-      for (let y = pxTop; y < pxTop + pxHeight; y += pxSize) {
-        const w = Math.min(pxSize, pxLeft + pxWidth - x);
-        const h = Math.min(pxSize, pxTop + pxHeight - y);
-        const data = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
-        ctx.fillStyle = `rgb(${data[0]}, ${data[1]}, ${data[2]})`;
-        ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+    if (options.pixelateBox && options.pixelateBox.widthPct > 0 && options.pixelateBox.heightPct > 0) {
+      regions.push({
+        leftPct: options.pixelateBox.leftPct,
+        topPct: options.pixelateBox.topPct,
+        widthPct: options.pixelateBox.widthPct,
+        heightPct: options.pixelateBox.heightPct,
+        style: 'pixelate',
+        strength: options.pixelateBox.pixelSize || 14,
+      });
+    }
+
+    if (options.blurRegions && options.blurRegions.length > 0) {
+      for (const region of options.blurRegions) {
+        if (region.widthPct > 0 && region.heightPct > 0) {
+          regions.push({
+            leftPct: region.leftPct,
+            topPct: region.topPct,
+            widthPct: region.widthPct,
+            heightPct: region.heightPct,
+            style: region.style || 'pixelate',
+            strength: region.strength || 14,
+          });
+        }
       }
     }
-  }
+
+    for (const region of regions) {
+      const pxLeft = Math.max(0, (region.leftPct / 100) * canvasW);
+      const pxTop = Math.max(0, (region.topPct / 100) * canvasH);
+      const pxWidth = Math.min(canvasW - pxLeft, (region.widthPct / 100) * canvasW);
+      const pxHeight = Math.min(canvasH - pxTop, (region.heightPct / 100) * canvasH);
+      if (pxWidth <= 1 || pxHeight <= 1) continue;
+
+      if (region.style === 'blur') {
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = Math.max(1, Math.ceil(pxWidth));
+        tempCanvas.height = Math.max(1, Math.ceil(pxHeight));
+        const tempCtx = tempCanvas.getContext('2d');
+        if (tempCtx) {
+          tempCtx.filter = `blur(${Math.max(4, region.strength)}px)`;
+          tempCtx.drawImage(
+            targetCtx.canvas,
+            pxLeft,
+            pxTop,
+            pxWidth,
+            pxHeight,
+            0,
+            0,
+            tempCanvas.width,
+            tempCanvas.height,
+          );
+          targetCtx.drawImage(tempCanvas, pxLeft, pxTop, pxWidth, pxHeight);
+        }
+      } else {
+        const pxSize = Math.max(4, region.strength);
+        for (let x = pxLeft; x < pxLeft + pxWidth; x += pxSize) {
+          for (let y = pxTop; y < pxTop + pxHeight; y += pxSize) {
+            const w = Math.min(pxSize, pxLeft + pxWidth - x);
+            const h = Math.min(pxSize, pxTop + pxHeight - y);
+            const data = targetCtx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+            targetCtx.fillStyle = `rgb(${data[0]}, ${data[1]}, ${data[2]})`;
+            targetCtx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+          }
+        }
+      }
+    }
+  };
+
+  // 3. Pixelating / Gaussian Blur Privacy Regions
+  applyBlurRegionsToCanvas(ctx, canvas.width, canvas.height);
 
   let finalFormat = options.format === 'preserve' || options.format === 'original'
     ? file.type
@@ -337,24 +405,7 @@ export const processImage = async (
 
     cCtx.restore();
     drawWatermark(cCtx, cvs.width, cvs.height);
-
-    if (options.pixelateBox && options.pixelateBox.widthPct > 0 && options.pixelateBox.heightPct > 0) {
-      const pxSize = options.pixelateBox.pixelSize || 14;
-      const pxLeft = (options.pixelateBox.leftPct / 100) * cvs.width;
-      const pxTop = (options.pixelateBox.topPct / 100) * cvs.height;
-      const pxWidth = (options.pixelateBox.widthPct / 100) * cvs.width;
-      const pxHeight = (options.pixelateBox.heightPct / 100) * cvs.height;
-
-      for (let x = pxLeft; x < pxLeft + pxWidth; x += pxSize) {
-        for (let y = pxTop; y < pxTop + pxHeight; y += pxSize) {
-          const w = Math.min(pxSize, pxLeft + pxWidth - x);
-          const h = Math.min(pxSize, pxTop + pxHeight - y);
-          const data = cCtx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
-          cCtx.fillStyle = `rgb(${data[0]}, ${data[1]}, ${data[2]})`;
-          cCtx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
-        }
-      }
-    }
+    applyBlurRegionsToCanvas(cCtx, cvs.width, cvs.height);
 
     return { cvs, scaledW, scaledH };
   };
@@ -410,7 +461,9 @@ export const processImage = async (
     (options.cropAspect && options.cropAspect !== 'none') ||
     (options.cropWidthPct !== undefined && options.cropWidthPct < 100) ||
     (options.cropHeightPct !== undefined && options.cropHeightPct < 100) ||
-    (options.pixelateBox && options.pixelateBox.widthPct > 0) || options.watermarkText?.trim()
+    (options.pixelateBox && options.pixelateBox.widthPct > 0) ||
+    Boolean(options.blurRegions?.length) ||
+    options.watermarkText?.trim()
   );
 
   if (isTargetSizeSet) {
@@ -528,6 +581,7 @@ export const processImage = async (
       (options.cropAspect && options.cropAspect !== 'none') ||
       (options.grayscale) ||
       (options.pixelateBox && options.pixelateBox.widthPct > 0) ||
+      Boolean(options.blurRegions?.length) ||
       Boolean(options.watermarkText?.trim());
 
     // If result is >= original file size, force compression by stepping down quality / scale

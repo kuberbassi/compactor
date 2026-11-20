@@ -681,6 +681,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           rotation: s.rotation, flipH: s.flipH, flipV: s.flipV,
           cropAspect: s.cropApplied ? s.cropAspect : undefined,
           grayscale: s.grayscale,
+          blurRegions: s.blurRegions,
           cropLeftPct: s.cropApplied ? s.cropLeftPct : undefined,
           cropTopPct: s.cropApplied ? s.cropTopPct : undefined,
           cropWidthPct: s.cropApplied ? s.cropWidthPct : undefined,
@@ -1276,6 +1277,24 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         onLoad={measureImage}
                       />
                     )}
+
+                    {/* Live privacy & face blur region preview overlays */}
+                    {activeSettings?.blurRegions && activeSettings.blurRegions.length > 0 && activeSettings.blurRegions.map((region, idx) => (
+                      <div
+                        key={region.id}
+                        aria-label={`Blur region ${idx + 1}`}
+                        className="absolute pointer-events-none border border-emerald-400/80 rounded-sm"
+                        style={{
+                          left: `${region.leftPct}%`,
+                          top: `${region.topPct}%`,
+                          width: `${region.widthPct}%`,
+                          height: `${region.heightPct}%`,
+                          backdropFilter: `blur(${Math.max(4, Math.round(region.strength * 0.7))}px)`,
+                          backgroundColor: region.style === 'pixelate' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.08)',
+                          zIndex: 15,
+                        }}
+                      />
+                    ))}
 
                     {/* Manual visual crop bounding box overlay */}
                     {activeTab === 'crop' && imageRect && !cropApplied && (
