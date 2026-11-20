@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Crop, Download, FileMinus2, FileText, Hash, LoaderCircle, PanelLeft, PanelLeftClose, RotateCcw, RotateCw, Trash2, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Crop, FileMinus2, FileText, Hash, LoaderCircle, PanelLeft, PanelLeftClose, RotateCcw, RotateCw, Trash2, ZoomIn } from 'lucide-react';
 import { SlideCommit } from '../../../components/SlideCommit';
 import { formatBytes } from '../../../utils/image';
 import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
