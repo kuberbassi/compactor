@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
+import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 interface MarkdownEditorProps {
   initialContent?: string;
@@ -41,21 +42,33 @@ function ViewModeButton({ mode, activeMode, label, Icon, onSelect }: {
   </button>;
 }
 
-function FormattingButton({ label, Icon, onClick, tone }: {
+function FormattingButton({ label, Icon, onClick, tone, shortcut }: {
   label: string;
   Icon: LucideIcon;
   onClick: () => void;
   tone?: 'danger';
+  shortcut?: string;
 }) {
-  return <button
-    type="button"
-    onClick={onClick}
-    className={`markdown-format-button ${tone ? `is-${tone}` : ''}`}
-    title={label}
-    aria-label={label}
-  >
-    <Icon aria-hidden="true" />
-  </button>;
+  return (
+    <WarmTooltip
+      content={label}
+      shortcut={shortcut}
+      side="bottom"
+      surfaceColor="#1e1f1e"
+      inkColor="#ffffff"
+      size="sm"
+      radius={6}
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        className={`markdown-format-button ${tone ? `is-${tone}` : ''}`}
+        aria-label={label}
+      >
+        <Icon aria-hidden="true" />
+      </button>
+    </WarmTooltip>
+  );
 }
 
 function ToolbarDivider() {
@@ -455,39 +468,41 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       </div>
 
       {/* Rich Formatting Toolbar */}
-      <div className="markdown-editor__formatting border-b border-[var(--border-color)] bg-[var(--surface-color)] px-6 py-2 flex items-center gap-1 overflow-x-auto text-[var(--text-secondary)]" aria-label="Markdown formatting toolbar">
-        <FormattingButton label="Bold (**text**)" Icon={Bold} onClick={() => insertFormatting('**', '**', 'bold text')} />
-        <FormattingButton label="Italic (*text*)" Icon={Italic} onClick={() => insertFormatting('*', '*', 'italic text')} />
-        <FormattingButton label="Strikethrough (~~text~~)" Icon={Strikethrough} onClick={() => insertFormatting('~~', '~~', 'strikethrough')} />
-        <FormattingButton label="Inline code (`code`)" Icon={Code} onClick={() => insertFormatting('`', '`', 'code')} />
-        <ToolbarDivider />
-        <FormattingButton label="Heading 1" Icon={Heading1} onClick={() => insertLinePrefix('# ')} />
-        <FormattingButton label="Heading 2" Icon={Heading2} onClick={() => insertLinePrefix('## ')} />
-        <FormattingButton label="Heading 3" Icon={Heading3} onClick={() => insertLinePrefix('### ')} />
-        <FormattingButton label="Heading 4" Icon={Heading4} onClick={() => insertLinePrefix('#### ')} />
-        <ToolbarDivider />
-        <FormattingButton label="Bulleted list" Icon={List} onClick={() => insertLinePrefix('- ')} />
-        <FormattingButton label="Numbered list" Icon={ListOrdered} onClick={() => insertLinePrefix('1. ')} />
-        <FormattingButton label="Task checklist" Icon={CheckSquare} onClick={() => insertLinePrefix('- [ ] ')} />
-        <ToolbarDivider />
-        <FormattingButton label="Blockquote" Icon={Quote} onClick={() => insertLinePrefix('> ')} />
-        <FormattingButton label="Code block" Icon={Terminal} onClick={() => insertFormatting('\n```typescript\n', '\n```\n', '// code here')} />
-        <FormattingButton label="Table" Icon={TableIcon} onClick={insertTable} />
-        <ToolbarDivider />
-        <FormattingButton label="Link" Icon={LinkIcon} onClick={() => insertFormatting('[', '](https://example.com)', 'link text')} />
-        <FormattingButton label="Image" Icon={ImageIcon} onClick={() => insertFormatting('![', '](https://example.com/image.png)', 'alt text')} />
-        <FormattingButton label="Horizontal rule" Icon={Minus} onClick={() => insertFormatting('\n---\n')} />
-        <ToolbarDivider />
-        <FormattingButton label="Clear Markdown" Icon={Eraser} tone="danger" onClick={() => setMarkdown('')} />
-        {viewMode !== 'edit' && <WorkspaceZoomControls
-          value={previewZoom}
-          onChange={setPreviewZoom}
-          min={60}
-          max={250}
-          step={10}
-          className="markdown-preview-zoom"
-        />}
-      </div>
+      <WarmTooltipGroup delay={200} warmWindow={400}>
+        <div className="markdown-editor__formatting border-b border-[var(--border-color)] bg-[var(--surface-color)] px-6 py-2 flex items-center gap-1 overflow-x-auto text-[var(--text-secondary)]" aria-label="Markdown formatting toolbar">
+          <FormattingButton label="Bold" shortcut="Ctrl+B" Icon={Bold} onClick={() => insertFormatting('**', '**', 'bold text')} />
+          <FormattingButton label="Italic" shortcut="Ctrl+I" Icon={Italic} onClick={() => insertFormatting('*', '*', 'italic text')} />
+          <FormattingButton label="Strikethrough" Icon={Strikethrough} onClick={() => insertFormatting('~~', '~~', 'strikethrough')} />
+          <FormattingButton label="Inline code" shortcut="`" Icon={Code} onClick={() => insertFormatting('`', '`', 'code')} />
+          <ToolbarDivider />
+          <FormattingButton label="Heading 1" shortcut="# " Icon={Heading1} onClick={() => insertLinePrefix('# ')} />
+          <FormattingButton label="Heading 2" shortcut="## " Icon={Heading2} onClick={() => insertLinePrefix('## ')} />
+          <FormattingButton label="Heading 3" shortcut="### " Icon={Heading3} onClick={() => insertLinePrefix('### ')} />
+          <FormattingButton label="Heading 4" shortcut="#### " Icon={Heading4} onClick={() => insertLinePrefix('#### ')} />
+          <ToolbarDivider />
+          <FormattingButton label="Bulleted list" shortcut="- " Icon={List} onClick={() => insertLinePrefix('- ')} />
+          <FormattingButton label="Numbered list" shortcut="1. " Icon={ListOrdered} onClick={() => insertLinePrefix('1. ')} />
+          <FormattingButton label="Task checklist" shortcut="- [ ] " Icon={CheckSquare} onClick={() => insertLinePrefix('- [ ] ')} />
+          <ToolbarDivider />
+          <FormattingButton label="Blockquote" shortcut="> " Icon={Quote} onClick={() => insertLinePrefix('> ')} />
+          <FormattingButton label="Code block" shortcut="```" Icon={Terminal} onClick={() => insertFormatting('\n```typescript\n', '\n```\n', '// code here')} />
+          <FormattingButton label="Table" Icon={TableIcon} onClick={insertTable} />
+          <ToolbarDivider />
+          <FormattingButton label="Link" shortcut="Ctrl+K" Icon={LinkIcon} onClick={() => insertFormatting('[', '](https://example.com)', 'link text')} />
+          <FormattingButton label="Image" Icon={ImageIcon} onClick={() => insertFormatting('![', '](https://example.com/image.png)', 'alt text')} />
+          <FormattingButton label="Horizontal rule" shortcut="---" Icon={Minus} onClick={() => insertFormatting('\n---\n')} />
+          <ToolbarDivider />
+          <FormattingButton label="Clear Markdown" Icon={Eraser} tone="danger" onClick={() => setMarkdown('')} />
+          {viewMode !== 'edit' && <WorkspaceZoomControls
+            value={previewZoom}
+            onChange={setPreviewZoom}
+            min={60}
+            max={250}
+            step={10}
+            className="markdown-preview-zoom"
+          />}
+        </div>
+      </WarmTooltipGroup>
 
       {/* Main Workspace */}
       <div className={`markdown-editor__workspace markdown-editor__workspace--${viewMode} flex-1 flex flex-col md:flex-row overflow-hidden relative`}>
