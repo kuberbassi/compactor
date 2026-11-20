@@ -6755,3 +6755,89 @@ body {
 .result-download-action {
   border-radius: 2px !important;
 }
+
+/* Sharp Elektron Hardware Consistency across Sections, Footer, Modals & Tool Workbenches */
+.dashboard-v2__finder > div > span,
+.dashboard-v2__section-heading > div > span,
+.dashboard-v2__privacy > div > span {
+  color: #9da1ab !important;
+  font-family: var(--font-mono);
+}
+
+.dashboard-v2__privacy-mark {
+  border-radius: 2px !important;
+  border: 1px solid rgba(44, 229, 131, 0.28);
+  background: rgba(44, 229, 131, 0.06) !important;
+  color: var(--hw-led-green) !important;
+}
+
+.dashboard-v2__privacy-list {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.dashboard-v2__privacy-list svg {
+  color: var(--hw-led-green) !important;
+}
+
+.footer-v2 {
+  background: #080809 !important;
+  border-top: 1px solid var(--hw-border) !important;
+}
+
+.footer-v2__lead h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  color: var(--hw-text);
+}
+
+.footer-v2__local {
+  border-radius: 2px !important;
+  border-color: rgba(44, 229, 131, 0.25) !important;
+  background: rgba(44, 229, 131, 0.05) !important;
+}
+
+.footer-v2__nav h3,
+.footer-v2__bottom {
+  font-family: var(--font-mono);
+}
+
+/* Tool Pages & Workbenches */
+.tool-layout__header {
+  border-bottom: 1px solid var(--hw-border);
+  padding-bottom: 1.25rem;
+}
+
+.tool-layout__copy h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.tool-layout__badge,
+.tool-mode-switcher,
+.tool-mode-switcher button,
+.upload-dropzone,
+.workbench-sidebar,
+.workbench-stage {
+  border-radius: 2px !important;
+}
+
+.upload-dropzone {
+  border-color: var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone--active {
+  border-color: var(--hw-text) !important;
+  background: var(--hw-surface-elevated) !important;
+}
+
+/* Command Palette */
+.command-palette__dialog,
+.command-palette__input,
+.command-palette__item {
+  border-radius: 2px !important;
+}

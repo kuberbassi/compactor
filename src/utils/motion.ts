@@ -1,4 +1,7 @@
 import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+let scrollTriggerRegistered = false;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -14,6 +17,11 @@ export function prefersReducedMotion(): boolean {
 export function mountDashboardMotion(root: HTMLElement | null): () => void {
   if (!root || prefersReducedMotion()) {
     return () => undefined;
+  }
+
+  if (!scrollTriggerRegistered) {
+    gsap.registerPlugin(ScrollTrigger);
+    scrollTriggerRegistered = true;
   }
 
   const cleanups: Array<() => void> = [];
@@ -139,6 +147,29 @@ export function mountDashboardMotion(root: HTMLElement | null): () => void {
         stage.removeEventListener('pointerleave', onLeave);
       });
     }
+
+    // 6. Scroll-triggered editorial section reveals (/ 01, / 02, / 03)
+    const editorialSections = root.querySelectorAll(
+      '.dashboard-v2__finder, .dashboard-v2__library, .dashboard-v2__privacy',
+    );
+    editorialSections.forEach((section) => {
+      gsap.fromTo(
+        section,
+        { y: 22, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.55,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: section,
+            start: 'top 88%',
+            once: true,
+          },
+        },
+      );
+    });
   }, root);
 
   return () => {
