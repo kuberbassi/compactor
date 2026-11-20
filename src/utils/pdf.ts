@@ -2,6 +2,7 @@ import { PDFDocument, rgb, StandardFonts, PDFPage, degrees as pdfLibDegrees } fr
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF } from '@pdfsmaller/pdf-decrypt';
 import { extractRealPdfMarkdown, renderPdfPagesToImages } from './pdfRenderer';
+import { compressPdfStructuralWithRust } from './rustCore';
 
 const isPdfEncryptionError = (error: unknown): boolean => {
   const candidate = error as { name?: string; message?: string };
@@ -364,35 +365,144 @@ export const imagesToPdf = async (
 /**
  * Compress PDF by re-saving with object streams enabled
  */
+export interface PdfCompressOptions {
+  preset?: 'light' | 'balanced' | 'maximum';
+  mode?: 'lossless' | 'dpi' | 'target';
+  dpi?: number;
+  jpegQuality?: number;
+  targetSizeKB?: number;
+  removeMetadata?: boolean;
+}
+
+const buildRasterCompressedPdf = async (
+  file: File,
+  sourceBuffer: ArrayBuffer,
+  dpi: number,
+  jpegQuality: number,
+  removeMetadata?: boolean
+): Promise<Blob> => {
+  const renderedPages = await renderPdfPagesToImages(file, 'jpg', dpi / 72, jpegQuality);
+  const source = await PDFDocument.load(sourceBuffer, { ignoreEncryption: true });
+  const output = await PDFDocument.create();
+
+  try {
+    for (let index = 0; index < renderedPages.length; index += 1) {
+      const rendered = renderedPages[index];
+      const sourcePage = source.getPage(index);
+      const { width, height } = sourcePage.getSize();
+      const image = await output.embedJpg(await rendered.blob.arrayBuffer());
+      const page = output.addPage([width, height]);
+      page.drawImage(image, { x: 0, y: 0, width, height });
+    }
+    if (removeMetadata) {
+      output.setTitle('');
+      output.setAuthor('');
+      output.setSubject('');
+      output.setKeywords([]);
+    } else {
+      output.setTitle(file.name.replace(/\.pdf$/i, ''));
+    }
+    output.setCreator('Compactor');
+    output.setProducer('Compactor');
+    const bytes = await output.save({ useObjectStreams: true });
+    return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+  } finally {
+    renderedPages.forEach(page => URL.revokeObjectURL(page.url));
+  }
+};
+
 export const compressPdf = async (
   file: File,
-  options: {
-    preset?: 'light' | 'balanced' | 'maximum';
-    removeMetadata?: boolean;
-  } = {}
+  options: PdfCompressOptions = {}
 ): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await PDFDocument.load(arrayBuffer);
-  if (options.removeMetadata) {
-    pdf.setTitle('');
-    pdf.setAuthor('');
-    pdf.setSubject('');
-    pdf.setKeywords([]);
-    pdf.setProducer('Compactor');
-    pdf.setCreator('Compactor');
-  }
-  const pdfBytes = await pdf.save({
-    useObjectStreams: options.preset !== 'light',
-    addDefaultPage: false,
-    updateFieldAppearances: false,
-  });
-  const optimized = new Blob([pdfBytes as any], { type: 'application/pdf' });
+  const mode = options.mode ?? 'lossless';
 
-  // Re-encoding an already optimized PDF can occasionally add a few bytes.
-  // Never make a user's document larger while calling the operation compression.
-  return optimized.size < file.size
-    ? optimized
-    : file.slice(0, file.size, 'application/pdf');
+  const runStructural = async (): Promise<Blob> => {
+    if (options.preset !== 'light') {
+      const rustBlob = await compressPdfStructuralWithRust(new Uint8Array(arrayBuffer), Boolean(options.removeMetadata));
+      if (rustBlob && rustBlob.size < file.size) {
+        return rustBlob;
+      }
+    }
+    const pdf = await PDFDocument.load(arrayBuffer);
+    if (options.removeMetadata) {
+      pdf.setTitle('');
+      pdf.setAuthor('');
+      pdf.setSubject('');
+      pdf.setKeywords([]);
+      pdf.setProducer('Compactor');
+      pdf.setCreator('Compactor');
+    }
+    const pdfBytes = await pdf.save({
+      useObjectStreams: options.preset !== 'light',
+      addDefaultPage: false,
+      updateFieldAppearances: false,
+    });
+    const optimized = new Blob([pdfBytes as any], { type: 'application/pdf' });
+    return optimized.size < file.size
+      ? optimized
+      : file.slice(0, file.size, 'application/pdf');
+  };
+
+  if (mode === 'lossless') {
+    return runStructural();
+  }
+
+  if (mode === 'dpi') {
+    const dpi = Math.max(50, Math.min(300, Math.round(options.dpi ?? 150)));
+    const defaultQ = options.preset === 'light' ? 0.88 : options.preset === 'maximum' ? 0.65 : 0.78;
+    const jpegQuality = options.jpegQuality ?? defaultQ;
+    const rasterized = await buildRasterCompressedPdf(file, arrayBuffer, dpi, jpegQuality, options.removeMetadata);
+    return rasterized.size < file.size
+      ? rasterized
+      : runStructural();
+  }
+
+  // Target size mode (e.g. 100 KB / 200 KB govt portal limits)
+  const targetKB = Math.max(10, options.targetSizeKB ?? 200);
+  const targetBytes = targetKB * 1024;
+
+  // Try lossless first if it already meets the target
+  const structural = await runStructural();
+  if (structural.size <= targetBytes) {
+    return structural;
+  }
+
+  // Efficiency-first DPI + quality search: keep DPI sharp, lower JPEG quality before dropping DPI
+  const dpiSteps = [150, 120, 96, 72, 56];
+  let bestBlob: Blob | null = null;
+
+  for (const dpi of dpiSteps) {
+    const floorBlob = await buildRasterCompressedPdf(file, arrayBuffer, dpi, 0.5, options.removeMetadata);
+    if (floorBlob.size > targetBytes) {
+      bestBlob = floorBlob;
+      continue;
+    }
+
+    // This DPI fits at 0.50 quality — binary search higher quality for maximum text sharpness
+    let lowQ = 0.5;
+    let highQ = 0.88;
+    bestBlob = floorBlob;
+    for (let iter = 0; iter < 4; iter += 1) {
+      const midQ = (lowQ + highQ) / 2;
+      const candidate = await buildRasterCompressedPdf(file, arrayBuffer, dpi, midQ, options.removeMetadata);
+      if (candidate.size <= targetBytes) {
+        bestBlob = candidate;
+        lowQ = midQ;
+      } else {
+        highQ = midQ;
+      }
+    }
+    return bestBlob;
+  }
+
+  // Final fallback at lowest DPI & lower quality
+  const minBlob = await buildRasterCompressedPdf(file, arrayBuffer, 56, 0.35, options.removeMetadata);
+  if (minBlob.size <= targetBytes) {
+    return minBlob;
+  }
+  throw new Error(`Could not compress PDF under ${targetKB} KB while keeping pages legible. Try a slightly larger target or split pages first.`);
 };
 
 /**

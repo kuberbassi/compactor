@@ -21,6 +21,12 @@ export interface PdfCompressPanelProps {
   multipleFiles: PdfFileInfo[];
   compressionPreset: CompressionPreset;
   setCompressionPreset: (preset: CompressionPreset) => void;
+  compressionMode?: 'lossless' | 'dpi' | 'target';
+  setCompressionMode?: (mode: 'lossless' | 'dpi' | 'target') => void;
+  compressionDpi?: number;
+  setCompressionDpi?: (dpi: number) => void;
+  compressionTargetKB?: number;
+  setCompressionTargetKB?: (kb: number) => void;
   removeCompressionMetadata: boolean;
   setRemoveCompressionMetadata: (remove: boolean) => void;
   draggedQueueIndex: number | null;
@@ -37,6 +43,12 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
   multipleFiles,
   compressionPreset,
   setCompressionPreset,
+  compressionMode = 'lossless',
+  setCompressionMode,
+  compressionDpi = 150,
+  setCompressionDpi,
+  compressionTargetKB = 200,
+  setCompressionTargetKB,
   removeCompressionMetadata,
   setRemoveCompressionMetadata,
   draggedQueueIndex,
@@ -246,15 +258,118 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
 
               {/* Compression Configuration */}
               <div className="pt-3 border-t border-white/10 space-y-3">
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                    Compression preset
-                  </span>
-                  <CompressionPresetSelector
-                    value={compressionPreset}
-                    onChange={setCompressionPreset}
-                  />
-                </div>
+                {setCompressionMode && (
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                      Compression mode
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {([
+                        { id: 'lossless', label: 'Vector' },
+                        { id: 'dpi', label: 'DPI' },
+                        { id: 'target', label: 'Target KB' },
+                      ] as const).map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setCompressionMode(opt.id)}
+                          className={`h-8 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            compressionMode === opt.id
+                              ? 'bg-white text-zinc-950 border-white shadow-sm'
+                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {compressionMode === 'dpi' && setCompressionDpi && (
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                      Target DPI ({compressionDpi} DPI)
+                    </span>
+                    <div className="grid grid-cols-5 gap-1">
+                      {[72, 96, 150, 200, 300].map(dpiVal => (
+                        <button
+                          key={dpiVal}
+                          type="button"
+                          onClick={() => setCompressionDpi(dpiVal)}
+                          className={`h-7 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                            compressionDpi === dpiVal
+                              ? 'bg-white text-zinc-950 border-white'
+                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                          }`}
+                        >
+                          {dpiVal}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-zinc-500 leading-relaxed">
+                      150 DPI is ideal for crisp text on government portals with 70–90% smaller scans.
+                    </p>
+                  </div>
+                )}
+
+                {compressionMode === 'target' && setCompressionTargetKB && (
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                      Max size limit (KB)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={10}
+                        max={50000}
+                        value={compressionTargetKB}
+                        onChange={e => {
+                          const val = parseInt(e.target.value, 10);
+                          if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
+                        }}
+                        className="w-full h-8 px-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-zinc-500"
+                      />
+                      <span className="text-[11px] font-bold text-zinc-500 shrink-0">KB</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { label: '100 KB', kb: 100 },
+                        { label: '200 KB', kb: 200 },
+                        { label: '500 KB', kb: 500 },
+                        { label: '1 MB', kb: 1024 },
+                      ].map(preset => (
+                        <button
+                          key={preset.kb}
+                          type="button"
+                          onClick={() => setCompressionTargetKB(preset.kb)}
+                          className={`h-7 rounded-md text-[10px] font-semibold border transition-all cursor-pointer ${
+                            compressionTargetKB === preset.kb
+                              ? 'bg-white text-zinc-950 border-white'
+                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-zinc-500 leading-relaxed">
+                      Auto-tunes JPEG quality before lowering DPI to keep text maximally legible.
+                    </p>
+                  </div>
+                )}
+
+                {compressionMode !== 'target' && (
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                      Compression preset
+                    </span>
+                    <CompressionPresetSelector
+                      value={compressionPreset}
+                      onChange={setCompressionPreset}
+                    />
+                  </div>
+                )}
 
                 <label className="flex items-center justify-between text-xs text-zinc-300 hover:text-white cursor-pointer select-none py-1">
                   <span>Strip metadata</span>

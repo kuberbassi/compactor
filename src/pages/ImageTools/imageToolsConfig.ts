@@ -15,7 +15,8 @@ export interface FileSettings {
   format: string;
   maxWidth: string;
   maxHeight: string;
-  compressMethod: 'auto' | 'target';
+  compressMethod: 'auto' | 'dpi' | 'target';
+  dpi: number;
   targetSize: string;
   targetUnit: 'KB' | 'MB';
   aspectRatioLocked: boolean;
@@ -63,6 +64,7 @@ export const DEFAULT_FILE_SETTINGS: FileSettings = {
   maxWidth: '',
   maxHeight: '',
   compressMethod: 'auto',
+  dpi: 150,
   targetSize: '500',
   targetUnit: 'KB',
   aspectRatioLocked: true,

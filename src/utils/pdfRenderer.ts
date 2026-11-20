@@ -174,7 +174,7 @@ export const extractRealPdfMarkdown = async (file: File): Promise<string> => {
 export const renderPdfPagesToImages = async (
   file: File,
   format: 'png' | 'jpg' = 'png',
-  dpiScale: number = 2.5
+  dpiScale: number = 2.5, jpegQuality: number = 0.95
 ): Promise<{ pageNumber: number; blob: Blob; url: string }[]> => {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ 
@@ -203,7 +203,7 @@ export const renderPdfPagesToImages = async (
 
       const mime = format === 'png' ? 'image/png' : 'image/jpeg';
       const blob = await new Promise<Blob>((resolve) => {
-        canvas.toBlob((b) => resolve(b!), mime, 0.95);
+        canvas.toBlob((b) => resolve(b!), mime, format === 'jpg' ? Math.max(0.1, Math.min(1, jpegQuality)) : 0.95);
       });
 
       results.push({

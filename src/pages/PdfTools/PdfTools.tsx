@@ -90,9 +90,10 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
   const compressionResultsOwnerRef = useRef(createObjectUrlOwner<CompressionResult[]>([], results =>
     results.flatMap(result => result.url ? [result.url] : [])
   ));
-  const [compressionPreset, setCompressionPreset] = useState<CompressionPreset>(() =>
-    loadSetting('compactor_pdf_compression_preset', 'balanced')
-  );
+  const [compressionPreset, setCompressionPreset] = useState<CompressionPreset>(() => loadSetting('compactor_pdf_compression_preset', 'balanced'));
+  const [compressionMode, setCompressionMode] = useState<'lossless' | 'dpi' | 'target'>(() => loadSetting('compactor_pdf_compression_mode', 'lossless'));
+  const [compressionDpi, setCompressionDpi] = useState<number>(() => loadSetting('compactor_pdf_compression_dpi', 150));
+  const [compressionTargetKB, setCompressionTargetKB] = useState<number>(() => loadSetting('compactor_pdf_compression_target_kb', 200));
   const [removeCompressionMetadata, setRemoveCompressionMetadata] = useState(() =>
     loadSetting('compactor_pdf_remove_metadata', true)
   );
@@ -106,8 +107,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
 
   useEffect(() => {
     saveSetting('compactor_pdf_compression_preset', compressionPreset);
+    saveSetting('compactor_pdf_compression_mode', compressionMode);
+    saveSetting('compactor_pdf_compression_dpi', compressionDpi);
+    saveSetting('compactor_pdf_compression_target_kb', compressionTargetKB);
     saveSetting('compactor_pdf_remove_metadata', removeCompressionMetadata);
-  }, [compressionPreset, removeCompressionMetadata]);
+  }, [compressionPreset, compressionMode, compressionDpi, compressionTargetKB, removeCompressionMetadata]);
 
   // Page Organizer state
   const [pagesList, setPagesList] = useState<PageItem[]>([]);
@@ -601,6 +605,9 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
       try {
         const blob = await compressPdf(file, {
           preset: compressionPreset,
+          mode: compressionMode,
+          dpi: compressionDpi,
+          targetSizeKB: compressionTargetKB,
           removeMetadata: removeCompressionMetadata,
         });
         results.push({
@@ -640,6 +647,9 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
     try {
       const blob = await compressPdf(source, {
         preset: compressionPreset,
+        mode: compressionMode,
+        dpi: compressionDpi,
+        targetSizeKB: compressionTargetKB,
         removeMetadata: removeCompressionMetadata,
       });
       const replacement: CompressionResult = {
@@ -1187,6 +1197,12 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     multipleFiles={multipleFiles}
                     compressionPreset={compressionPreset}
                     setCompressionPreset={setCompressionPreset}
+                    compressionMode={compressionMode}
+                    setCompressionMode={setCompressionMode}
+                    compressionDpi={compressionDpi}
+                    setCompressionDpi={setCompressionDpi}
+                    compressionTargetKB={compressionTargetKB}
+                    setCompressionTargetKB={setCompressionTargetKB}
                     removeCompressionMetadata={removeCompressionMetadata}
                     setRemoveCompressionMetadata={setRemoveCompressionMetadata}
                     draggedQueueIndex={draggedQueueIndex}

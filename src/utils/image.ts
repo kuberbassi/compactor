@@ -1,6 +1,7 @@
 /**
  * Utility helper for image compression, resizing, and format conversion
  */
+import { encodeJpegWithRust, encodePngWithRust, loadRustCore } from './rustCore';
 
 export interface ImageProcessOptions {
   quality: number; // 0.1 to 1.0
@@ -8,6 +9,8 @@ export interface ImageProcessOptions {
   maxHeight?: number;
   format?: string; // 'image/jpeg' | 'image/png' | 'image/webp'
   targetSizeKB?: number;
+  dpi?: number;
+  downsampleByDpi?: boolean;
   rotation?: number; // 0, 90, 180, 270
   flipH?: boolean;
   flipV?: boolean;
@@ -53,6 +56,56 @@ export const loadImage = (file: File): Promise<HTMLImageElement> => {
     
     img.src = url;
   });
+};
+
+/**
+ * Embeds or updates the JFIF APP0 DPI density header inside a JPEG Blob.
+ */
+export const setJpegDpi = async (blob: Blob, dpi: number): Promise<Blob> => {
+  const safeDpi = Math.max(1, Math.min(65535, Math.round(dpi)));
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) {
+    return blob;
+  }
+
+  const hi = (safeDpi >> 8) & 0xff;
+  const lo = safeDpi & 0xff;
+
+  // Existing JFIF APP0 segment immediately after SOI
+  if (
+    buf.length >= 20 &&
+    buf[2] === 0xff &&
+    buf[3] === 0xe0 &&
+    buf[6] === 0x4a && // 'J'
+    buf[7] === 0x46 && // 'F'
+    buf[8] === 0x49 && // 'I'
+    buf[9] === 0x46 && // 'F'
+    buf[10] === 0x00
+  ) {
+    const out = new Uint8Array(buf);
+    out[13] = 1; // units = dots per inch
+    out[14] = hi;
+    out[15] = lo;
+    out[16] = hi;
+    out[17] = lo;
+    return new Blob([out], { type: 'image/jpeg' });
+  }
+
+  // Insert a minimal 18-byte JFIF APP0 header right after SOI (FF D8)
+  const jfif = new Uint8Array([
+    0xff, 0xe0, 0x00, 0x10,
+    0x4a, 0x46, 0x49, 0x46, 0x00, // JFIF\0
+    0x01, 0x01,                   // version 1.1
+    0x01,                         // units = DPI
+    hi, lo,                       // Xdensity
+    hi, lo,                       // Ydensity
+    0x00, 0x00,                   // no thumbnail
+  ]);
+  const out = new Uint8Array(buf.length + jfif.length);
+  out.set(buf.subarray(0, 2), 0);
+  out.set(jfif, 2);
+  out.set(buf.subarray(2), 2 + jfif.length);
+  return new Blob([out], { type: 'image/jpeg' });
 };
 
 /**
@@ -142,6 +195,16 @@ export const processImage = async (
   if (options.maxHeight && height > options.maxHeight) {
     width = Math.round((width * options.maxHeight) / height);
     height = options.maxHeight;
+  }
+
+  if (options.dpi && options.dpi > 0 && options.downsampleByDpi && !options.maxWidth && !options.maxHeight) {
+    const maxDpiEdge = Math.max(120, Math.round(options.dpi * 11.7));
+    const longEdge = Math.max(width, height);
+    if (longEdge > maxDpiEdge) {
+      const ratio = maxDpiEdge / longEdge;
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+    }
   }
 
   const rotation = options.rotation || 0;
@@ -293,10 +356,43 @@ export const processImage = async (
     return { cvs, scaledW, scaledH };
   };
 
-  const getBlobFromCanvas = (cvs: HTMLCanvasElement, fmt: string, q: number): Promise<Blob | null> => {
-    return new Promise((resolve) => {
+  const rustCoreReady =
+    outputFormat === 'image/png' || outputFormat === 'image/jpeg'
+      ? Boolean(await loadRustCore())
+      : false;
+  const rustPngReady = outputFormat === 'image/png' && rustCoreReady;
+
+  const getBlobFromCanvas = async (cvs: HTMLCanvasElement, fmt: string, q: number): Promise<Blob | null> => {
+    if ((fmt === 'image/png' || fmt === 'image/jpeg') && rustCoreReady) {
+      try {
+        const cCtx = cvs.getContext('2d');
+        if (cCtx) {
+          const imgData = cCtx.getImageData(0, 0, cvs.width, cvs.height);
+          const rustBlob =
+            fmt === 'image/png'
+              ? await encodePngWithRust(imgData.data, cvs.width, cvs.height, {
+                  quality: q,
+                  effort: 1,
+                  dither: true,
+                  dpi: options.dpi,
+                })
+              : await encodeJpegWithRust(imgData.data, cvs.width, cvs.height, {
+                  quality: q,
+                  dpi: options.dpi,
+                });
+          if (rustBlob) return rustBlob;
+        }
+      } catch {
+        // Fallback to native canvas.toBlob if getImageData or WASM encoding fails
+      }
+    }
+    const blob = await new Promise<Blob | null>((resolve) => {
       cvs.toBlob((b) => resolve(b), fmt, q);
     });
+    if (blob && fmt === 'image/jpeg' && options.dpi && options.dpi > 0) {
+      return setJpegDpi(blob, options.dpi);
+    }
+    return blob;
   };
 
   let finalWidth = width;
@@ -342,8 +438,8 @@ export const processImage = async (
         }
       }
     } else if (!finalBlob) {
-      // Step 1: If lossy, binary search quality first at 1.0 scale
-      if (isLossy) {
+      // Step 1: If lossy or Rust PNG quantization is active, binary search quality first at 1.0 scale
+      if (isLossy || rustPngReady) {
         let minQ = 0.05;
         let maxQ = options.quality;
         let bestQBlob: Blob | null = null;
@@ -405,9 +501,9 @@ export const processImage = async (
       }
     }
   } else {
-    // Automatic Compression Mode
+    // Automatic Compression Mode (Rust PNG quantizes palette without shrinking dimensions)
     let initialScale = 1.0;
-    if (outputFormat === 'image/png' && options.quality < 0.99) {
+    if (outputFormat === 'image/png' && !rustPngReady && options.quality < 0.99) {
       initialScale = Math.min(1.0, Math.sqrt(options.quality));
     }
 
@@ -435,7 +531,7 @@ export const processImage = async (
     if (finalBlob && finalBlob.size >= file.size) {
       let reducedBlob: Blob | null = null;
 
-      if (isLossy) {
+      if (isLossy || rustPngReady) {
         const stepQualities = [options.quality * 0.85, options.quality * 0.7, 0.5, 0.35, 0.2];
         for (const q of stepQualities) {
           const lowerBlob = await getBlobFromCanvas(autoCvs, outputFormat, q);

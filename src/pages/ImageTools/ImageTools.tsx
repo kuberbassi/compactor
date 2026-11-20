@@ -220,7 +220,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
   useEffect(() => setImageZoom(80), [activeIndex]);
 
-  const [compressMethod, setCompressMethod] = useState<'auto' | 'target'>('auto');
+  const [compressMethod, setCompressMethod] = useState<'auto' | 'dpi' | 'target'>('auto');
   const [targetSize, setTargetSize] = useState<string>('30');
   const [targetUnit, setTargetUnit] = useState<'KB' | 'MB'>('KB');
   const [quality, setQuality] = useState(80);
@@ -577,7 +577,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       try { const img = await loadImage(file); ow = img.naturalWidth; oh = img.naturalHeight; } catch {}
       newSettings.push({
         quality, format, maxWidth: ow ? ow.toString() : maxWidth,
-        maxHeight: oh ? oh.toString() : maxHeight, compressMethod, targetSize, targetUnit,
+        maxHeight: oh ? oh.toString() : maxHeight, compressMethod, dpi: 150, targetSize, targetUnit,
         aspectRatioLocked, origWidth: ow, origHeight: oh, rotation, flipH, flipV, cropAspect: 'full',
         grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
         watermarkText: '', watermarkPosition: 'center', watermarkOpacity: 0.4,
@@ -670,6 +670,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           maxWidth: s.maxWidth ? parseInt(s.maxWidth, 10) : undefined,
           maxHeight: s.maxHeight ? parseInt(s.maxHeight, 10) : undefined,
           targetSizeKB: s.compressMethod === 'target' ? targetSizeKB : undefined,
+          dpi: s.compressMethod === 'dpi' ? (s.dpi || 150) : undefined,
+          downsampleByDpi: s.compressMethod === 'dpi',
           rotation: s.rotation, flipH: s.flipH, flipV: s.flipV,
           cropAspect: s.cropApplied ? s.cropAspect : undefined,
           grayscale: s.grayscale,
