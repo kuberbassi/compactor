@@ -11,6 +11,7 @@ import { pathForTool, toolIdFromLocation, updateToolMetadata } from './config/to
 import { getProcessedCount, recordProcessedFiles } from './utils/counterStorage';
 import type { ProcessedCountSnapshot } from './utils/counterStorage';
 import { useLayoutMode } from './compact/hooks/useLayoutMode';
+import { mountSitewideGsapHovers } from './utils/motion';
 
 const VideoCompressor = lazy(() => import('./pages/VideoCompressor/VideoCompressor').then(m => ({ default: m.VideoCompressor })));
 const ImageTools = lazy(() => import('./pages/ImageTools/ImageTools').then(m => ({ default: m.ImageTools })));
@@ -31,6 +32,10 @@ function MainApp() {
   const seenFullPresentation = useRef(layoutMode === 'full');
   if (layoutMode === 'compact') seenCompactPresentation.current = true;
   else seenFullPresentation.current = true;
+
+  useEffect(() => {
+    return mountSitewideGsapHovers();
+  }, []);
   const [activeToolId, setActiveToolId] = useState<string | null>(() => toolIdFromLocation(window.location));
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [recentToolIds, setRecentToolIds] = useState<string[]>(() => {

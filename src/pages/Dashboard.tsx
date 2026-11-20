@@ -9,6 +9,7 @@ import { isDirectToolSearchMatch, searchTools } from '../utils/toolSearch';
 import type { ToolItem } from './Dashboard/types';
 import { animateToolCardsIn, mountDashboardMotion } from '../utils/motion';
 import { isTauriDesktop } from '../utils/desktopBridge';
+import { AsciiSignalCanvas } from '../components/Common/AsciiSignalCanvas';
 
 const POPULAR_TOOL_IDS = ['pdf-compress', 'universal-converter', 'pdf-edit', 'image-optimizer', 'video-compressor', 'pdf-to-word'];
 const ALL_TOOLS: ToolItem[] = TOOLS;
@@ -49,6 +50,7 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
 
   return <div ref={rootRef} className="dashboard-v2">
     <section className="dashboard-v2__hero" aria-labelledby="home-title">
+      <AsciiSignalCanvas />
       <div className="dashboard-v2__ambient" aria-hidden="true"><span /><span /><span /></div>
       <div className="dashboard-v2__hero-copy">
         <h1 id="home-title">Edit, convert,<br /><span>and keep control.</span></h1>

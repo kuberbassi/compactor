@@ -170,6 +170,20 @@ export function mountDashboardMotion(root: HTMLElement | null): () => void {
         },
       );
     });
+
+    // 7. Playful interactive hardware pad click bounce in hero stage
+    const pads = root.querySelectorAll<HTMLElement>('.stage-file');
+    pads.forEach((pad) => {
+      const onPadDown = () => {
+        gsap.fromTo(
+          pad,
+          { scale: 0.94 },
+          { scale: 1, duration: 0.42, ease: 'elastic.out(1.2, 0.45)', clearProps: 'scale' },
+        );
+      };
+      pad.addEventListener('pointerdown', onPadDown);
+      cleanups.push(() => pad.removeEventListener('pointerdown', onPadDown));
+    });
   }, root);
 
   return () => {
@@ -225,4 +239,88 @@ export function animateToolHeaderEntrance(header: HTMLElement | null): () => voi
   }, header);
 
   return () => ctx.revert();
+}
+
+const HOVER_TARGET_SELECTOR = [
+  '.tool-card-v2',
+  '.dashboard-v2__hero-actions button',
+  '.dashboard-v2__recent button',
+  '.dashboard-v2__filters button',
+  '.dashboard-v2__section-heading > button',
+  '#simple-nav .nav-desktop__trigger',
+  '#simple-nav .nav-search-btn',
+  '#simple-nav .nav-privacy-pill',
+  '.upload-dropzone__primary',
+  '.tool-layout__back',
+  '.result-download-action',
+].join(', ');
+
+/**
+ * Delegated sitewide GSAP hover & press micro-interactions across buttons, cards, and nav triggers.
+ */
+export function mountSitewideGsapHovers(): () => void {
+  if (typeof document === 'undefined' || prefersReducedMotion()) {
+    return () => undefined;
+  }
+
+  let activeHoverEl: HTMLElement | null = null;
+
+  const onPointerOver = (e: PointerEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(HOVER_TARGET_SELECTOR);
+    if (!target || target === activeHoverEl) return;
+    activeHoverEl = target;
+
+    if (target.classList.contains('tool-card-v2')) {
+      gsap.to(target, { y: -4, duration: 0.24, ease: 'power2.out', overwrite: 'auto' });
+      const icon = target.querySelector('.tool-card-v2__icon');
+      const arrow = target.querySelector('.tool-card-v2__arrow');
+      if (icon) gsap.to(icon, { scale: 1.08, rotate: -4, duration: 0.28, ease: 'back.out(2)' });
+      if (arrow) gsap.to(arrow, { x: 3, y: -3, duration: 0.22, ease: 'power2.out' });
+    } else {
+      gsap.to(target, { y: -1.5, duration: 0.18, ease: 'power2.out', overwrite: 'auto' });
+    }
+  };
+
+  const onPointerOut = (e: PointerEvent) => {
+    if (!activeHoverEl) return;
+    const related = e.relatedTarget as Node | null;
+    if (related && activeHoverEl.contains(related)) return;
+
+    const el = activeHoverEl;
+    activeHoverEl = null;
+
+    if (el.classList.contains('tool-card-v2')) {
+      gsap.to(el, { y: 0, duration: 0.28, ease: 'power2.out', overwrite: 'auto' });
+      const icon = el.querySelector('.tool-card-v2__icon');
+      const arrow = el.querySelector('.tool-card-v2__arrow');
+      if (icon) gsap.to(icon, { scale: 1, rotate: 0, duration: 0.26, ease: 'power2.out' });
+      if (arrow) gsap.to(arrow, { x: 0, y: 0, duration: 0.22, ease: 'power2.out' });
+    } else {
+      gsap.to(el, { y: 0, scale: 1, duration: 0.2, ease: 'power2.out', overwrite: 'auto' });
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(HOVER_TARGET_SELECTOR);
+    if (!target) return;
+    gsap.to(target, { scale: 0.97, duration: 0.1, ease: 'power2.out', overwrite: 'auto' });
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(HOVER_TARGET_SELECTOR);
+    if (!target) return;
+    gsap.to(target, { scale: 1, duration: 0.26, ease: 'back.out(2.2)', overwrite: 'auto' });
+  };
+
+  document.addEventListener('pointerover', onPointerOver);
+  document.addEventListener('pointerout', onPointerOut);
+  document.addEventListener('pointerdown', onPointerDown);
+  document.addEventListener('pointerup', onPointerUp);
+
+  return () => {
+    document.removeEventListener('pointerover', onPointerOver);
+    document.removeEventListener('pointerout', onPointerOut);
+    document.removeEventListener('pointerdown', onPointerDown);
+    document.removeEventListener('pointerup', onPointerUp);
+  };
 }

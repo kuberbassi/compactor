@@ -6841,3 +6841,35 @@ body {
 .command-palette__item {
   border-radius: 2px !important;
 }
+
+/* Smooth Scroll & Interactive ASCII Hero Matrix */
+html {
+  scroll-behavior: smooth;
+}
+
+.dashboard-v2__hero {
+  position: relative;
+}
+
+.dashboard-v2__ascii-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.92;
+  mask-image: radial-gradient(ellipse 85% 80% at 55% 48%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 55% 48%, #000 35%, transparent 100%);
+}
+
+.dashboard-v2__hero-copy,
+.dashboard-v2__stage {
+  position: relative;
+  z-index: 1;
+}
+
+.stage-file {
+  pointer-events: auto;
+  cursor: pointer;
+}
