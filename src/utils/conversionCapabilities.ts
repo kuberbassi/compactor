@@ -1,6 +1,6 @@
 export const SUPPORTED_SOURCE_FORMATS = [
   'pdf', 'docx', 'pptx', 'xlsx', 'txt', 'md', 'csv', 'json', 'html',
-  'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif',
+  'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif', 'heic', 'heif',
   'mp3', 'wav', 'aac', 'flac', 'm4a', 'ogg', 'opus', 'weba', 'wma', 'aiff', 'aif', 'alac', 'mka', 'ac3', 'dts', 'amr',
   'mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'vob', 'mpeg', 'mpg', 'ts', 'm2ts', 'wmv', 'asf', 'ogv', '3gp', '3g2', 'm4v', 'f4v',
 ] as const;
@@ -16,10 +16,10 @@ export const getSupportedTargets = (extension: string): Set<string> => {
   const VIDEO_SOURCES = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'vob', 'mpeg', 'mpg', 'ts', 'm2ts', 'wmv', 'asf', 'ogv', '3gp', '3g2', 'm4v', 'f4v'];
   const AUDIO_SOURCES = ['mp3', 'wav', 'aac', 'flac', 'm4a', 'ogg', 'opus', 'weba', 'wma', 'aiff', 'aif', 'alac', 'mka', 'ac3', 'dts', 'amr'];
 
-  if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif'].includes(source)) {
+  if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif', 'heic', 'heif'].includes(source)) {
     ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'ico', 'svg'].forEach(target => targets.add(target));
-    if (['avif', 'svg'].includes(source)) targets.delete('svg');
-    if (['png', 'jpg', 'jpeg', 'webp', 'bmp'].includes(source)) targets.add('pdf');
+    if (['avif', 'svg', 'heic', 'heif'].includes(source)) targets.delete('svg');
+    if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'heic', 'heif'].includes(source)) targets.add('pdf');
   } else if (source === 'pdf') {
     targets.add('txt');
   } else if (source === 'docx') {
@@ -59,6 +59,8 @@ const MIME_FORMAT_LABELS: Record<string, string> = {
   'video/quicktime': 'MOV',
   'video/x-matroska': 'MKV',
   'image/jpeg': 'JPG',
+  'image/heic': 'HEIC',
+  'image/heif': 'HEIF',
 };
 
 /** User-facing format label. Extensions are more specific than MIME families. */
@@ -86,7 +88,7 @@ export const getCommonSupportedTargets = (files: Array<Pick<File, 'name'>>): Set
 export const getPreferredTarget = (files: Array<Pick<File, 'name'>>, targets: Set<string>): string => {
   if (files.length === 1) {
     const preferred: Record<string, string> = {
-      png: 'webp', jpg: 'png', jpeg: 'png', mp4: 'mp3', mov: 'mp3', webm: 'mp3', csv: 'json', json: 'csv',
+      png: 'webp', jpg: 'png', jpeg: 'png', heic: 'jpg', heif: 'jpg', mp4: 'mp3', mov: 'mp3', webm: 'mp3', csv: 'json', json: 'csv',
     };
     const preferredFormat = preferred[getFileExtension(files[0])];
     if (preferredFormat && targets.has(preferredFormat)) return preferredFormat;

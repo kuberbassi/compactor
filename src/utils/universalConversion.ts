@@ -38,7 +38,7 @@ export const convertUniversalFile = async (
   onProgress(10, 'Analyzing file format headers...');
 
   if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'ico'].includes(target)
-    && ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif'].includes(ext)) {
+    && ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif', 'heic', 'heif'].includes(ext)) {
     onProgress(30, 'Loading image into the conversion pipeline...');
     const { loadImage } = await import('./image');
     const image = await loadImage(file);
@@ -71,10 +71,15 @@ export const convertUniversalFile = async (
     return { blob: new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), name: outputName(file, 'svg') };
   }
 
-  if (target === 'pdf' && ['jpg', 'jpeg', 'png', 'webp', 'bmp'].includes(ext)) {
+  if (target === 'pdf' && ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'heic', 'heif'].includes(ext)) {
     onProgress(45, 'Compiling image into a PDF page...');
+    let sourceImage = file;
+    if (ext === 'heic' || ext === 'heif') {
+      const { decodeHeicToStandardFile } = await import('./heic');
+      sourceImage = await decodeHeicToStandardFile(file);
+    }
     const { imagesToPdf } = await import('./pdf');
-    return { blob: await imagesToPdf([file]), name: outputName(file, 'pdf') };
+    return { blob: await imagesToPdf([sourceImage]), name: outputName(file, 'pdf') };
   }
 
   if (ext === 'docx' && target === 'pdf') {

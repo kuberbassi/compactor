@@ -568,8 +568,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
   const handleFilesSelected = async (selectedFiles: File[]) => {
     replaceResults([]);
-    const uniqueFiles = appendUniqueFiles(files, selectedFiles).slice(files.length);
-    if (uniqueFiles.length === 0) return;
+    const rawUniqueFiles = appendUniqueFiles(files, selectedFiles).slice(files.length);
+    if (rawUniqueFiles.length === 0) return;
+
+    const { isHeicFile, decodeHeicToStandardFile } = await import('../../utils/heic');
+    const uniqueFiles = await Promise.all(
+      rawUniqueFiles.map(async (f) => (isHeicFile(f) ? await decodeHeicToStandardFile(f) : f))
+    );
+
     const newUrls = uniqueFiles.map(f => URL.createObjectURL(f));
     const newSettings: FileSettings[] = [];
     for (const file of uniqueFiles) {
@@ -898,7 +904,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       {files.length === 0 && !processing && results.length === 0 && (
         <div className="tool-upload-frame max-w-2xl mx-auto py-10">
           <FileUploader
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,.heic,.heif,image/heic,image/heif"
             multiple={true}
             label="Upload images to process"
             subLabel="Drag & drop JPEG, PNG, WebP, or GIF files (Up to 10GB)"

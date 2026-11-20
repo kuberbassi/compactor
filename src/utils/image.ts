@@ -39,10 +39,13 @@ export interface ImageProcessResult {
 /**
  * Loads a file as an HTMLImageElement
  */
-export const loadImage = (file: File): Promise<HTMLImageElement> => {
+export const loadImage = async (file: File): Promise<HTMLImageElement> => {
+  const { isHeicFile, decodeHeicToStandardFile } = await import('./heic');
+  const sourceFile = isHeicFile(file) ? await decodeHeicToStandardFile(file) : file;
+
   return new Promise((resolve, reject) => {
     const img = new Image();
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(sourceFile);
     
     img.onload = () => {
       URL.revokeObjectURL(url);
