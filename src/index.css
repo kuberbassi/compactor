@@ -6409,144 +6409,349 @@ body:has(#root>div:not([hidden]) .compact-legal-page),
 
 /* Elektron-Inspired Industrial Hardware Aesthetic */
 :root {
-  --hw-bg: #08080a;
-  --hw-surface: #0f1013;
-  --hw-surface-elevated: #14161a;
-  --hw-border: rgba(255, 255, 255, 0.11);
-  --hw-border-strong: rgba(255, 255, 255, 0.24);
+  --hw-bg: #080809;
+  --hw-surface: #0d0e11;
+  --hw-surface-elevated: #121418;
+  --hw-border: rgba(255, 255, 255, 0.12);
+  --hw-border-strong: rgba(255, 255, 255, 0.28);
   --hw-text: #f2f2f3;
-  --hw-muted: #8e929c;
+  --hw-muted: #8a8e98;
   --hw-led-red: #ff4d2e;
   --hw-led-amber: #f5b82e;
   --hw-led-green: #2ce583;
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {
   background-color: var(--hw-bg);
   color: var(--hw-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Full-width razor-sharp top utility bar (no floating pill) */
+#simple-nav.app-nav {
+  inset: 0 0 auto 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 3.5rem !important;
+  transform: none !important;
+  padding: 0 max(1.5rem, calc((100vw - 88rem) / 2)) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hw-border) !important;
+  border-radius: 0 !important;
+  background: rgba(8, 8, 9, 0.94) !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(12px);
+}
+
+#simple-nav .nav-brand strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+#simple-nav .nav-brand small,
+#simple-nav .nav-item,
+#simple-nav .nav-search-btn,
+#simple-nav .nav-privacy-pill {
+  font-family: var(--font-mono);
+  border-radius: 2px !important;
 }
 
 .hw-index {
   font-style: normal;
-  font-family: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.72em;
+  font-size: 0.76em;
+  font-weight: 500;
   letter-spacing: 0.08em;
-  color: #6f737e;
-  margin-right: 0.35rem;
+  color: #6b6f7a;
+  margin-right: 0.45rem;
 }
 
 .hw-led {
   display: inline-block;
   width: 6px;
   height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
-  transition: background-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.tool-card-v2 {
-  border-radius: 0.65rem;
-  border-color: var(--hw-border);
-  background: linear-gradient(165deg, #131519 0%, #0b0c0f 100%);
+/* Hero Typography & Sharp Hardware Geometry */
+.dashboard-v2__hero {
+  border-bottom: 1px solid var(--hw-border);
+  padding-top: 7.5rem;
+  padding-bottom: 4.5rem;
 }
 
-.tool-card-v2:hover {
-  border-color: var(--hw-border-strong);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+.dashboard-v2__ambient {
+  display: none;
 }
 
-.tool-card-v2:hover .hw-led {
-  background: var(--hw-led-red);
-  box-shadow: 0 0 10px rgba(255, 77, 46, 0.75);
-  transform: scale(1.2);
-}
-
-.tool-card-v2__icon {
-  border-radius: 0.45rem;
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.tool-card-v2 h3 {
-  font-weight: 600;
+.dashboard-v2__hero h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(3rem, 5vw, 5.25rem);
+  line-height: 0.98;
   letter-spacing: -0.045em;
   color: var(--hw-text);
 }
 
-.tool-card-v2 p {
+.dashboard-v2__hero h1 span {
+  color: var(--hw-text) !important;
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+}
+
+.dashboard-v2__hero-copy > p {
+  font-size: 1.02rem;
+  line-height: 1.65;
   color: var(--hw-muted);
 }
 
-.dashboard-v2__hero h1 {
-  font-weight: 600;
-  letter-spacing: -0.05em;
-  color: var(--hw-text);
+.dashboard-v2__hero-actions button {
+  border-radius: 2px !important;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  min-height: 2.85rem;
 }
 
 .dashboard-v2__hero-actions .dashboard-v2__primary {
-  border-radius: 0.45rem;
-  background: #f2f2f3;
-  color: #08080a;
+  background: var(--hw-text);
+  color: var(--hw-bg);
+  border: 1px solid var(--hw-text);
 }
 
 .dashboard-v2__hero-actions .dashboard-v2__secondary {
-  border-radius: 0.45rem;
-  border: 1px solid var(--hw-border);
+  border: 1px solid var(--hw-border-strong);
   background: var(--hw-surface);
   color: var(--hw-text);
 }
 
-.dashboard-v2__metrics {
-  border-radius: 0.65rem;
-  border-color: var(--hw-border);
-  background: var(--hw-surface);
+.dashboard-v2__hero-actions kbd,
+.dashboard-v2__search kbd {
+  border-radius: 2px;
+  font-family: var(--font-mono);
 }
 
-.dashboard-v2__metrics strong {
-  font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
+.dashboard-v2__proof span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--hw-muted);
 }
 
-.dashboard-v2__search {
-  border-radius: 0.5rem;
-  border-color: var(--hw-border);
-  background: var(--hw-surface);
-}
-
-.dashboard-v2__filters button {
-  border-radius: 0.4rem;
-  font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
+/* Sharp Hardware Pads in Hero Stage (no glowing white spheres) */
+.stage-orbit {
+  border-radius: 2px;
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 .stage-file {
-  border-radius: 0.55rem;
-  border-color: var(--hw-border-strong);
-  background: linear-gradient(165deg, #16181d, #0c0d10);
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7) !important;
+}
+
+.stage-file--main {
+  border-radius: 2px !important;
+}
+
+.stage-file--back,
+.stage-file--side {
+  border-radius: 2px !important;
+}
+
+.stage-file--back i,
+.stage-file--side i {
+  width: 2.25rem !important;
+  height: 0.35rem !important;
+  border-radius: 1px !important;
+  margin: 4.5rem 0 0 !important;
+  background: var(--hw-led-amber) !important;
+  box-shadow: 0 0 12px rgba(245, 184, 46, 0.55);
+}
+
+.stage-file--side i {
+  background: var(--hw-led-red) !important;
+  box-shadow: 0 0 12px rgba(255, 77, 46, 0.55);
 }
 
 .stage-file--back span {
+  font-family: var(--font-mono);
   color: var(--hw-led-amber);
 }
 
 .stage-file--side span {
+  font-family: var(--font-mono);
   color: var(--hw-led-red);
 }
 
-.stage-file__result svg {
-  color: var(--hw-led-green);
+.stage-file__top {
+  font-family: var(--font-mono);
 }
 
+.stage-file__lines i {
+  border-radius: 1px !important;
+  height: 2px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.stage-file__result {
+  border-radius: 2px !important;
+  border-color: rgba(44, 229, 131, 0.3) !important;
+  background: rgba(44, 229, 131, 0.06) !important;
+  font-family: var(--font-mono);
+}
+
+.stage-file__result svg,
 .stage-security svg {
   color: var(--hw-led-green);
 }
 
+.stage-security {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface-elevated) !important;
+}
+
+/* Sharp Hairline Metrics Bar */
+.dashboard-v2__metrics {
+  border-radius: 0 !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+}
+
+.dashboard-v2__metrics strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.dashboard-v2__metrics span {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+}
+
+/* Editorial Section Headers (/ 01, / 02, / 03) */
+.dashboard-v2__finder,
+.dashboard-v2__library,
 .dashboard-v2__privacy {
-  border-radius: 0.65rem;
-  border-color: var(--hw-border);
-  background: var(--hw-surface);
+  border-top: 1px solid var(--hw-border);
+}
+
+.dashboard-v2__finder h2,
+.dashboard-v2__section-heading h2,
+.dashboard-v2__privacy h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: var(--hw-text);
+}
+
+.dashboard-v2__finder > div > span,
+.dashboard-v2__section-heading > div > span,
+.dashboard-v2__privacy > div > span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+}
+
+.dashboard-v2__search {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+}
+
+.dashboard-v2__section-heading > button,
+.dashboard-v2__filters button,
+.dashboard-v2__recent button {
+  border-radius: 2px !important;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+
+/* Sharp Hardware Pad Tool Cards */
+.dashboard-v2__grid {
+  gap: 0.75rem;
+}
+
+.tool-card-v2 {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+  min-height: 17.5rem;
+}
+
+.tool-card-v2::before {
+  display: none !important;
+}
+
+.tool-card-v2:hover {
+  border-color: var(--hw-border-strong) !important;
+  background: var(--hw-surface-elevated) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65) !important;
+}
+
+.tool-card-v2:hover .hw-led {
+  background: var(--hw-led-red);
+  box-shadow: 0 0 10px rgba(255, 77, 46, 0.8);
+  transform: scale(1.25);
+}
+
+.tool-card-v2__icon {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+.tool-card-v2__top > span {
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+}
+
+.tool-card-v2 h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.4rem;
+  letter-spacing: -0.035em;
+  color: var(--hw-text);
+  margin-top: 2.25rem;
+}
+
+.tool-card-v2 p {
+  color: var(--hw-muted);
+  font-size: 0.82rem;
+}
+
+.tool-card-v2__meta {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.dashboard-v2__privacy {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+}
+
+/* Sharp consistent geometry inside tool pages */
+.tool-layout__icon,
+.tool-layout__back,
+.upload-dropzone,
+.result-download-action {
+  border-radius: 2px !important;
 }
