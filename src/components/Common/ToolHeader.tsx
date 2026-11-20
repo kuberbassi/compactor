@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button } from '../ui/button';
 import { ArrowLeft } from 'lucide-react';
+import { animateToolHeaderEntrance } from '../../utils/motion';
 
 interface ToolHeaderProps {
   title: string;
@@ -23,8 +24,14 @@ export const ToolHeader: React.FC<ToolHeaderProps> = ({
   actions,
   backLabel = 'Back to all tools',
 }) => {
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    return animateToolHeaderEntrance(headerRef.current);
+  }, [title]);
+
   return (
-    <header className="tool-layout__header">
+    <header ref={headerRef} className="tool-layout__header">
       <div className="tool-layout__identity">
         {Icon && (
           <div className="tool-layout__icon">

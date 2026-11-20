@@ -6351,3 +6351,58 @@ body:has(#root>div:not([hidden]) .compact-legal-page),
   .metadata-workbench .metadata-fields{padding:1rem}
   .metadata-workbench .metadata-fields .grid-cols-2{grid-template-columns:1fr!important}
 }
+
+/* Intentional GSAP Motion & Interactive Spotlight Polish */
+.dashboard-v2__stage {
+  perspective: 960px;
+  transform-style: preserve-3d;
+}
+
+.tool-card-v2::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.085),
+    transparent 65%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.tool-card-v2:hover::after {
+  opacity: 1;
+}
+
+.tool-card-v2:active {
+  transform: translateY(-2px) scale(0.988);
+}
+
+.tool-card-v2__icon {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.tool-card-v2:hover .tool-card-v2__icon {
+  transform: scale(1.06) rotate(-3deg);
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dashboard-v2__hero-actions button:active,
+.dashboard-v2__filters button:active,
+.dashboard-v2__recent button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-card-v2::after {
+    display: none;
+  }
+  .tool-card-v2:hover .tool-card-v2__icon,
+  .tool-card-v2:active,
+  .dashboard-v2__hero-actions button:active {
+    transform: none;
+  }
+}
