@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card, CardTitle, CardDescription } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
-import { CheckCircle, Download, RefreshCw, Archive } from 'lucide-react';
+import { Download, RefreshCw, Archive } from 'lucide-react';
 import { formatBytes } from '../../../utils/image';
 import { downloadAll, downloadAsZip, shareResult } from '../../../utils/batch';
 import type { CompressionResult } from '../pdfToolsConfig';

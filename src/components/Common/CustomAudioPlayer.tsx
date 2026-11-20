@@ -314,8 +314,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
     if (audioRef.current) setDuration(audioRef.current.duration);
   };
 
-  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
+  const handleSeek = (val: number) => {
     playbackEndedRef.current = false;
     setCurrentTime(val);
 
@@ -327,17 +326,18 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
     }
   };
 
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    setVolume(val);
-    setIsMuted(val === 0);
+  const handleVolumeChange = (vol: number) => {
+    setVolume(vol);
+    setIsMuted(vol === 0);
 
-    if (gainNodeRef.current) {
-      gainNodeRef.current.gain.value = val;
+    if (gainNodeRef.current && audioCtxRef.current) {
+      gainNodeRef.current.gain.setValueAtTime(vol, audioCtxRef.current.currentTime);
+    } else if (gainNodeRef.current) {
+      gainNodeRef.current.gain.value = vol;
     }
     if (audioRef.current) {
-      audioRef.current.volume = val;
-      audioRef.current.muted = val === 0;
+      audioRef.current.volume = vol;
+      audioRef.current.muted = vol === 0;
     }
   };
 
@@ -452,12 +452,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
               value={currentTime}
               maxValue={duration || 100}
               isStepped={false}
-              onChange={(val) => {
-                setCurrentTime(val);
-                if (audioRef.current) {
-                  audioRef.current.currentTime = val;
-                }
-              }}
+              onChange={handleSeek}
               thickness={6}
               activeThickness={10}
               trackColor="#262726"
@@ -487,15 +482,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
               value={isMuted ? 0 : volume * 100}
               maxValue={100}
               isStepped={false}
-              onChange={(val) => {
-                const vol = val / 100;
-                setVolume(vol);
-                if (vol > 0 && isMuted) setIsMuted(false);
-                if (audioRef.current) audioRef.current.volume = vol;
-                if (gainNodeRef.current && audioCtxRef.current) {
-                  gainNodeRef.current.gain.setValueAtTime(vol, audioCtxRef.current.currentTime);
-                }
-              }}
+              onChange={(val) => handleVolumeChange(val / 100)}
               thickness={4}
               activeThickness={8}
               trackColor="#262726"

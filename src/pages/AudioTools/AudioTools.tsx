@@ -21,12 +21,11 @@ import { joinAudioFiles } from '../../utils/audioJoiner';
 import { processPitchAndSpeed } from '../../utils/audioPitchSpeed';
 
 import { 
-  Music, RefreshCw, CheckCircle,
+  Music, RefreshCw,
   Disc, Sliders, Layers, PanelLeft, PanelLeftClose
 } from 'lucide-react';
 import { Switch } from '../../components/ui/switch';
 import { Button } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../../components/ui/select';
 import { AudioJoinerPanel } from './components/AudioJoinerPanel';
 import { AudioBpmPanel } from './components/AudioBpmPanel';
