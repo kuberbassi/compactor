@@ -345,6 +345,30 @@ export const compressVideo = async (
   if (options.removeMetadata) args.push('-map_metadata', '-1');
   args.push('-y', outputName);
   
+  const isAudio = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
+  const mimeType = options.format === 'gif'
+    ? 'image/gif'
+    : isAudio
+      ? `audio/${options.format === 'mp3' ? 'mpeg' : options.format}`
+      : `video/${options.format}`;
+
+  if (!watermarkName) {
+    const { runFfmpegWithDesktop } = await import('../desktopBridge');
+    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType);
+    if (nativeBlob) {
+      onLog('Processed with native desktop FFmpeg');
+      const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+      const newName = `${originalNameWithoutExt}_optimized.${options.format}`;
+      return {
+        blob: nativeBlob,
+        url: URL.createObjectURL(nativeBlob),
+        name: newName,
+        originalSize: file.size,
+        newSize: nativeBlob.size,
+      };
+    }
+  }
+
   onLog(`Executing FFmpeg: ffmpeg ${args.join(' ')}`);
   const exitCode = await ffmpeg.exec(args);
   if (exitCode !== 0) {
@@ -352,12 +376,6 @@ export const compressVideo = async (
   }
 
   let data = await readVideoExport(ffmpeg, outputName, 'Video export');
-  const isAudio = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
-  const mimeType = options.format === 'gif' 
-    ? 'image/gif' 
-    : isAudio 
-      ? `audio/${options.format === 'mp3' ? 'mpeg' : options.format}` 
-      : `video/${options.format}`;
   let blob = new Blob([data as any], { type: mimeType });
   let currentOutputName = outputName;
 

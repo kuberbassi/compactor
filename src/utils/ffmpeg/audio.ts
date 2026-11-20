@@ -225,18 +225,33 @@ export const compressAudio = async (
 
   args.push(outputName);
 
+  let mimeType = 'audio/mpeg';
+  if (options.format === 'wav') mimeType = 'audio/wav';
+  if (options.format === 'flac') mimeType = 'audio/flac';
+  if (options.format === 'ogg') mimeType = 'audio/ogg';
+  if (options.format === 'm4a') mimeType = 'audio/x-m4a';
+
+  const { runFfmpegWithDesktop } = await import('../desktopBridge');
+  const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType);
+  if (nativeBlob) {
+    onLog('Processed with native desktop FFmpeg');
+    const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+    const newName = `${originalNameWithoutExt}_optimized.${options.format}`;
+    return {
+      blob: nativeBlob,
+      url: URL.createObjectURL(nativeBlob),
+      name: newName,
+      originalSize: file.size,
+      newSize: nativeBlob.size,
+    };
+  }
+
   onLog(`Starting Audio FFmpeg: ffmpeg ${args.join(' ')}`);
   await ffmpeg.exec(args);
 
   const data = await ffmpeg.readFile(outputName);
   await ffmpeg.deleteFile(inputName);
   await ffmpeg.deleteFile(outputName);
-
-  let mimeType = 'audio/mpeg';
-  if (options.format === 'wav') mimeType = 'audio/wav';
-  if (options.format === 'flac') mimeType = 'audio/flac';
-  if (options.format === 'ogg') mimeType = 'audio/ogg';
-  if (options.format === 'm4a') mimeType = 'audio/x-m4a';
 
   const blob = new Blob([data as any], { type: mimeType });
   const url = URL.createObjectURL(blob);

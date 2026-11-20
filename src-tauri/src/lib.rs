@@ -252,11 +252,27 @@ async fn native_run_ffmpeg(
         fs::write(&input_path, &bytes).map_err(|e| format!("Failed to write temp media: {e}"))?;
 
         let mut cmd = Command::new(&ffmpeg);
-        cmd.arg("-y").arg("-i").arg(&input_path);
-        for arg in &args {
-            cmd.arg(arg);
+        let has_placeholder = args.iter().any(|a| a == "{INPUT}" || a == "{OUTPUT}");
+        if has_placeholder {
+            if !args.iter().any(|a| a == "-y") {
+                cmd.arg("-y");
+            }
+            for arg in &args {
+                if arg == "{INPUT}" {
+                    cmd.arg(&input_path);
+                } else if arg == "{OUTPUT}" {
+                    cmd.arg(&output_path);
+                } else {
+                    cmd.arg(arg);
+                }
+            }
+        } else {
+            cmd.arg("-y").arg("-i").arg(&input_path);
+            for arg in &args {
+                cmd.arg(arg);
+            }
+            cmd.arg(&output_path);
         }
-        cmd.arg(&output_path);
 
         let output = cmd
             .output()

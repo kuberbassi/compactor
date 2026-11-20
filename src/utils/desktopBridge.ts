@@ -106,6 +106,36 @@ export async function mergePdfsWithDesktop(files: Uint8Array[]): Promise<Uint8Ar
   }
 }
 
+export async function runFfmpegWithDesktop(
+  file: Blob,
+  inputName: string,
+  outputName: string,
+  args: string[],
+  outputMime: string,
+): Promise<Blob | null> {
+  const caps = await getDesktopCapabilities();
+  if (!caps.isDesktop || !caps.hasFfmpeg) return null;
+
+  const inputExt = inputName.split('.').pop()?.toLowerCase() || 'bin';
+  const outputExt = outputName.split('.').pop()?.toLowerCase() || 'mp4';
+  const mappedArgs = args.map((arg) =>
+    arg === inputName ? '{INPUT}' : arg === outputName ? '{OUTPUT}' : arg,
+  );
+
+  try {
+    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+    const outBytes = await invokeTauri<number[]>('native_run_ffmpeg', {
+      bytes,
+      inputExt,
+      outputExt,
+      args: mappedArgs,
+    });
+    return new Blob([new Uint8Array(outBytes)], { type: outputMime });
+  } catch {
+    return null;
+  }
+}
+
 export async function processImageWithDesktop(
   bytes: Uint8Array,
   options: DesktopImageOptions,
