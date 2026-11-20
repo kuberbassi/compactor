@@ -39,25 +39,22 @@ export function ScrollRuler() {
 
   return (
     <aside className="artcraft-ruler" aria-label="Page sections">
-      {/* Dynamic Animated Active Section Badge */}
-      <div className="artcraft-ruler__active-indicator" aria-hidden="true">
-        <span className="artcraft-ruler__active-index">0{activeIndex + 1}</span>
-        <span className="artcraft-ruler__active-label">{activeLabel}</span>
-      </div>
-
+      {/* Dynamic Full Height Frame Ticks */}
       <div className="artcraft-ruler__ticks" aria-hidden="true">
-        {Array.from({ length: 24 }).map((_, i) => {
-          const tickPct = i / 23;
+        {Array.from({ length: 32 }).map((_, i) => {
+          const tickPct = i / 31;
           const isPassed = tickPct <= scrollProgress;
           return (
             <span
               key={i}
-              className={`${i % 6 === 0 ? 'is-major' : ''} ${isPassed ? 'is-passed' : ''}`}
+              className={`${i % 8 === 0 ? 'is-major' : ''} ${isPassed ? 'is-passed' : ''}`}
             />
           );
         })}
       </div>
-      <nav className="artcraft-ruler__nav">
+
+      {/* Right Fixed Frame Section Labels */}
+      <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
         {SECTIONS.map((sec, idx) => {
           const active = activeId === sec.id;
           return (
@@ -66,13 +63,20 @@ export function ScrollRuler() {
               type="button"
               onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth' })}
               className={active ? 'is-active' : ''}
+              aria-current={active ? 'true' : undefined}
             >
               <span className="artcraft-ruler__nav-num">0{idx + 1}</span>
-              {sec.label}
+              <span className="artcraft-ruler__nav-text">{sec.label}</span>
             </button>
           );
         })}
       </nav>
+
+      {/* Floating Active Section Indicator */}
+      <div className="artcraft-ruler__active-indicator" aria-hidden="true">
+        <span className="artcraft-ruler__active-index">0{activeIndex + 1}</span>
+        <span className="artcraft-ruler__active-label">{activeLabel}</span>
+      </div>
     </aside>
   );
 }
