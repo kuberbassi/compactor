@@ -127,10 +127,28 @@ export const processImageBytesWithRust = async (
     formatMime?: string;
   }
 ): Promise<Uint8Array | null> => {
+  const q = Math.max(1, Math.min(100, Math.round(options.quality <= 1 ? options.quality * 100 : options.quality)));
+
+  const { isTauriDesktop, processImageWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await processImageWithDesktop(input, {
+      quality: q,
+      maxWidth: options.maxWidth,
+      maxHeight: options.maxHeight,
+      rotation: options.rotation,
+      flipH: options.flipH,
+      flipV: options.flipV,
+      grayscale: options.grayscale,
+      dpi: options.dpi,
+      downsampleByDpi: options.downsampleByDpi,
+      format: options.formatMime,
+    });
+    if (desktopOut) return desktopOut.bytes;
+  }
+
   const core = await loadRustCore();
   if (!core) return null;
 
-  const q = Math.max(1, Math.min(100, Math.round(options.quality <= 1 ? options.quality * 100 : options.quality)));
   return core.processImageBytes(
     input,
     q,
@@ -154,6 +172,14 @@ export const compressPdfStructuralWithRust = async (
   bytes: Uint8Array,
   removeMetadata: boolean
 ): Promise<Blob | null> => {
+  const { isTauriDesktop, compressPdfWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await compressPdfWithDesktop(bytes, removeMetadata);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
   const core = await loadRustCore();
   if (!core) return null;
   try {
@@ -169,8 +195,18 @@ export const compressPdfStructuralWithRust = async (
  * Returns `null` if WASM is unavailable or parsing fails.
  */
 export const mergePdfsWithRust = async (buffers: Uint8Array[]): Promise<Blob | null> => {
+  if (buffers.length === 0) return null;
+
+  const { isTauriDesktop, mergePdfsWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await mergePdfsWithDesktop(buffers);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
   const core = await loadRustCore();
-  if (!core || buffers.length === 0) return null;
+  if (!core) return null;
   try {
     const totalLength = buffers.reduce((sum, b) => sum + b.length, 0);
     const concatenated = new Uint8Array(totalLength);

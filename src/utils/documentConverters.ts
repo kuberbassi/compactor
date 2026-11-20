@@ -218,6 +218,13 @@ export const docxToPdf = async (file: File, onProgress?: ConversionProgress): Pr
   await assertSignature(file, 'zip');
   onProgress?.(10, 'Reading Word document layout...');
 
+  const { convertOfficeToPdfWithDesktop } = await import('./desktopBridge');
+  const nativePdf = await convertOfficeToPdfWithDesktop(file, 'docx');
+  if (nativePdf) {
+    onProgress?.(100, 'Converted with native LibreOffice engine');
+    return nativePdf;
+  }
+
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   Object.assign(host.style, {
