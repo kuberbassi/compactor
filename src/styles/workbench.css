@@ -2687,3 +2687,153 @@ body {
   background: var(--hw-surface-elevated) !important;
   border-color: rgba(255, 255, 255, 0.35) !important;
 }
+
+/* #151615 Sitewide Palette, Full-Window Edge-to-Edge Workbenches & Custom Dropdowns */
+:root {
+  --hw-bg: #151615;
+  --hw-surface: #1b1c1b;
+  --hw-surface-elevated: #232423;
+  --hw-border: rgba(255, 255, 255, 0.12);
+  --hw-border-strong: rgba(255, 255, 255, 0.24);
+  --background-color: #151615;
+  --surface-color: #1b1c1b;
+  --surface-hover: #232423;
+  --border-color: rgba(255, 255, 255, 0.12);
+}
+
+html,
+body,
+#root,
+.app-shell,
+.dashboard-v2,
+.footer-v2,
+.tool-layout,
+.workbench-layout,
+.workbench-stage,
+.pdf-workbench__main,
+.image-workbench__main,
+.video-workbench__main,
+.converter-workbench__main,
+.metadata-workbench__main {
+  background-color: #151615 !important;
+}
+
+#simple-nav.app-nav {
+  background: rgba(21, 22, 21, 0.96) !important;
+}
+
+.workbench-dock,
+.workbench-sidebar,
+.pdf-workbench__sidebar,
+.image-workbench__sidebar,
+.video-workbench__sidebar,
+.converter-workbench__sidebar,
+.metadata-workbench__sidebar,
+.tool-card-v2,
+.dashboard-v2__metrics,
+.dashboard-v2__search,
+.dashboard-v2__privacy,
+.upload-dropzone,
+.converter-result-panel,
+.tool-processing-stage {
+  background: #1b1c1b !important;
+}
+
+.tool-card-v2:hover,
+.upload-dropzone:hover,
+.upload-dropzone--active {
+  background: #222322 !important;
+}
+
+/* Full-Window Edge-to-Edge Workbench Interface (no boxed outer margins) */
+.tool-layout.has-active-session {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding-inline: 0 !important;
+  border-radius: 0 !important;
+}
+
+.tool-layout.has-active-session .tool-layout__header {
+  padding-inline: 1.25rem !important;
+  margin-bottom: 0 !important;
+  border-bottom: 1px solid var(--hw-border) !important;
+  background: #151615 !important;
+}
+
+.workbench-layout,
+.video-workbench,
+.pdf-workbench,
+.image-workbench,
+.converter-workbench,
+.metadata-workbench,
+.audio-editor-frame {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+}
+
+.workbench-dock,
+.workbench-sidebar {
+  border-radius: 0 !important;
+  border-right: 1px solid var(--hw-border) !important;
+}
+
+/* Custom Dropdowns, Selects, Nav Menus & Popovers (portaled to body) */
+[data-slot="select-trigger"],
+[data-slot="select-content"],
+[data-slot="select-item"],
+[data-slot="select-group"],
+[data-slot="popover-content"],
+[data-slot="dialog-content"],
+.nav-dropdown,
+.nav-dropdown__item {
+  border-radius: 0 !important;
+}
+
+[data-slot="select-trigger"] {
+  background: #1b1c1b !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #ececed !important;
+  font-family: var(--font-display) !important;
+  transition: border-color 0.18s ease, background-color 0.18s ease !important;
+}
+
+[data-slot="select-trigger"]:hover,
+[data-slot="select-trigger"][data-popup-open] {
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  background: #232423 !important;
+}
+
+[data-slot="select-content"],
+.nav-dropdown,
+[data-slot="popover-content"] {
+  background: #1b1c1b !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72) !important;
+  padding: 2px !important;
+}
+
+[data-slot="select-item"] {
+  font-family: var(--font-display) !important;
+  font-size: 0.78rem !important;
+  color: #d0d1d4 !important;
+  padding: 0.5rem 0.65rem !important;
+  border-left: 2px solid transparent !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
+}
+
+[data-slot="select-item"]:hover,
+[data-slot="select-item"][data-highlighted],
+[data-slot="select-item"][data-selected] {
+  background: #262826 !important;
+  color: #ffffff !important;
+  border-left-color: #ff4d2e !important;
+}
+
+[data-slot="select-item"] svg {
+  color: #2ce583 !important;
+}
