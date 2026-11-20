@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Command, FileAudio, FileImage, FileText, FileVideo, RefreshCw, Search, ShieldCheck, Tags, X } from 'lucide-react';
+import { ArrowRight, Command, FileAudio, FileImage, FileText, FileVideo, RefreshCw, ShieldCheck, Tags, X } from 'lucide-react';
 import { isDirectToolSearchMatch, searchTools } from '../../utils/toolSearch';
 import { TOOLS } from '../../pages/Dashboard/data';
 
@@ -56,7 +56,7 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
     <div className="command-palette-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
       <section className="command-palette" role="dialog" aria-modal="true" aria-labelledby="command-palette-title">
         <div className="command-palette__search">
-          <Search aria-hidden="true" />
+          <span className="command-palette__prompt" aria-hidden="true">&gt;_</span>
           <div>
             <span id="command-palette-title" className="sr-only">Find a Compactor tool</span>
             <input
@@ -72,10 +72,10 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
                   onClose();
                 }
               }}
-              placeholder="What do you want to do?"
+              placeholder="Search tools, formats, or actions..."
               aria-label="Search tools and actions"
             />
-            <small>Try “lock PDF”, “remove location”, or “Word to PDF”</small>
+            <small>Try “lock PDF”, “remove location”, “HEIC to JPG”, or “Word to PDF”</small>
           </div>
           <button type="button" onClick={onClose} aria-label="Close tool search"><X aria-hidden="true" /></button>
         </div>

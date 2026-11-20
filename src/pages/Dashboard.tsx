@@ -9,8 +9,8 @@ import { isDirectToolSearchMatch, searchTools } from '../utils/toolSearch';
 import type { ToolItem } from './Dashboard/types';
 import { animateToolCardsIn, mountDashboardMotion } from '../utils/motion';
 import { isTauriDesktop } from '../utils/desktopBridge';
-import { AsciiSignalCanvas } from '../components/Common/AsciiSignalCanvas';
-import { ArtcraftHeroOrbit } from '../components/Common/ArtcraftHeroOrbit';
+import HoloMosaic from '../components/HoloMosaic';
+import { HeroCompressionBench } from '../components/Common/HeroCompressionBench';
 import { ScrollRuler } from '../components/Common/ScrollRuler';
 
 const POPULAR_TOOL_IDS = ['pdf-compress', 'universal-converter', 'pdf-edit', 'image-optimizer', 'video-compressor', 'pdf-to-word'];
@@ -52,16 +52,35 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
 
   return <div ref={rootRef} className="dashboard-v2">
     <ScrollRuler />
-    <section id="home-hero" className="dashboard-v2__hero dashboard-v2__hero--artcraft" aria-labelledby="home-title">
-      <AsciiSignalCanvas />
-      <ArtcraftHeroOrbit />
-      <div className="dashboard-v2__hero-copy dashboard-v2__hero-copy--centered">
-        <span className="artcraft-wordmark">COMPACTOR</span>
+    <section id="home-hero" className="dashboard-v2__hero dashboard-v2__hero--bench" aria-labelledby="home-title">
+      <div className="dashboard-v2__holo-bg" aria-hidden="true">
+        <HoloMosaic
+          color="#151615"
+          metalColor="#2a2c2a"
+          spectrum="warm"
+          tileSize={1.2}
+          gap={0.08}
+          roundness={0.04}
+          bevel={0.35}
+          intensity={0.42}
+          saturation={0.32}
+          sheen={0.5}
+          grain={0.22}
+          speed={0.45}
+          opacity={0.55}
+          mouseInteraction
+          mouseStrength={0.75}
+          flipOnClick
+        />
+      </div>
+      <div className="dashboard-v2__hero-copy">
+        <span className="hero-eyebrow"><em className="hw-index">/ 00</em> {isDesktop ? 'NATIVE DESKTOP WORKSPACE · NO LIMITS' : 'LOCAL BROWSER WORKSPACE · ZERO UPLOADS'}</span>
         <h1 id="home-title">Edit, convert,<br /><span>and keep control.</span></h1>
         <p>Work with PDFs, images, video, and audio directly in your browser without uploading personal files to a processing server.</p>
         <div className="dashboard-v2__hero-actions"><button type="button" className="dashboard-v2__primary" onClick={() => document.getElementById('tool-library')?.scrollIntoView({ behavior: 'smooth' })}>Explore tools <ArrowRight /></button><button type="button" className="dashboard-v2__secondary" onClick={onOpenSearch}><Search /> Find anything <kbd>Ctrl K</kbd></button></div>
         <div className="dashboard-v2__proof" aria-label="Product benefits"><span><Check /> No uploads</span><span><Check /> No account</span><span><Check /> Works locally</span></div>
       </div>
+      <HeroCompressionBench onSelectTool={onSelectTool} />
     </section>
     <section className="dashboard-v2__metrics" aria-label="Compactor statistics"><div><strong>{processedCount.count.toLocaleString()}</strong><span>{processedCount.scope === 'global' ? 'anonymous activity estimate' : 'files finished on this device'}</span></div><div><strong>{ALL_TOOLS.length}</strong><span>focused file tools</span></div><div><strong>{isDesktop ? 'Native' : 'Local'}</strong><span>{isDesktop ? 'desktop processing' : 'browser processing'}</span></div><div><strong>{isDesktop ? 'No limit' : '0'}</strong><span>{isDesktop ? 'file size cap' : 'accounts required'}</span></div></section>
     <section id="quick-finder" className="dashboard-v2__finder" aria-labelledby="finder-title"><div><span><em className="hw-index">/ 01</em> <Command /> QUICK FINDER</span><h2 id="finder-title">What do you need to do?</h2><p>Search by action, file type, or outcome. Natural phrases work too.</p></div><label className="dashboard-v2__search"><Search /><span className="sr-only">Search all tools</span><input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && visibleTools[0]) onSelectTool(visibleTools[0].id); if (event.key === 'Escape') setSearchQuery(''); }} placeholder="Try “add text to PDF” or “remove photo location”" />{searchQuery ? <button type="button" onClick={() => setSearchQuery('')}>Clear</button> : <kbd>Ctrl K</kbd>}</label></section>
