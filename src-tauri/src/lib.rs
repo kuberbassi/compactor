@@ -64,15 +64,34 @@ fn find_executable(names: &[&str], fallback_paths: &[&str]) -> Option<PathBuf> {
 }
 
 fn find_ffmpeg() -> Option<PathBuf> {
-    find_executable(
+    if let Some(found) = find_executable(
         &["ffmpeg"],
         &[
             r"C:\ffmpeg\bin\ffmpeg.exe",
             r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+            r"C:\ProgramData\chocolatey\bin\ffmpeg.exe",
             "/usr/local/bin/ffmpeg",
             "/opt/homebrew/bin/ffmpeg",
         ],
-    )
+    ) {
+        return Some(found);
+    }
+
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let winget_link = Path::new(&local_app_data).join(r"Microsoft\WinGet\Links\ffmpeg.exe");
+        if winget_link.exists() {
+            return Some(winget_link);
+        }
+    }
+
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let scoop_shim = Path::new(&user_profile).join(r"scoop\shims\ffmpeg.exe");
+        if scoop_shim.exists() {
+            return Some(scoop_shim);
+        }
+    }
+
+    None
 }
 
 fn find_libreoffice() -> Option<PathBuf> {
