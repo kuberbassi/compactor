@@ -5,7 +5,7 @@ import { Input } from '../../../components/ui/input';
 import { Switch } from '../../../components/ui/switch';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
-import type { FileSettings, ImageTabId } from '../imageToolsConfig';
+import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToolsConfig';
 import { detectDocumentContours } from '../../../utils/imageContours';
 
 export interface ImageSidebarControlsProps {
@@ -192,6 +192,33 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 </Select>
               </div>
               <p className="text-[11px] text-zinc-600">Quality & dimensions auto-adjust to hit target.</p>
+              <div className="pt-2 border-t border-white/10 space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Passport &amp; Govt Form Presets
+                </label>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {GOVT_ID_PRESETS.map(preset => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        updateSetting('compressMethod', 'target');
+                        updateSetting('targetSize', String(preset.targetKB));
+                        updateSetting('targetUnit', 'KB');
+                        updateSetting('dpi', preset.dpi);
+                        updateSetting('maxWidth', String(preset.width));
+                        updateSetting('maxHeight', String(preset.height));
+                        updateSetting('format', 'image/jpeg');
+                        updateSetting('quality', 90);
+                      }}
+                      className="flex flex-col items-start p-2 rounded-lg border border-zinc-800 bg-zinc-900/50 hover:border-zinc-600 hover:bg-zinc-800/70 text-left transition-all cursor-pointer"
+                    >
+                      <span className="text-[11px] font-bold text-zinc-200">{preset.label}</span>
+                      <span className="text-[10px] text-zinc-500">{preset.spec}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
         </div>

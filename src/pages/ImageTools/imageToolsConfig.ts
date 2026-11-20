@@ -89,3 +89,20 @@ export const DEFAULT_FILE_SETTINGS: FileSettings = {
   halftoneDotSize: 10,
   halftoneInvert: false,
 };
+
+export interface GovtIdPreset {
+  id: string;
+  label: string;
+  spec: string;
+  width: number;
+  height: number;
+  dpi: number;
+  targetKB: number;
+}
+
+export const GOVT_ID_PRESETS: GovtIdPreset[] = [
+  { id: 'india-upsc', label: 'India Passport / UPSC', spec: '3.5×4.5cm · 200 DPI · ≤50 KB', width: 276, height: 354, dpi: 200, targetKB: 50 },
+  { id: 'india-sign', label: 'Govt Signature', spec: '3.5×1.5cm · 200 DPI · ≤20 KB', width: 276, height: 118, dpi: 200, targetKB: 20 },
+  { id: 'us-visa', label: 'US Passport / Visa', spec: '2×2 in · 300 DPI · ≤240 KB', width: 600, height: 600, dpi: 300, targetKB: 240 },
+  { id: 'uk-eu', label: 'UK / Schengen ID', spec: '35×45mm · 300 DPI · ≤200 KB', width: 413, height: 531, dpi: 300, targetKB: 200 },
+];
