@@ -2283,3 +2283,180 @@
   font-family: var(--font-mono) !important;
   font-variant-numeric: tabular-nums;
 }
+
+/* Fix Hover Z-Index / Containment Clipping & Section Line Spacing */
+.tool-card-v2,
+.dashboard-v2__recent button,
+.dashboard-v2__filters button {
+  contain: none !important;
+  position: relative;
+  z-index: 1;
+}
+
+.tool-card-v2:hover,
+.dashboard-v2__recent button:hover,
+.dashboard-v2__filters button:hover {
+  z-index: 10;
+}
+
+.dashboard-v2__hero {
+  border-bottom: 0 !important;
+  padding-bottom: 3rem !important;
+}
+
+.dashboard-v2__metrics {
+  margin-top: 1.5rem !important;
+  margin-bottom: 1rem !important;
+}
+
+.dashboard-v2__finder {
+  padding-top: 4.5rem !important;
+  margin-top: 2.5rem !important;
+}
+
+.dashboard-v2__library {
+  padding-top: 4.5rem !important;
+  margin-top: 2rem !important;
+  border-top: 1px solid var(--hw-border) !important;
+}
+
+.dashboard-v2__privacy {
+  margin-top: 2rem !important;
+}
+
+/* Complete Top Nav Level-Up (Sharp 2px Buttons & Search/Privacy) */
+#simple-nav .app-nav__search,
+#simple-nav .app-nav__search kbd,
+#simple-nav .nav-private {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.7rem !important;
+}
+
+#simple-nav .app-nav__search {
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+  color: var(--hw-text) !important;
+}
+
+#simple-nav .app-nav__search:hover {
+  border-color: var(--hw-border-strong) !important;
+  background: var(--hw-surface-elevated) !important;
+}
+
+#simple-nav .nav-private {
+  border: 1px solid rgba(44, 229, 131, 0.28) !important;
+  background: rgba(44, 229, 131, 0.06) !important;
+  color: var(--hw-led-green) !important;
+}
+
+/* Command Palette (Ctrl K) Sharp Elektron Transformation */
+.command-palette {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: #0a0b0d !important;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85) !important;
+}
+
+.command-palette__search {
+  border-bottom: 1px solid var(--hw-border) !important;
+}
+
+.command-palette__search svg {
+  color: var(--hw-led-red) !important;
+}
+
+.command-palette__search input {
+  border-radius: 2px !important;
+  font-family: var(--font-display) !important;
+}
+
+.command-palette__search button,
+.command-palette__results button,
+.command-palette__icon,
+.command-palette__footer kbd {
+  border-radius: 2px !important;
+}
+
+.command-palette__body > p,
+.command-palette__footer {
+  font-family: var(--font-mono) !important;
+}
+
+.command-palette__results button.is-primary-result,
+.command-palette__results button:hover {
+  background: var(--hw-surface-elevated) !important;
+  border-color: var(--hw-border-strong) !important;
+}
+
+.command-palette__icon {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid var(--hw-border) !important;
+  color: var(--hw-text) !important;
+}
+
+/* Redesigned Upload Deck with Corner Reticles */
+.upload-dropzone {
+  position: relative;
+  padding: 3.5rem 2rem !important;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.03), transparent 60%),
+    var(--hw-surface) !important;
+}
+
+.upload-dropzone__reticle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: rgba(255, 255, 255, 0.35);
+  border-style: solid;
+  pointer-events: none;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.upload-dropzone__reticle--tl { top: 10px; left: 10px; border-width: 1px 0 0 1px; }
+.upload-dropzone__reticle--tr { top: 10px; right: 10px; border-width: 1px 1px 0 0; }
+.upload-dropzone__reticle--bl { bottom: 10px; left: 10px; border-width: 0 0 1px 1px; }
+.upload-dropzone__reticle--br { bottom: 10px; right: 10px; border-width: 0 1px 1px 0; }
+
+.upload-dropzone:hover .upload-dropzone__reticle,
+.upload-dropzone--active .upload-dropzone__reticle {
+  border-color: var(--hw-led-red);
+}
+
+/* Workspaces, Processing Stages, Progress Bars & Result Boxes */
+.tool-processing-stage,
+.tool-results-card,
+.pdf-results,
+.video-result-card,
+.image-batch-results__card,
+.audio-result-hero,
+.error-banner,
+.workbench-dock,
+[data-slot="card"] {
+  border-radius: 2px !important;
+  border-color: var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+}
+
+.progress-bar {
+  border-radius: 2px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.progress-bar__fill {
+  border-radius: 2px !important;
+  background: var(--hw-led-green) !important;
+}
+
+.tool-layout__back,
+.result-download-action {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+}
+
+.result-download-action {
+  background: var(--hw-text) !important;
+  color: var(--hw-bg) !important;
+  border: 1px solid var(--hw-text) !important;
+}

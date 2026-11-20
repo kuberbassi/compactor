@@ -183,7 +183,12 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
           onClick={(e) => e.stopPropagation()}
         />
         
-        <div className="upload-dropzone__eyebrow"><ShieldCheck aria-hidden="true" /> Local document workspace</div>
+        <span className="upload-dropzone__reticle upload-dropzone__reticle--tl" aria-hidden="true" />
+        <span className="upload-dropzone__reticle upload-dropzone__reticle--tr" aria-hidden="true" />
+        <span className="upload-dropzone__reticle upload-dropzone__reticle--bl" aria-hidden="true" />
+        <span className="upload-dropzone__reticle upload-dropzone__reticle--br" aria-hidden="true" />
+
+        <div className="upload-dropzone__eyebrow"><em className="hw-index">/ 01</em><ShieldCheck aria-hidden="true" /> Local document workspace</div>
 
         <div className="upload-dropzone__icon">
           <FileUp aria-hidden="true" />
