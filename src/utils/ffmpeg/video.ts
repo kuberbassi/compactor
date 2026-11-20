@@ -124,14 +124,99 @@ export const compressVideo = async (
   onLog: (msg: string) => void,
   onProgress: (p: number) => void
 ): Promise<VideoCompressResult> => {
-  const ffmpeg = await getFFmpeg(onLog, onProgress);
-  
+  const { getDesktopCapabilities, runFfmpegWithDesktop } = await import('../desktopBridge');
+  const desktopCaps = await getDesktopCapabilities();
+
+  const WASM_SAFE_BYTES = 1.9 * 1024 * 1024 * 1024;
+  if (file.size > WASM_SAFE_BYTES && (!desktopCaps.isDesktop || !desktopCaps.hasFfmpeg)) {
+    throw new Error(
+      desktopCaps.isDesktop
+        ? 'Videos over 2 GB require native FFmpeg on Desktop (WebAssembly cannot read >2 GB buffers into memory). Install FFmpeg on Windows (e.g. "winget install Gyan.FFmpeg") and restart Compactor.'
+        : 'Browser WebAssembly cannot load files larger than ~2 GB into memory. Use the Compactor Desktop app with FFmpeg installed for >2 GB videos.'
+    );
+  }
+
   const inputExt = file.name.split('.').pop()?.toLowerCase() || 'video';
   const inputName = createVideoExportName('video_input', inputExt);
   const ext = options.format === 'gif' ? 'gif' : options.format;
   const outputName = createVideoExportName('video_output', ext);
   const watermarkName = options.watermark ? createVideoExportName('video_watermark', 'png') : '';
   const intermediateOutputNames: string[] = [];
+
+  // Native desktop streaming fast-path: skips FFmpeg.wasm & fetchFile() completely (supports 3GB+ videos)
+  if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg && !options.watermark) {
+    const duration = options.duration && options.duration > 0 ? options.duration : 600;
+    const activeIntervals = getActiveIntervals(duration, options.segments, options.compileMode);
+    if (activeIntervals.length === 0) {
+      throw new Error('No portions selected to keep. Adjust your trim settings.');
+    }
+
+    const totalBitrateBps = duration > 0 ? (file.size * 8) / duration : 2000000;
+    const audioBps = options.removeAudio ? 0 : 96000;
+    const originalVideoBitrateKbps = Math.max(100, Math.round((totalBitrateBps - audioBps) / 1000));
+    const args: string[] = ['-fflags', '+genpts'];
+
+    if (activeIntervals.length === 1) {
+      const { start, end } = activeIntervals[0];
+      args.push(
+        '-i', inputName,
+        '-ss', start.toString(),
+        '-t', Math.max(0.001, end - start).toString(),
+        '-avoid_negative_ts', 'make_zero'
+      );
+    } else {
+      args.push('-i', inputName);
+    }
+
+    const isAudio = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
+    const mimeType = options.format === 'gif'
+      ? 'image/gif'
+      : isAudio
+        ? `audio/${options.format === 'mp3' ? 'mpeg' : options.format}`
+        : `video/${options.format}`;
+
+    if (options.format === 'gif') {
+      const gifFrameRate = Math.min(30, Math.max(5, options.frameRate || 15));
+      const scaleArg = options.scale !== 'no-scale' ? `scale=${options.scale.split(':')[0]}:-1` : 'scale=480:-1';
+      args.push('-vf', `fps=${gifFrameRate},${scaleArg}:flags=lanczos`);
+    } else if (isAudio) {
+      args.push('-vn');
+      if (options.format === 'mp3') args.push('-acodec', 'libmp3lame', '-b:a', options.audioBitrate || '192k', '-ar', '44100');
+      else if (options.format === 'wav') args.push('-acodec', 'pcm_s16le', '-ar', '44100');
+      else args.push('-b:a', options.audioBitrate || '192k', '-ar', '44100');
+    } else {
+      const tf = buildVideoTransformFilters(options);
+      if (tf.length > 0) args.push('-vf', tf.join(','));
+      const effectiveCrf = Math.min(42, Math.max(18, options.crf));
+      if (options.format === 'mp4') {
+        args.push('-vcodec', 'libx264', '-crf', effectiveCrf.toString(), '-preset', options.preset || 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart');
+      } else if (options.format === 'webm') {
+        args.push('-vcodec', 'libvpx-vp9', '-crf', effectiveCrf.toString(), '-b:v', `${originalVideoBitrateKbps}k`);
+      } else {
+        args.push('-vcodec', 'libx264', '-crf', effectiveCrf.toString(), '-preset', options.preset || 'veryfast', '-pix_fmt', 'yuv420p');
+      }
+      if (options.removeAudio) args.push('-an');
+      else args.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k');
+    }
+
+    if (options.removeMetadata) args.push('-map_metadata', '-1');
+    args.push('-y', outputName);
+
+    onLog(`Streaming ${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB video to native desktop FFmpeg...`);
+    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress);
+    if (nativeBlob) {
+      const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+      return {
+        blob: nativeBlob,
+        url: URL.createObjectURL(nativeBlob),
+        name: `${originalNameWithoutExt}_optimized.${options.format}`,
+        originalSize: file.size,
+        newSize: nativeBlob.size,
+      };
+    }
+  }
+
+  const ffmpeg = await getFFmpeg(onLog, onProgress);
 
   try {
     await ffmpeg.writeFile(inputName, await fetchFile(file));

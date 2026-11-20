@@ -127,6 +127,7 @@ export async function runFfmpegWithDesktop(
   outputName: string,
   args: string[],
   outputMime: string,
+  onProgress?: (percent: number) => void,
 ): Promise<Blob | null> {
   const caps = await getDesktopCapabilities();
   if (!caps.isDesktop || !caps.hasFfmpeg) return null;
@@ -137,17 +138,55 @@ export async function runFfmpegWithDesktop(
     arg === inputName ? '{INPUT}' : arg === outputName ? '{OUTPUT}' : arg,
   );
 
+  // Stream in 8 MB slices so multi-GB (3GB+) files never hit 2GB ArrayBuffer limits
+  const CHUNK_BYTES = 8 * 1024 * 1024;
+  let sessionId: string | null = null;
+
   try {
-    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-    const outBytes = await invokeTauri<number[]>('native_run_ffmpeg', {
-      bytes,
+    sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt });
+
+    for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
+      const slice = file.slice(offset, Math.min(file.size, offset + CHUNK_BYTES));
+      const chunkBytes = new Uint8Array(await slice.arrayBuffer());
+      await invokeTauri('native_append_temp_chunk', {
+        sessionId,
+        inputExt,
+        chunk: Array.from(chunkBytes),
+      });
+      if (onProgress && file.size > 0) {
+        onProgress(Math.min(35, Math.round(((offset + chunkBytes.byteLength) / file.size) * 35)));
+      }
+    }
+
+    onProgress?.(40);
+    const outputSize = await invokeTauri<number>('native_run_ffmpeg_session', {
+      sessionId,
       inputExt,
       outputExt,
       args: mappedArgs,
     });
-    return new Blob([new Uint8Array(outBytes)], { type: outputMime });
+
+    onProgress?.(85);
+    const outputChunks: BlobPart[] = [];
+    for (let offset = 0; offset < outputSize; offset += CHUNK_BYTES) {
+      const len = Math.min(CHUNK_BYTES, outputSize - offset);
+      const outBytes = await invokeTauri<number[]>('native_read_temp_chunk', {
+        sessionId,
+        outputExt,
+        offset,
+        length: len,
+      });
+      outputChunks.push(new Uint8Array(outBytes));
+    }
+
+    onProgress?.(100);
+    return new Blob(outputChunks, { type: outputMime });
   } catch {
     return null;
+  } finally {
+    if (sessionId) {
+      await invokeTauri('native_cleanup_temp_session', { sessionId }).catch(() => undefined);
+    }
   }
 }
 

@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -321,6 +322,145 @@ async fn native_run_ffmpeg(
     .map_err(|e| format!("Worker thread failed: {e}"))?
 }
 
+fn sanitize_ext(ext: &str) -> Result<String, String> {
+    let clean = ext
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>();
+    if clean.is_empty() {
+        Err("Invalid file extension.".to_string())
+    } else {
+        Ok(clean)
+    }
+}
+
+fn session_dir_from_id(session_id: &str) -> Result<PathBuf, String> {
+    let clean_id: String = session_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if clean_id.is_empty() || clean_id != session_id {
+        return Err("Invalid session ID.".to_string());
+    }
+    Ok(std::env::temp_dir().join(clean_id))
+}
+
+#[tauri::command]
+async fn native_create_temp_session(input_ext: String) -> Result<String, String> {
+    let clean_in = sanitize_ext(&input_ext)?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let session_id = format!("compactor-stream-{}-{nanos}", std::process::id());
+    let dir = session_dir_from_id(&session_id)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create temp session: {e}"))?;
+    let input_path = dir.join(format!("input.{clean_in}"));
+    fs::File::create(&input_path).map_err(|e| format!("Failed to create temp input file: {e}"))?;
+    Ok(session_id)
+}
+
+#[tauri::command]
+async fn native_append_temp_chunk(
+    session_id: String,
+    input_ext: String,
+    chunk: Vec<u8>,
+) -> Result<(), String> {
+    let clean_in = sanitize_ext(&input_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let input_path = dir.join(format!("input.{clean_in}"));
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(&input_path)
+            .map_err(|e| format!("Failed to open temp input file: {e}"))?;
+        file.write_all(&chunk)
+            .map_err(|e| format!("Failed to write chunk: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
+async fn native_run_ffmpeg_session(
+    session_id: String,
+    input_ext: String,
+    output_ext: String,
+    args: Vec<String>,
+) -> Result<u64, String> {
+    let clean_in = sanitize_ext(&input_ext)?;
+    let clean_out = sanitize_ext(&output_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let input_path = dir.join(format!("input.{clean_in}"));
+    let output_path = dir.join(format!("output.{clean_out}"));
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let ffmpeg = find_ffmpeg()
+            .ok_or_else(|| "Native FFmpeg was not found on this machine.".to_string())?;
+        let mut cmd = Command::new(&ffmpeg);
+        if !args.iter().any(|a| a == "-y") {
+            cmd.arg("-y");
+        }
+        for arg in &args {
+            if arg == "{INPUT}" {
+                cmd.arg(&input_path);
+            } else if arg == "{OUTPUT}" {
+                cmd.arg(&output_path);
+            } else {
+                cmd.arg(arg);
+            }
+        }
+        let output = cmd
+            .output()
+            .map_err(|e| format!("Failed to launch FFmpeg: {e}"))?;
+        if !output.status.success() || !output_path.exists() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("Native FFmpeg failed: {stderr}"));
+        }
+        let meta = fs::metadata(&output_path)
+            .map_err(|e| format!("Failed to stat FFmpeg output: {e}"))?;
+        Ok(meta.len())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
+async fn native_read_temp_chunk(
+    session_id: String,
+    output_ext: String,
+    offset: u64,
+    length: u64,
+) -> Result<Vec<u8>, String> {
+    let clean_out = sanitize_ext(&output_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let output_path = dir.join(format!("output.{clean_out}"));
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut file = fs::File::open(&output_path)
+            .map_err(|e| format!("Failed to open FFmpeg output: {e}"))?;
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|e| format!("Failed to seek FFmpeg output: {e}"))?;
+        let mut buf = vec![0u8; length as usize];
+        let read_len = file
+            .read(&mut buf)
+            .map_err(|e| format!("Failed to read FFmpeg output: {e}"))?;
+        buf.truncate(read_len);
+        Ok(buf)
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
+async fn native_cleanup_temp_session(session_id: String) -> Result<(), String> {
+    let dir = session_dir_from_id(&session_id)?;
+    let _ = fs::remove_dir_all(dir);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -342,6 +482,11 @@ pub fn run() {
             native_convert_office_to_pdf,
             native_convert_pdf_to_docx,
             native_run_ffmpeg,
+            native_create_temp_session,
+            native_append_temp_chunk,
+            native_run_ffmpeg_session,
+            native_read_temp_chunk,
+            native_cleanup_temp_session,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
