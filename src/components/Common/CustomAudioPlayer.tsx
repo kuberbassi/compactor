@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, Volume2, VolumeX, Music } from 'lucide-react';
 import { Button } from '../ui/button';
 import { PitchShifter } from 'soundtouchjs';
+import ElasticSlider from '../ElasticSlider';
 
 interface CustomAudioPlayerProps {
   src: string;
@@ -441,43 +442,68 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
           )}
         </Button>
 
-        {/* Timeline Slider */}
+        {/* Timeline Slider with Elastic Physics */}
         <div className="flex-1 flex items-center gap-1.5 sm:gap-2 min-w-0">
           <span className="text-[10px] sm:text-[11px] font-mono text-zinc-400 shrink-0 w-7 sm:w-8 text-right">
             {formatTime(currentTime)}
           </span>
-          <input
-            type="range"
-            min="0"
-            max={duration || 100}
-            step="0.1"
-            value={currentTime}
-            onChange={handleSeek}
-            className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-white min-w-0"
-          />
+          <div className="flex-1 min-w-0">
+            <ElasticSlider
+              value={currentTime}
+              maxValue={duration || 100}
+              isStepped={false}
+              onChange={(val) => {
+                setCurrentTime(val);
+                if (audioRef.current) {
+                  audioRef.current.currentTime = val;
+                }
+              }}
+              thickness={6}
+              activeThickness={10}
+              trackColor="#262726"
+              rangeColor="#ffffff"
+              valuePosition="none"
+              thumb={true}
+              thumbColor="#ffffff"
+            />
+          </div>
           <span className="text-[10px] sm:text-[11px] font-mono text-zinc-400 shrink-0 w-7 sm:w-8">
             {formatTime(duration)}
           </span>
         </div>
 
-        {/* Volume Control */}
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Volume Control with ElasticSlider */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={toggleMute}
-            className="text-zinc-400 hover:text-white p-1 rounded-md transition-colors"
+            className="text-zinc-400 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
+            title={isMuted ? 'Unmute' : 'Mute'}
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
           </button>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={isMuted ? 0 : volume}
-            onChange={handleVolumeChange}
-            className="w-12 sm:w-14 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-white hidden xs:block"
-          />
+          <div className="w-14 sm:w-20 hidden xs:block">
+            <ElasticSlider
+              value={isMuted ? 0 : volume * 100}
+              maxValue={100}
+              isStepped={false}
+              onChange={(val) => {
+                const vol = val / 100;
+                setVolume(vol);
+                if (vol > 0 && isMuted) setIsMuted(false);
+                if (audioRef.current) audioRef.current.volume = vol;
+                if (gainNodeRef.current && audioCtxRef.current) {
+                  gainNodeRef.current.gain.setValueAtTime(vol, audioCtxRef.current.currentTime);
+                }
+              }}
+              thickness={4}
+              activeThickness={8}
+              trackColor="#262726"
+              rangeColor="#2ce583"
+              valuePosition="none"
+              thumb={false}
+            />
+          </div>
         </div>
       </div>
     </div>

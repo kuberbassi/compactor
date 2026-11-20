@@ -7,6 +7,7 @@ import { downloadAll, downloadAsZip, shareResult } from '../../../utils/batch';
 import type { CompressionResult } from '../pdfToolsConfig';
 import type { PdfFileInfo } from './LivePdfPreview';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
+import CallChip from '../../../components/CallChip';
 
 export interface PdfResultViewsProps {
   resultUrl: string | null;
@@ -198,42 +199,53 @@ export const PdfResultViews: React.FC<PdfResultViewsProps> = ({
       {/* SINGLE FILE EXPORT RESULT */}
       {resultUrl && extractedImages.length === 0 && (
         <div className="pdf-export-result-wrap">
-          <Card className="pdf-export-result pdf-export-result--single w-full max-w-xl mx-auto text-center p-6 space-y-5">
-            <div className="pdf-export-result__success-icon">
-              <CheckCircle className="w-7 h-7" />
+          <Card className="pdf-export-result pdf-export-result--single w-full max-w-xl mx-auto p-6 space-y-5 bg-[#171817] border border-[var(--hw-border-strong)] rounded-none shadow-2xl">
+            <div className="flex items-center justify-between">
+              <CallChip
+                icon="terminal"
+                name="bash"
+                argument="pdf-engine 0 errors"
+                status="done"
+                size={28}
+                radius={0}
+                surfaceColor="#151615"
+                doneColor="#2ce583"
+                className="font-mono text-xs"
+              />
+              <span className="font-mono text-[11px] text-zinc-500 uppercase">Local Export</span>
             </div>
 
-            <div>
-              <CardTitle className="text-xl font-black text-[var(--text-primary)]">Export ready</CardTitle>
-              <CardDescription className="text-xs text-[var(--text-secondary)] mt-1">Your file was created locally and is ready to download.</CardDescription>
+            <div className="text-left space-y-1">
+              <CardTitle className="text-lg font-bold font-mono text-white tracking-tight">Export ready</CardTitle>
+              <CardDescription className="text-xs text-zinc-400 font-mono">Document processed client-side. Zero server uploads.</CardDescription>
             </div>
 
-            <div className="pdf-export-result__file flex items-center gap-3 p-4 text-left">
-              <div className="w-10 h-10 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-200 font-bold text-xs uppercase flex-shrink-0">
+            <div className="pdf-export-result__file flex items-center gap-3 p-3.5 bg-[#141514] border border-[var(--hw-border)] text-left">
+              <div className="w-10 h-10 bg-[#1b1c1b] border border-[var(--hw-border-strong)] flex items-center justify-center text-zinc-200 font-bold text-xs uppercase flex-shrink-0 font-mono">
                 {resultName.endsWith('.md') ? 'MD' : 'PDF'}
               </div>
               <div className="truncate flex-1 min-w-0">
-                <span className="block text-xs font-bold truncate text-[var(--text-primary)]">{resultName}</span>
-                <span className="text-[10px] text-[var(--text-secondary)] uppercase mt-0.5 block font-semibold">
+                <span className="block text-xs font-bold truncate text-white font-mono">{resultName}</span>
+                <span className="text-[10px] text-zinc-400 uppercase mt-0.5 block font-mono">
                   Output Size: {formatBytes(resultSize)}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
-              <ResultDownloadButton
-                result={{ url: resultUrl, name: resultName }}
-                className="pdf-export-result__primary inline-flex items-center justify-center gap-2 font-bold px-6 py-3 text-xs cursor-pointer"
-              >
-                Download file
-              </ResultDownloadButton>
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-2">
               <Button 
                 variant="outline" 
                 onClick={onReset}
-                className="rounded-full h-10 text-xs border-[var(--border-color)] cursor-pointer"
+                className="rounded-none h-10 text-xs border-[var(--hw-border)] bg-transparent text-zinc-400 hover:text-white cursor-pointer font-mono"
               >
-                  <RefreshCw className="w-3.5 h-3.5 mr-1" /> Start again
+                  <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Start again
               </Button>
+              <ResultDownloadButton
+                result={{ url: resultUrl, name: resultName }}
+                className="pdf-export-result__primary inline-flex items-center justify-center gap-2 font-bold px-6 py-2.5 text-xs cursor-pointer font-mono rounded-none bg-white text-black hover:bg-zinc-200"
+              >
+                Download file
+              </ResultDownloadButton>
             </div>
           </Card>
         </div>

@@ -6,6 +6,7 @@ import { TrimTimeline } from '../../components/Common/TrimTimeline';
 import type { TrimSegment } from '../../components/Common/TrimTimeline';
 import { CustomAudioPlayer } from '../../components/Common/CustomAudioPlayer';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
+import CallChip from '../../components/CallChip';
 import { EditorSidebar } from '../../components/Workspace/EditorChrome';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
@@ -765,15 +766,33 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
       {/* ── PROCESSING VIEW ── */}
       {processing && (
-        <div className="audio-processing-workbench w-full max-w-2xl mx-auto py-6 sm:py-8">
-          <Card className="audio-processing-panel border-[var(--border-color)] bg-[var(--surface-color)] p-5 sm:p-8 text-center space-y-6 rounded-2xl shadow-sm">
-            <div className="space-y-2">
-              <h3 className="text-base font-bold text-[var(--text-primary)]">{statusText || 'Processing Audio...'}</h3>
-              <p className="text-xs text-zinc-400">All audio processing is executed 100% inside your browser.</p>
+        <div className="audio-processing-workbench w-full max-w-xl mx-auto py-12 flex flex-col items-center justify-center">
+          <div className="w-full bg-[#171817] border border-[var(--hw-border-strong)] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <CallChip
+                icon="terminal"
+                name="ffmpeg"
+                argument="local wasm transcode"
+                status="running"
+                size={26}
+                radius={0}
+                surfaceColor="#151615"
+                color="#ffffff"
+                className="font-mono text-xs"
+              />
+              <span className="font-mono text-xs text-[#2ce583] font-bold">{Math.round(progress)}%</span>
+            </div>
+
+            <div className="space-y-1.5 text-left">
+              <div className="font-mono text-xs font-bold text-white flex items-center gap-2">
+                <span className="inline-block w-2 h-2 rounded-full bg-[#2ce583] animate-pulse" />
+                {statusText || 'Encoding audio stream...'}
+              </div>
+              <p className="font-mono text-[11px] text-zinc-500">Executing client-side in browser sandbox. No uploads.</p>
             </div>
 
             <ProgressBar progress={progress} />
-          </Card>
+          </div>
         </div>
       )}
 
@@ -782,8 +801,17 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
         <div className="audio-result-workbench">
           <aside className="audio-result-summary" aria-label="Output summary">
             <div className="audio-result-summary__status">
-              <CheckCircle aria-hidden="true" />
-              <div><strong>Audio ready</strong><span>1 track processed</span></div>
+              <CallChip
+                icon="terminal"
+                name="done"
+                argument={`${AUDIO_FORMAT_LABELS[format] ?? format.toUpperCase()} · ${formatBytes(result.newSize)}`}
+                status="done"
+                size={26}
+                radius={0}
+                surfaceColor="#151615"
+                doneColor="#2ce583"
+                className="font-mono text-xs"
+              />
             </div>
             <div className="audio-result-summary__stats">
               <span>Original size <strong>{formatBytes(result.originalSize)}</strong></span>
@@ -800,10 +828,22 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
           <main className="audio-result-main">
             <section className="audio-result-hero">
-              <div>
-                <span className="audio-result-hero__badge"><CheckCircle aria-hidden="true" /> Export complete</span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <CallChip
+                    icon="terminal"
+                    name="bash"
+                    argument="ffmpeg export 0 error"
+                    status="done"
+                    size={28}
+                    radius={0}
+                    surfaceColor="#181918"
+                    doneColor="#2ce583"
+                    className="font-mono text-xs"
+                  />
+                </div>
                 <h3>{result.newSize < result.originalSize ? `Saved ${formatBytes(result.originalSize - result.newSize)}` : 'Audio export complete'}</h3>
-                <p>{result.name}</p>
+                <p className="font-mono text-xs text-zinc-400">{result.name}</p>
               </div>
               <div className="audio-result-hero__actions">
                 <Button variant="outline" onClick={() => shareResult(result).catch(console.error)}>Share</Button>
