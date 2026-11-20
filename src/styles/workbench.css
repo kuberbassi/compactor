@@ -2460,3 +2460,95 @@
   color: var(--hw-bg) !important;
   border: 1px solid var(--hw-text) !important;
 }
+
+/* Full-Site Sharp Hardware Workbench, Result Deck & Button Override */
+.tool-layout .rounded-full,
+.tool-layout .rounded-2xl,
+.tool-layout .rounded-xl,
+.tool-layout .rounded-lg,
+.tool-layout .rounded-md,
+.workbench-layout .rounded-full,
+.workbench-layout .rounded-2xl,
+.workbench-layout .rounded-xl,
+.workbench-layout .rounded-lg,
+.workbench-layout .rounded-md,
+.converter-result-workbench .rounded-full,
+.converter-result-workbench .rounded-2xl,
+.converter-result-workbench .rounded-xl,
+.converter-result-workbench .rounded-lg,
+.converter-result-workbench .rounded-md {
+  border-radius: 2px !important;
+}
+
+.tool-layout [role="switch"],
+.workbench-layout [role="switch"],
+.tool-layout [role="switch"] span,
+.workbench-layout [role="switch"] span {
+  border-radius: 999px !important;
+}
+
+/* Fix Giant Empty Void in Converter & Batch Result Screens */
+.converter-result-workbench {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1.25rem !important;
+  min-height: 0 !important;
+}
+
+.converter-result-panel {
+  width: 100%;
+  max-width: 48rem !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important;
+  gap: 1.25rem !important;
+}
+
+.converter-result-panel > div:first-child {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--hw-border);
+}
+
+/* Unified Hardware Workbench Surfaces & Dock Colors */
+.workbench-dock,
+.workbench-sidebar,
+.pdf-workbench__sidebar,
+.image-workbench__sidebar,
+.video-workbench__sidebar,
+.converter-workbench__sidebar,
+.metadata-workbench__sidebar {
+  background: #0a0b0e !important;
+  border-color: var(--hw-border) !important;
+}
+
+.workbench-stage,
+.pdf-workbench__main,
+.image-workbench__main,
+.video-workbench__main,
+.converter-workbench__main,
+.metadata-workbench__main {
+  background: #080809 !important;
+}
+
+/* Crisp Playful Hardware Buttons Inside Workbenches */
+.converter-result-panel button,
+.tool-layout [data-slot="button"],
+.workbench-layout [data-slot="button"] {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.04em;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease !important;
+}
+
+.tool-processing-stage {
+  max-width: 44rem;
+  margin: 2.5rem auto !important;
+  padding: 2rem !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+}

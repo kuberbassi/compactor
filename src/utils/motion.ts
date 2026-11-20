@@ -324,3 +324,137 @@ export function mountSitewideGsapHovers(): () => void {
     document.removeEventListener('pointerup', onPointerUp);
   };
 }
+
+function spawnHardwareClickSpark(x: number, y: number): void {
+  if (typeof document === 'undefined' || prefersReducedMotion()) return;
+  const container = document.createElement('div');
+  container.setAttribute('aria-hidden', 'true');
+  container.style.cssText = `
+    position: fixed;
+    left: ${x}px;
+    top: ${y}px;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 99999;
+  `;
+
+  // Crisp expanding hardware reticle
+  const ring = document.createElement('span');
+  ring.style.cssText = `
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    border: 1px solid rgba(255, 77, 46, 0.85);
+    border-radius: 1px;
+  `;
+  container.appendChild(ring);
+
+  const colors = ['#ff4d2e', '#f5b82e', '#2ce583', '#f2f2f3'];
+  const dots: HTMLElement[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const dot = document.createElement('span');
+    dot.style.cssText = `
+      position: absolute;
+      left: -1.5px;
+      top: -1.5px;
+      width: 3px;
+      height: 3px;
+      background: ${colors[i % colors.length]};
+    `;
+    container.appendChild(dot);
+    dots.push(dot);
+  }
+
+  document.body.appendChild(container);
+
+  gsap.to(ring, {
+    scale: 2.8,
+    opacity: 0,
+    rotation: 45,
+    duration: 0.36,
+    ease: 'power2.out',
+  });
+
+  dots.forEach((dot, idx) => {
+    const angle = (Math.PI * 2 * idx) / dots.length + Math.random() * 0.3;
+    const dist = 14 + Math.random() * 14;
+    gsap.to(dot, {
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      opacity: 0,
+      scale: 0.4,
+      duration: 0.34,
+      ease: 'power3.out',
+    });
+  });
+
+  window.setTimeout(() => {
+    container.remove();
+  }, 400);
+}
+
+/**
+ * Watches for newly mounted workbench panels, processing stages, and result cards
+ * and animates them in cleanly with GSAP.
+ */
+export function mountWorkbenchMotionObserver(): () => void {
+  if (
+    typeof document === 'undefined' ||
+    typeof MutationObserver === 'undefined' ||
+    prefersReducedMotion()
+  ) {
+    return () => undefined;
+  }
+
+  const animatedSelector =
+    '.converter-result-panel, .tool-processing-stage, .command-palette, .audio-analysis-results, .image-batch-results__card';
+
+  const animateNode = (el: HTMLElement) => {
+    if (el.dataset.gsapEntered === '1') return;
+    el.dataset.gsapEntered = '1';
+    gsap.fromTo(
+      el,
+      { y: 16, opacity: 0, scale: 0.985 },
+      {
+        y: 0,
+        opacity: 1,
+        scale: 1,
+        duration: 0.38,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      },
+    );
+  };
+
+  const observer = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      for (const node of m.addedNodes) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node.matches(animatedSelector)) {
+          animateNode(node);
+        }
+        node.querySelectorAll<HTMLElement>(animatedSelector).forEach(animateNode);
+      }
+    }
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  const onClickSpark = (e: MouseEvent) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      'button:not([role="switch"]), .tool-card-v2, .result-download-action',
+    );
+    if (!target || e.clientX === 0 && e.clientY === 0) return;
+    spawnHardwareClickSpark(e.clientX, e.clientY);
+  };
+
+  document.addEventListener('click', onClickSpark);
+
+  return () => {
+    observer.disconnect();
+    document.removeEventListener('click', onClickSpark);
+  };
+}
