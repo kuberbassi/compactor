@@ -8,6 +8,7 @@ import { WorkspaceToolNav } from '../../components/Workspace/WorkspaceControls';
 import type { WorkspaceToolItem } from '../../components/Workspace/WorkspaceControls';
 import { compressVideo, getFFmpeg, terminateFFmpeg } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';
+import { encodePngWithRust } from '../../utils/rustCore';
 import { getFileFormatLabel } from '../../utils/conversionCapabilities';
 import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../../utils/mediaFiles';
 import { isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
@@ -23,6 +24,7 @@ import {
   PanelLeftClose,
   Play,
   Pause,
+  Camera,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
@@ -644,14 +646,53 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                 </div>
 
                 {!sourceIsGif && !processing && (
-                  <button
-                    type="button"
-                    onClick={togglePlay}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
-                  >
-                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    <span>{isPlaying ? 'Pause' : 'Play'}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const v = videoRef.current;
+                        if (!v || !v.videoWidth || !v.videoHeight) return;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = v.videoWidth;
+                        canvas.height = v.videoHeight;
+                        const ctx = canvas.getContext('2d');
+                        if (!ctx) return;
+                        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+                        let blob: Blob | null = null;
+                        try {
+                          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                          blob = await encodePngWithRust(imgData.data, canvas.width, canvas.height, { quality: 1.0, effort: 1, dither: false });
+                        } catch {
+                          // fallback below
+                        }
+                        if (!blob) {
+                          blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+                        }
+                        if (!blob) return;
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        const base = file.name.replace(/\.[^.]+$/, '');
+                        const sec = Math.floor(v.currentTime || 0);
+                        a.href = url;
+                        a.download = `${base}_frame_${sec}s.png`;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      }}
+                      title="Save current frame as PNG"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Grab Frame</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
