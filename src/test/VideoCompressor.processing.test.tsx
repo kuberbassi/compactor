@@ -35,7 +35,8 @@ describe('VideoCompressor processing state', () => {
       target: { files: [new File(['video'], 'clip.mp4', { type: 'video/mp4' })] },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /start compression/i }));
+    const commitSlider = await screen.findByRole('slider', { name: /start compression/i });
+    fireEvent.keyDown(commitSlider, { key: 'End' });
 
     await waitFor(() => {
       expect(screen.getByText(/encoding video frames safely inside your browser/i)).toBeVisible();

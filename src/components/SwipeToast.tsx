@@ -161,6 +161,10 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
   useEffect(() => {
     if (phase !== 'open' || duration <= 0 || !fuseRef.current) return undefined;
     anim.current?.cancel();
+    if (typeof fuseRef.current.animate !== 'function') {
+      const timer = window.setTimeout(() => close('timeout'), duration);
+      return () => window.clearTimeout(timer);
+    }
     const a = fuseRef.current.animate(BURN, { duration, easing: 'linear', fill: 'forwards' });
     a.onfinish = () => close('timeout');
     anim.current = a;

@@ -924,6 +924,21 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           status={processing ? 'Processing' : results.length > 0 ? 'Export ready' : 'Ready to edit'}
           statusDetail={processing ? `${Math.round(progress)}% · file ${currentFileIndex + 1} of ${files.length}` : activeTab ? `${TABS.find(tab => tab.id === activeTab)?.label || 'Edit'} controls active` : undefined}
           onExit={results.length > 0 ? clearQueue : onGoHome}
+          onUndo={undefined}
+          onRedo={undefined}
+          canUndo={false}
+          canRedo={false}
+          modeSwitcher={!processing && results.length === 0 ? (
+            <ToolModeSwitcher
+              label="Image tools"
+              activeId={activeTab === 'image-to-pdf' ? '' : 'image-optimizer'}
+              options={[
+                { id: 'image-optimizer', label: 'Edit' },
+                { id: 'rasterbator', label: 'Poster' },
+              ]}
+              onSelect={onSelectTool}
+            />
+          ) : undefined}
           ribbonTabs={files.length > 0 && !processing && results.length === 0 ? TABS.map(t => ({
             id: t.id,
             label: t.label,
