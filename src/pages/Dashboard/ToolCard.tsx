@@ -6,7 +6,7 @@ import { pathForTool } from '../../config/toolRoutes';
 const TOOL_ACCENT = '#f4f4f5';
 
 function ToolIcon({ tool }: { tool: ToolItem }) {
-  if (tool.id === 'metadata-editor') return <ShieldCheck />;
+  if (tool.id === 'metadata-editor' || tool.id === 'archive-hash-tool') return <ShieldCheck />;
   if (tool.id === 'universal-converter' || tool.id.startsWith('convert-')) return <RefreshCw />;
   if (tool.category === 'PDF') return <FileText />;
   if (tool.category === 'IMAGE') return <FileImage />;

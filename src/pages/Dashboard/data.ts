@@ -230,7 +230,7 @@ const TOOL_OVERRIDES: ToolItem[] = [
 const categoryForTool = (id: string): ToolItem['category'] => {
   if (id.startsWith('video-')) return 'VIDEO';
   if (id.startsWith('image-') || id === 'rasterbator' || id === 'pdf-jpg-to-pdf') return 'IMAGE';
-  if (id.startsWith('audio-') || id.startsWith('convert-') || id === 'universal-converter' || id === 'metadata-editor') return 'AUDIO & CONVERT';
+  if (id.startsWith('audio-') || id.startsWith('convert-') || id === 'universal-converter' || id === 'metadata-editor' || id === 'archive-hash-tool') return 'AUDIO & CONVERT';
   return 'PDF';
 };
 

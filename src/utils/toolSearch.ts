@@ -16,6 +16,7 @@ export const TOOL_SEARCH_ALIASES: Record<string, string> = {
   'pdf-to-word': 'pdf markdown md extract convert text',
   'convert-word-to-pdf': 'word to pdf docx document convert converter office',
   'metadata-editor': 'remove exif location gps privacy id3 tags album artwork',
+  'archive-hash-tool': 'zip unzip extract archive compress bundle sha256 sha1 sha512 hash checksum verify integrity',
   'universal-converter': 'word doc docx office format change convert file',
   'image-optimizer': 'image compressor optimizer crop resize compress photo picture webp png jpg avif blur pixelate',
   'video-compressor': 'shrink reduce video mp4 whatsapp discord instagram smaller',

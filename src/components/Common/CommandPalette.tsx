@@ -16,6 +16,7 @@ function iconForTool(id: string) {
   if (id.startsWith('image-') || id === 'rasterbator') return FileImage;
   if (id === 'universal-converter' || id.startsWith('convert-')) return RefreshCw;
   if (id === 'metadata-editor') return Tags;
+  if (id === 'archive-hash-tool') return ShieldCheck;
   return FileText;
 }
 

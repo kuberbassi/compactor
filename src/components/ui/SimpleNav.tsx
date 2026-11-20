@@ -23,7 +23,8 @@ import {
   Search,
   Menu,
   X,
-  ArrowUpRight
+  ArrowUpRight,
+  FileArchive
 } from 'lucide-react';
 
 export interface SimpleNavProps {
@@ -93,7 +94,8 @@ const NAV_GROUPS: NavGroup[] = [
     defaultHref: 'universal-converter',
     items: [
       { label: 'Convert Files', href: 'universal-converter', icon: RefreshCw },
-      { label: 'Edit Metadata', href: 'metadata-editor', icon: Tag }
+      { label: 'Edit Metadata', href: 'metadata-editor', icon: Tag },
+      { label: 'ZIP & Checksum', href: 'archive-hash-tool', icon: FileArchive }
     ]
   }
 ];

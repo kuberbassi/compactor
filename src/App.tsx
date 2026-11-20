@@ -19,6 +19,7 @@ const AudioTools = lazy(() => import('./pages/AudioTools/AudioTools').then(m => 
 const UniversalConverter = lazy(() => import('./pages/UniversalConverter/UniversalConverter').then(m => ({ default: m.UniversalConverter })));
 const Rasterbator = lazy(() => import('./pages/Rasterbator/Rasterbator').then(m => ({ default: m.Rasterbator })));
 const MetadataEditor = lazy(() => import('./pages/MetadataEditor/MetadataEditor').then(m => ({ default: m.MetadataEditor })));
+const ArchiveHashTool = lazy(() => import('./pages/ArchiveHashTool/ArchiveHashTool').then(m => ({ default: m.ArchiveHashTool })));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const TermsConditions = lazy(() => import('./pages/TermsConditions').then(m => ({ default: m.TermsConditions })));
 const NotFound = lazy(() => import('./pages/NotFound').then(m => ({ default: m.NotFound })));
@@ -154,6 +155,8 @@ function MainApp() {
         return <Rasterbator onGoHome={goHome} onSelectTool={selectTool} onUploadSuccess={incrementUploadCount} />;
       case 'metadata-editor':
         return <MetadataEditor onGoHome={goHome} onSelectTool={selectTool} onUploadSuccess={incrementUploadCount} />;
+      case 'archive-hash-tool':
+        return <ArchiveHashTool onGoHome={goHome} onSelectTool={selectTool} onUploadSuccess={incrementUploadCount} />;
       case 'privacy':
         return <PrivacyPolicy onGoHome={goHome} />;
       case 'terms':

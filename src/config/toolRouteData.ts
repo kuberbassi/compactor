@@ -51,6 +51,7 @@ export const TOOL_ROUTES: ToolRoute[] = [
   route('universal-converter', '/file-converter', 'File Converter', 'Convert supported documents, images, audio, video, and data files.'),
   route('convert-word-to-pdf', '/word-to-pdf', 'Word to PDF Converter', 'Convert DOCX Word documents to PDF privately in your browser.'),
   route('metadata-editor', '/metadata-editor', 'Metadata Editor', 'Inspect, edit, or remove supported file metadata.'),
+  route('archive-hash-tool', '/archive-and-checksum', 'Archive & File Hash', 'Create or extract ZIP archives and verify SHA-256 file checksums privately.'),
 ];
 
 export const seoTitleForRoute = (routeInfo: ToolRoute): string => `${routeInfo.title} Online - Free & Private | Compactor`;
