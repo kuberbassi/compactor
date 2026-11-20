@@ -11,6 +11,7 @@ import { formatBytes } from '../../utils/image';
 import { encodePngWithRust } from '../../utils/rustCore';
 import { getFileFormatLabel } from '../../utils/conversionCapabilities';
 import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../../utils/mediaFiles';
+import { isTauriDesktop } from '../../utils/desktopBridge';
 import { isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
 import { 
@@ -68,7 +69,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const browserMemoryGB = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     : undefined;
-  const browserProcessingLimit = getBrowserVideoProcessingLimitBytes(browserMemoryGB);
+  const browserProcessingLimit = isTauriDesktop()
+    ? Number.POSITIVE_INFINITY
+    : getBrowserVideoProcessingLimitBytes(browserMemoryGB);
   const exceedsBrowserProcessingLimit = Boolean(file && file.size > browserProcessingLimit);
 
   const [activeTab, setActiveTab] = useState<VideoTabId>(

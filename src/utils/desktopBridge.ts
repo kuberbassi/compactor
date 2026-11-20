@@ -78,6 +78,21 @@ export async function convertOfficeToPdfWithDesktop(
   }
 }
 
+export async function convertPdfToDocxWithDesktop(file: File): Promise<Blob | null> {
+  const caps = await getDesktopCapabilities();
+  if (!caps.isDesktop || !caps.hasLibreOffice) return null;
+
+  try {
+    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+    const docxBytes = await invokeTauri<number[]>('native_convert_pdf_to_docx', { bytes });
+    return new Blob([new Uint8Array(docxBytes)], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function compressPdfWithDesktop(
   bytes: Uint8Array,
   removeMetadata: boolean,

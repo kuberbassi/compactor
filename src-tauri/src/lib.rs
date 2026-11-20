@@ -221,6 +221,38 @@ async fn native_convert_office_to_pdf(
 }
 
 #[tauri::command]
+async fn native_convert_pdf_to_docx(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let soffice = find_libreoffice()
+            .ok_or_else(|| "LibreOffice (soffice) was not found on this machine.".to_string())?;
+        let work = TempWorkDir::new("pdf-docx")?;
+        let input_path = work.path().join("input.pdf");
+        let output_path = work.path().join("input.docx");
+        fs::write(&input_path, &bytes).map_err(|e| format!("Failed to write temp PDF: {e}"))?;
+
+        let status = Command::new(&soffice)
+            .arg("--headless")
+            .arg("--norestore")
+            .arg("--infilter=writer_pdf_import")
+            .arg("--convert-to")
+            .arg("docx")
+            .arg("--outdir")
+            .arg(work.path())
+            .arg(&input_path)
+            .status()
+            .map_err(|e| format!("Failed to launch LibreOffice: {e}"))?;
+
+        if !status.success() || !output_path.exists() {
+            return Err("LibreOffice could not convert this PDF to Word (.docx).".to_string());
+        }
+
+        fs::read(&output_path).map_err(|e| format!("Failed to read converted DOCX: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
 async fn native_run_ffmpeg(
     bytes: Vec<u8>,
     input_ext: String,
@@ -308,6 +340,7 @@ pub fn run() {
             native_compress_pdf,
             native_merge_pdfs,
             native_convert_office_to_pdf,
+            native_convert_pdf_to_docx,
             native_run_ffmpeg,
         ])
         .run(tauri::generate_context!())

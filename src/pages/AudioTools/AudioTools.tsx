@@ -263,13 +263,19 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
   // Run BPM & Key Analysis
   const runBPMAnalysis = async (targetFile: File) => {
     setAnalyzingBpm(true);
+    setErrorMessage(null);
     setStatusText('Analyzing waveform, BPM & pitch profile...');
     try {
       const res = await analyzeAudioBPMAndKey(targetFile);
       setAnalysisResult(res);
       onUploadSuccess();
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error(e);
+      setErrorMessage(
+        e instanceof Error
+          ? `Audio analysis failed: ${e.message}`
+          : 'Could not analyze audio track for Key & BPM.'
+      );
     } finally {
       setAnalyzingBpm(false);
     }

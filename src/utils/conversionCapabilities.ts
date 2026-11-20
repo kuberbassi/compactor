@@ -22,6 +22,7 @@ export const getSupportedTargets = (extension: string): Set<string> => {
     if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'heic', 'heif'].includes(source)) targets.add('pdf');
   } else if (source === 'pdf') {
     targets.add('txt');
+    targets.add('docx');
   } else if (source === 'docx') {
     ['pdf', 'txt', 'html'].forEach(target => targets.add(target));
   } else if (source === 'xlsx') {

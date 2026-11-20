@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { FileUp, AlertCircle, ClipboardPaste, HardDrive, ShieldCheck } from 'lucide-react';
+import { isTauriDesktop } from '../../utils/desktopBridge';
 
 interface FileUploaderProps {
   accept: string;
@@ -26,6 +27,8 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const effectiveMaxSizeMB = isTauriDesktop() ? Infinity : maxSizeMB;
+
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -46,8 +49,8 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
 
     for (const file of filesArray) {
       const fileSizeMB = file.size / (1024 * 1024);
-      if (fileSizeMB > maxSizeMB) {
-        setError(`File "${file.name}" exceeds the ${maxSizeMB}MB limit for client-side processing.`);
+      if (fileSizeMB > effectiveMaxSizeMB) {
+        setError(`File "${file.name}" exceeds the ${effectiveMaxSizeMB}MB limit for client-side processing.`);
         return;
       }
 
@@ -197,7 +200,7 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
 
         <div className="upload-dropzone__meta">
           {acceptedLabel ? <span>{acceptedLabel}</span> : null}
-          {maxSizeMB !== Infinity ? <span>Up to {maxSizeMB} MB</span> : null}
+          {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
           {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
         </div>
 

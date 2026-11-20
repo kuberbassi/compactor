@@ -340,56 +340,76 @@ export async function estimateBpmFromAudioBuffer(mono44kBuffer: AudioBuffer): Pr
   const sampleRate = mono44kBuffer.sampleRate || 44100;
   const duration = mono44kBuffer.duration || pcm.length / sampleRate;
 
-  const segments = extractEnergeticSegments(pcm, sampleRate, 26, 3);
-  const essentia = getEssentia();
+  const segments = extractEnergeticSegments(pcm, sampleRate, 16, 2);
+  let essentia: EssentiaWithPercival | null = null;
+  try {
+    essentia = getEssentia();
+  } catch {
+    essentia = null;
+  }
+
   const votes: BpmVote[] = [];
 
-  for (const seg of segments) {
-    let vec: VectorFloat | null = null;
-    try {
-      vec = essentia.arrayToVector(seg.pcm);
-
-      // 1. RhythmExtractor2013 'multifeature' (5 onset functions + beat histogram)
-      let rMulti: RhythmExtractorResult | null = null;
+  if (essentia) {
+    for (const seg of segments) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      let vec: VectorFloat | null = null;
       try {
-        rMulti = essentia.RhythmExtractor2013(vec, 210, 'multifeature', 45);
-        if (rMulti && Number.isFinite(rMulti.bpm) && rMulti.bpm >= 45 && rMulti.bpm <= 215) {
-          const conf = Number.isFinite(rMulti.confidence) ? Math.max(0.5, Math.min(4.0, rMulti.confidence)) : 1.0;
-          votes.push({ bpm: rMulti.bpm, weight: seg.rmsWeight * 1.4 * conf });
-        }
-      } finally {
-        rMulti?.ticks?.delete?.();
-        rMulti?.estimates?.delete?.();
-        rMulti?.bpmIntervals?.delete?.();
-      }
+        vec = essentia.arrayToVector(seg.pcm);
+        let multiBpm: number | null = null;
+        let percivalBpm: number | null = null;
 
-      // 2. RhythmExtractor2013 'degara'
-      let rDegara: RhythmExtractorResult | null = null;
-      try {
-        rDegara = essentia.RhythmExtractor2013(vec, 210, 'degara', 45);
-        if (rDegara && Number.isFinite(rDegara.bpm) && rDegara.bpm >= 45 && rDegara.bpm <= 215) {
-          const conf = Number.isFinite(rDegara.confidence) ? Math.max(0.5, Math.min(4.0, rDegara.confidence)) : 1.0;
-          votes.push({ bpm: rDegara.bpm, weight: seg.rmsWeight * 1.0 * conf });
-        }
-      } finally {
-        rDegara?.ticks?.delete?.();
-        rDegara?.estimates?.delete?.();
-        rDegara?.bpmIntervals?.delete?.();
-      }
-
-      // 3. PercivalBpmEstimator (autocorrelation + onset comb filter)
-      if (typeof essentia.PercivalBpmEstimator === 'function') {
+        // 1. RhythmExtractor2013 'multifeature' (5 onset functions + beat histogram)
+        let rMulti: RhythmExtractorResult | null = null;
         try {
-          const percival = essentia.PercivalBpmEstimator(vec, 1024, 2048, 128, 128, 210, 50, sampleRate);
-          if (percival && Number.isFinite(percival.bpm) && percival.bpm >= 45 && percival.bpm <= 215) {
-            votes.push({ bpm: percival.bpm, weight: seg.rmsWeight * 1.5 });
+          rMulti = essentia.RhythmExtractor2013(vec, 210, 'multifeature', 45);
+          if (rMulti && Number.isFinite(rMulti.bpm) && rMulti.bpm >= 45 && rMulti.bpm <= 215) {
+            multiBpm = rMulti.bpm;
+            const conf = Number.isFinite(rMulti.confidence) ? Math.max(0.5, Math.min(4.0, rMulti.confidence)) : 1.0;
+            votes.push({ bpm: rMulti.bpm, weight: seg.rmsWeight * 1.4 * conf });
           }
-        } catch {
-          // Ignore on very short buffers
+        } finally {
+          rMulti?.ticks?.delete?.();
+          rMulti?.estimates?.delete?.();
+          rMulti?.bpmIntervals?.delete?.();
         }
+
+        // 2. PercivalBpmEstimator (fast autocorrelation + onset comb filter)
+        if (typeof essentia.PercivalBpmEstimator === 'function') {
+          try {
+            const percival = essentia.PercivalBpmEstimator(vec, 1024, 2048, 128, 128, 210, 50, sampleRate);
+            if (percival && Number.isFinite(percival.bpm) && percival.bpm >= 45 && percival.bpm <= 215) {
+              percivalBpm = percival.bpm;
+              votes.push({ bpm: percival.bpm, weight: seg.rmsWeight * 1.5 });
+            }
+          } catch {
+            // Ignore on very short buffers
+          }
+        }
+
+        // 3. Only run slower 'degara' tie-breaker if multifeature and Percival disagree
+        const needsTieBreaker =
+          multiBpm === null ||
+          percivalBpm === null ||
+          Math.abs(multiBpm - percivalBpm) > 3;
+
+        if (needsTieBreaker) {
+          let rDegara: RhythmExtractorResult | null = null;
+          try {
+            rDegara = essentia.RhythmExtractor2013(vec, 210, 'degara', 45);
+            if (rDegara && Number.isFinite(rDegara.bpm) && rDegara.bpm >= 45 && rDegara.bpm <= 215) {
+              const conf = Number.isFinite(rDegara.confidence) ? Math.max(0.5, Math.min(4.0, rDegara.confidence)) : 1.0;
+              votes.push({ bpm: rDegara.bpm, weight: seg.rmsWeight * 1.0 * conf });
+            }
+          } finally {
+            rDegara?.ticks?.delete?.();
+            rDegara?.estimates?.delete?.();
+            rDegara?.bpmIntervals?.delete?.();
+          }
+        }
+      } finally {
+        vec?.delete?.();
       }
-    } finally {
-      vec?.delete?.();
     }
   }
 

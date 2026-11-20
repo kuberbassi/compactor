@@ -115,6 +115,21 @@ export const convertUniversalFile = async (
     return { blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), name: outputName(file, 'txt') };
   }
 
+  if (ext === 'pdf' && target === 'docx') {
+    const { convertPdfToDocxWithDesktop } = await import('./desktopBridge');
+    const nativeDocx = await convertPdfToDocxWithDesktop(file);
+    if (nativeDocx) {
+      onProgress(100, 'Converted PDF to Word with LibreOffice');
+      return { blob: nativeDocx, name: outputName(file, 'docx') };
+    }
+    const { pdfToText, textToDocx } = await import('./documentConverters');
+    const text = await pdfToText(file, (percent, status) => {
+      onProgress(15 + Math.round(percent * 0.55), status);
+    });
+    onProgress(80, 'Building Word (.docx) document...');
+    return { blob: await textToDocx(text, file.name), name: outputName(file, 'docx') };
+  }
+
   if (target === 'pdf' && ['txt', 'md', 'html', 'json', 'csv'].includes(ext)) {
     onProgress(40, 'Compiling document content into PDF...');
     const { markdownToPdf, textToPdf } = await import('./pdf');

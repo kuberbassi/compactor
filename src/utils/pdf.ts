@@ -470,18 +470,21 @@ export const compressPdf = async (
   }
 
   // Efficiency-first DPI + quality search: keep DPI sharp, lower JPEG quality before dropping DPI
-  const dpiSteps = [150, 120, 96, 72, 56];
+  const dpiSteps = [150, 120, 96, 72, 56, 48, 36];
   let bestBlob: Blob | null = null;
 
   for (const dpi of dpiSteps) {
-    const floorBlob = await buildRasterCompressedPdf(file, arrayBuffer, dpi, 0.5, options.removeMetadata);
+    const floorQ = dpi <= 48 ? 0.35 : 0.5;
+    const floorBlob = await buildRasterCompressedPdf(file, arrayBuffer, dpi, floorQ, options.removeMetadata);
     if (floorBlob.size > targetBytes) {
-      bestBlob = floorBlob;
+      if (!bestBlob || floorBlob.size < bestBlob.size) {
+        bestBlob = floorBlob;
+      }
       continue;
     }
 
-    // This DPI fits at 0.50 quality — binary search higher quality for maximum text sharpness
-    let lowQ = 0.5;
+    // This DPI fits at floorQ — binary search higher quality for maximum text sharpness
+    let lowQ = floorQ;
     let highQ = 0.88;
     bestBlob = floorBlob;
     for (let iter = 0; iter < 4; iter += 1) {
@@ -497,10 +500,11 @@ export const compressPdf = async (
     return bestBlob;
   }
 
-  // Final fallback at lowest DPI & lower quality
-  const minBlob = await buildRasterCompressedPdf(file, arrayBuffer, 56, 0.35, options.removeMetadata);
-  if (minBlob.size <= targetBytes) {
-    return minBlob;
+  // Final fallback at lowest DPI & aggressive quality
+  const minBlob = await buildRasterCompressedPdf(file, arrayBuffer, 36, 0.22, options.removeMetadata);
+  const smallest = bestBlob && bestBlob.size < minBlob.size ? bestBlob : minBlob;
+  if (smallest.size <= targetBytes || smallest.size < file.size) {
+    return smallest;
   }
   throw new Error(`Could not compress PDF under ${targetKB} KB while keeping pages legible. Try a slightly larger target or split pages first.`);
 };
