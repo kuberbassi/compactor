@@ -6406,3 +6406,147 @@ body:has(#root>div:not([hidden]) .compact-legal-page),
     transform: none;
   }
 }
+
+/* Elektron-Inspired Industrial Hardware Aesthetic */
+:root {
+  --hw-bg: #08080a;
+  --hw-surface: #0f1013;
+  --hw-surface-elevated: #14161a;
+  --hw-border: rgba(255, 255, 255, 0.11);
+  --hw-border-strong: rgba(255, 255, 255, 0.24);
+  --hw-text: #f2f2f3;
+  --hw-muted: #8e929c;
+  --hw-led-red: #ff4d2e;
+  --hw-led-amber: #f5b82e;
+  --hw-led-green: #2ce583;
+}
+
+body {
+  background-color: var(--hw-bg);
+  color: var(--hw-text);
+}
+
+.hw-index {
+  font-style: normal;
+  font-family: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  color: #6f737e;
+  margin-right: 0.35rem;
+}
+
+.hw-led {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.tool-card-v2 {
+  border-radius: 0.65rem;
+  border-color: var(--hw-border);
+  background: linear-gradient(165deg, #131519 0%, #0b0c0f 100%);
+}
+
+.tool-card-v2:hover {
+  border-color: var(--hw-border-strong);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+}
+
+.tool-card-v2:hover .hw-led {
+  background: var(--hw-led-red);
+  box-shadow: 0 0 10px rgba(255, 77, 46, 0.75);
+  transform: scale(1.2);
+}
+
+.tool-card-v2__icon {
+  border-radius: 0.45rem;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tool-card-v2 h3 {
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  color: var(--hw-text);
+}
+
+.tool-card-v2 p {
+  color: var(--hw-muted);
+}
+
+.dashboard-v2__hero h1 {
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  color: var(--hw-text);
+}
+
+.dashboard-v2__hero-actions .dashboard-v2__primary {
+  border-radius: 0.45rem;
+  background: #f2f2f3;
+  color: #08080a;
+}
+
+.dashboard-v2__hero-actions .dashboard-v2__secondary {
+  border-radius: 0.45rem;
+  border: 1px solid var(--hw-border);
+  background: var(--hw-surface);
+  color: var(--hw-text);
+}
+
+.dashboard-v2__metrics {
+  border-radius: 0.65rem;
+  border-color: var(--hw-border);
+  background: var(--hw-surface);
+}
+
+.dashboard-v2__metrics strong {
+  font-family: 'Roboto Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.dashboard-v2__search {
+  border-radius: 0.5rem;
+  border-color: var(--hw-border);
+  background: var(--hw-surface);
+}
+
+.dashboard-v2__filters button {
+  border-radius: 0.4rem;
+  font-family: 'Roboto Mono', ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+}
+
+.stage-file {
+  border-radius: 0.55rem;
+  border-color: var(--hw-border-strong);
+  background: linear-gradient(165deg, #16181d, #0c0d10);
+}
+
+.stage-file--back span {
+  color: var(--hw-led-amber);
+}
+
+.stage-file--side span {
+  color: var(--hw-led-red);
+}
+
+.stage-file__result svg {
+  color: var(--hw-led-green);
+}
+
+.stage-security svg {
+  color: var(--hw-led-green);
+}
+
+.dashboard-v2__privacy {
+  border-radius: 0.65rem;
+  border-color: var(--hw-border);
+  background: var(--hw-surface);
+}

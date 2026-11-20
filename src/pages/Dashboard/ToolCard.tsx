@@ -14,8 +14,9 @@ function ToolIcon({ tool }: { tool: ToolItem }) {
   return <FileAudio />;
 }
 
-export function ToolCard({ tool, onSelectTool }: { tool: ToolItem; onSelectTool: (toolId: string) => void; index?: number }) {
+export function ToolCard({ tool, index = 0, onSelectTool }: { tool: ToolItem; onSelectTool: (toolId: string) => void; index?: number }) {
   const categoryLabel = tool.id === 'universal-converter' || tool.id.startsWith('convert-') ? 'CONVERT' : tool.category === 'AUDIO & CONVERT' ? 'AUDIO' : tool.category;
+  const padIndex = String(index + 1).padStart(2, '0');
   return <a
     href={pathForTool(tool.id)}
     onClick={event => { event.preventDefault(); onSelectTool(tool.id); }}
@@ -28,7 +29,7 @@ export function ToolCard({ tool, onSelectTool }: { tool: ToolItem; onSelectTool:
     className="tool-card-v2"
     style={{ '--tool-accent': TOOL_ACCENT } as CSSProperties}
   >
-    <div className="tool-card-v2__top"><div className="tool-card-v2__icon"><ToolIcon tool={tool} /></div><span>{categoryLabel}</span><ArrowUpRight className="tool-card-v2__arrow" /></div>
+    <div className="tool-card-v2__top"><div className="tool-card-v2__icon"><ToolIcon tool={tool} /></div><span><em className="hw-index">/ {padIndex}</em> {categoryLabel}</span><i className="hw-led" aria-hidden="true" /><ArrowUpRight className="tool-card-v2__arrow" /></div>
     <div><h3>{tool.title}</h3><p>{tool.description}</p></div>
     <div className="tool-card-v2__meta"><span>{tool.subtitle}</span><span>Open tool <ArrowUpRight /></span></div>
   </a>;
