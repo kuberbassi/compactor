@@ -99,6 +99,12 @@ export interface VideoSettingsPanelProps {
   setRemoveAudio: (val: boolean) => void;
   extractAudio: boolean;
   setExtractAudio: (val: boolean) => void;
+  rotation?: 0 | 90 | 180 | 270;
+  setRotation?: (val: 0 | 90 | 180 | 270) => void;
+  flipH?: boolean;
+  setFlipH?: (val: boolean) => void;
+  flipV?: boolean;
+  setFlipV?: (val: boolean) => void;
   exceedsBrowserProcessingLimit: boolean;
   browserProcessingLimitLabel: string;
 }
@@ -139,6 +145,12 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
   setRemoveAudio,
   extractAudio,
   setExtractAudio,
+  rotation = 0,
+  setRotation,
+  flipH = false,
+  setFlipH,
+  flipV = false,
+  setFlipV,
   exceedsBrowserProcessingLimit,
   browserProcessingLimitLabel,
 }) => {
@@ -332,6 +344,61 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                     {fps} FPS
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Rotate & Flip (Video) */}
+          {!createsGif && setRotation && setFlipH && setFlipV && (
+            <div className="space-y-2.5 pt-2 border-t border-white/10">
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Rotate</span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {([0, 90, 180, 270] as const).map((deg) => (
+                    <button
+                      key={deg}
+                      type="button"
+                      onClick={() => setRotation(deg)}
+                      aria-pressed={rotation === deg}
+                      className={`h-8 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                        rotation === deg
+                          ? 'bg-white text-zinc-950 border-white font-bold'
+                          : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {deg}°
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Mirror / Flip</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFlipH(!flipH)}
+                    aria-pressed={flipH}
+                    className={`h-8 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      flipH
+                        ? 'bg-white text-zinc-950 border-white font-bold'
+                        : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Flip Horizontal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFlipV(!flipV)}
+                    aria-pressed={flipV}
+                    className={`h-8 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      flipV
+                        ? 'bg-white text-zinc-950 border-white font-bold'
+                        : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Flip Vertical
+                  </button>
+                </div>
               </div>
             </div>
           )}

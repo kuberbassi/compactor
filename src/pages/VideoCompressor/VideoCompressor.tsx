@@ -118,6 +118,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [videoDuration, setVideoDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [videoRotation, setVideoRotation] = useState<0 | 90 | 180 | 270>(0);
+  const [videoFlipH, setVideoFlipH] = useState(false);
+  const [videoFlipV, setVideoFlipV] = useState(false);
 
   const togglePlay = () => {
     if (videoRef.current) {
@@ -351,6 +354,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
       duration: sourceIsGif ? undefined : videoDuration,
       targetMaxMB: targetMB,
       removeMetadata,
+      rotation: videoRotation,
+      flipH: videoFlipH,
+      flipV: videoFlipV,
     };
 
     return await compressVideo(file, config, handleLog, setProgress);
@@ -601,6 +607,12 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                         setRemoveAudio(value);
                         if (value) setExtractAudio(false);
                       }}
+                      rotation={videoRotation}
+                      setRotation={setVideoRotation}
+                      flipH={videoFlipH}
+                      setFlipH={setVideoFlipH}
+                      flipV={videoFlipV}
+                      setFlipV={setVideoFlipV}
                       extractAudio={extractAudio}
                       setExtractAudio={(value) => {
                         setExtractAudio(value);
@@ -766,6 +778,13 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                         onLoadedMetadata={handleLoadedMetadata}
                         onTimeUpdate={handleTimeUpdate}
                         className="video-source-media cursor-pointer"
+                        style={{
+                          transform: [
+                            videoRotation ? `rotate(${videoRotation}deg)` : '',
+                            videoFlipH ? 'scaleX(-1)' : '',
+                            videoFlipV ? 'scaleY(-1)' : '',
+                          ].filter(Boolean).join(' ') || undefined,
+                        }}
                       />
                     )}
                     {!sourceIsGif && (

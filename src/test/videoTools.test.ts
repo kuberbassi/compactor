@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../utils/mediaFiles';
-import { buildGifPaletteFilter } from '../utils/ffmpeg/video';
+import { buildGifPaletteFilter, buildVideoTransformFilters } from '../utils/ffmpeg/video';
 
 describe('Video Tools Utilities & Presets', () => {
   it('WhatsApp target preset enforces ≤ 16MB file limit', () => {
@@ -53,5 +53,19 @@ describe('Video Tools Utilities & Presets', () => {
     expect(getBrowserVideoProcessingLimitBytes()).toBe(512 * 1024 * 1024);
     expect(getBrowserVideoProcessingLimitBytes(2)).toBe(256 * 1024 * 1024);
     expect(getBrowserVideoProcessingLimitBytes(16)).toBe(768 * 1024 * 1024);
+  });
+
+  it('builds FFmpeg rotation, flip, and scale transform filters cleanly', () => {
+    expect(buildVideoTransformFilters({ scale: 'no-scale', rotation: 0, flipH: false, flipV: false })).toEqual([]);
+    expect(buildVideoTransformFilters({ scale: '1280:720', rotation: 90, flipH: true, flipV: false })).toEqual([
+      'transpose=1',
+      'hflip',
+      'scale=1280:720',
+    ]);
+    expect(buildVideoTransformFilters({ scale: 'no-scale', rotation: 180, flipH: false, flipV: true })).toEqual([
+      'transpose=1',
+      'transpose=1',
+      'vflip',
+    ]);
   });
 });

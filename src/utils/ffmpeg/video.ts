@@ -17,7 +17,23 @@ export interface VideoCompressOptions {
   targetMaxMB?: number; // Strict platform size limit e.g. 9.5 for Discord, 15.5 for WhatsApp
   removeMetadata?: boolean;
   watermark?: Blob;
+  rotation?: 0 | 90 | 180 | 270;
+  flipH?: boolean;
+  flipV?: boolean;
 }
+
+export const buildVideoTransformFilters = (options: Pick<VideoCompressOptions, 'scale' | 'rotation' | 'flipH' | 'flipV'>): string[] => {
+  const filters: string[] = [];
+  if (options.rotation === 90) filters.push('transpose=1');
+  else if (options.rotation === 180) filters.push('transpose=1', 'transpose=1');
+  else if (options.rotation === 270) filters.push('transpose=2');
+  if (options.flipH) filters.push('hflip');
+  if (options.flipV) filters.push('vflip');
+  if (options.scale && options.scale !== 'no-scale') {
+    filters.push(`scale=${options.scale}`);
+  }
+  return filters;
+};
 
 export interface VideoCompressResult {
   blob: Blob;
@@ -231,8 +247,9 @@ export const compressVideo = async (
       activeIntervals.forEach((interval, idx) => {
         // Video trim
         let videoFilter = `[0:v]trim=start=${interval.start}:end=${interval.end},setpts=PTS-STARTPTS`;
-        if (options.scale && options.scale !== 'no-scale') {
-          videoFilter += `,scale=${options.scale}`;
+        const tf = buildVideoTransformFilters(options);
+        if (tf.length > 0) {
+          videoFilter += `,${tf.join(',')}`;
         }
         filterComplexParts.push(`${videoFilter}[v${idx}]`);
         concatInputs.push(`[v${idx}]`);
@@ -259,12 +276,13 @@ export const compressVideo = async (
       }
     } else {
       // Single segment filters
+      const tf = buildVideoTransformFilters(options);
       if (watermarkName) {
-        const base = options.scale && options.scale !== 'no-scale' ? `scale=${options.scale},` : '';
+        const base = tf.length > 0 ? `${tf.join(',')},` : '';
         args.push('-filter_complex', `[0:v]${base}setsar=1[base];[1:v]format=rgba[wm];[base][wm]overlay=W-w-16:H-h-16[outv]`, '-map', '[outv]');
         if (!options.removeAudio) args.push('-map', '0:a?');
-      } else if (options.scale && options.scale !== 'no-scale') {
-        args.push('-vf', `scale=${options.scale}`);
+      } else if (tf.length > 0) {
+        args.push('-vf', tf.join(','));
       }
     }
 
