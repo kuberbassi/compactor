@@ -446,65 +446,87 @@
   font-weight: 600 !important;
 }
 
-/* Right-Edge Architectural Scroll Ruler */
+/* Right-Edge Architectural Scroll Ruler (Full Window Frame Locked) */
 .artcraft-ruler {
   position: fixed;
-  right: 0.65rem;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 40;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  height: 100vh;
+  width: 140px;
+  z-index: 50;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   align-items: flex-end;
-  gap: 1rem;
+  padding: 1.5rem 1rem 1.5rem 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.artcraft-ruler > * {
   pointer-events: auto;
 }
 
 .artcraft-ruler__ticks {
+  position: absolute;
+  right: 1.25rem;
+  top: 10vh;
+  bottom: 22vh;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   align-items: flex-end;
-  gap: 5px;
+  pointer-events: none;
 }
 
 .artcraft-ruler__ticks span {
-  width: 6px;
+  display: block;
+  width: 8px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.22);
+  transition: all 0.2s ease;
 }
 
 .artcraft-ruler__ticks span.is-major {
-  width: 14px;
-  background: rgba(255, 255, 255, 0.45);
+  width: 18px;
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .artcraft-ruler__nav {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 4.5rem;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.35rem;
+  gap: 0.5rem;
 }
 
 .artcraft-ruler__nav button {
   background: transparent;
   border: 0;
-  padding: 0.1rem 0.25rem;
+  padding: 0.2rem 0;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.1em;
-  color: rgba(255, 255, 255, 0.34);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.38);
   cursor: pointer;
-  transition: color 0.18s ease;
+  transition: all 0.18s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .artcraft-ruler__nav button:hover,
 .artcraft-ruler__nav button.is-active {
   color: #ffffff;
+  font-weight: 700;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1280px) {
   .artcraft-ruler {
-    display: none;
+    display: none !important;
   }
 }
 
@@ -737,10 +759,10 @@
 
 /* Fix Right-Edge Scroll Ruler Placement (wide viewports only, zero overlap) */
 .artcraft-ruler {
-  right: 1.15rem !important;
+  right: 0 !important;
 }
 
-@media (max-width: 1380px) {
+@media (max-width: 1200px) {
   .artcraft-ruler {
     display: none !important;
   }
@@ -924,28 +946,167 @@
 .footer-v2 {
   position: relative;
   overflow: hidden;
-  padding-bottom: 5rem;
+  min-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6rem 2rem 3rem !important;
+  background: #111211 !important;
+  border-top: 1px solid var(--hw-border) !important;
+}
+
+.footer-v2__inner {
+  display: grid;
+  grid-template-columns: minmax(20rem, 1.2fr) minmax(28rem, 1fr);
+  gap: clamp(3rem, 7vw, 7rem);
+  width: 100%;
+  max-width: 84rem;
+  margin: 0 auto;
+}
+
+.footer-v2__lead h2 {
+  font-size: clamp(2.6rem, 4.8vw, 4.4rem) !important;
+  font-weight: 800 !important;
+  line-height: 1.05 !important;
+  letter-spacing: -0.05em !important;
+  color: #ffffff !important;
+  margin: 1.5rem 0 1.25rem !important;
+}
+
+.footer-v2__lead p {
+  color: #8c8f8c !important;
+  font-size: 0.95rem !important;
+  line-height: 1.6 !important;
+  max-width: 32rem !important;
+}
+
+.footer-v2__local {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.85rem !important;
+  margin-top: 2rem !important;
+  padding: 0.85rem 1.2rem !important;
+  background: rgba(44, 229, 131, 0.05) !important;
+  border: 1px solid rgba(44, 229, 131, 0.2) !important;
+  border-radius: 0 !important;
+}
+
+.footer-v2__local svg {
+  color: #2ce583 !important;
+  width: 1.2rem !important;
+  height: 1.2rem !important;
+}
+
+.footer-v2__local strong {
+  color: #2ce583 !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.76rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+}
+
+.footer-v2__local span {
+  color: #9ea19e !important;
+  font-size: 0.72rem !important;
+}
+
+.footer-v2__nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5rem;
+}
+
+.footer-v2__nav h3 {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #727572;
+  margin-bottom: 1.5rem;
+}
+
+.footer-v2__nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0;
+  color: #c4c7c4;
+  font-size: 0.82rem;
+  text-decoration: none;
+  transition: all 0.16s ease;
+  border-bottom: 1px solid transparent;
+}
+
+.footer-v2__nav a svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  opacity: 0.4;
+  transition: all 0.16s ease;
+}
+
+.footer-v2__nav a:hover {
+  color: #ffffff;
+  transform: translateX(4px);
+}
+
+.footer-v2__nav a:hover svg {
+  opacity: 1;
+  color: #ff4d2e;
+}
+
+.footer-v2__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 84rem;
+  margin: 4rem auto 0;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--hw-border);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #6e716e;
+}
+
+.footer-v2__bottom nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.footer-v2__bottom nav a {
+  color: #8c8f8c;
+  text-decoration: none;
+  transition: color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.footer-v2__bottom nav a:hover {
+  color: #ffffff;
 }
 
 .footer-v2__giant-watermark {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -45px;
+  bottom: -60px;
   width: 100%;
   pointer-events: none;
   user-select: none;
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  opacity: 0.85;
+  opacity: 0.95;
   z-index: 0;
   overflow: hidden;
 }
 
 .footer-v2__giant-stroke {
   width: 100%;
-  max-width: 1440px;
+  max-width: 100vw;
   display: flex;
   justify-content: center;
 }

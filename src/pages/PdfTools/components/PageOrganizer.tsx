@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Crop, Download, FileMinus2, FileText, Hash, LoaderCircle, PanelLeft, PanelLeftClose, RotateCcw, RotateCw, Trash2, ZoomIn } from 'lucide-react';
+import { SlideCommit } from '../../../components/SlideCommit';
 import { formatBytes } from '../../../utils/image';
 import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
 import { WorkspaceZoomControls } from '../../../components/Workspace/WorkspaceControls';
@@ -185,7 +186,6 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
             </div>
             <span className="pdf-organizer__separator" />
             <button type="button" className="pdf-organizer__change" onClick={onReset}>Change file</button>
-            <button type="button" className="pdf-organizer__export" onClick={onRunOrganize} disabled={pagesList.length === 0} title="Export PDF"><Download aria-hidden="true" /><span>Export PDF</span></button>
           </div>
         </div>
       </EditorCommandBar>
@@ -313,6 +313,15 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
                 </div>
               );
             })}
+          </div>
+          <div className="pdf-organizer__sidebar-footer p-2 border-t border-[var(--hw-border)] bg-[#171817]">
+            <SlideCommit
+              label="Slide to Export PDF"
+              doneLabel="Exporting..."
+              onConfirm={onRunOrganize}
+              disabled={pagesList.length === 0}
+              className="w-full"
+            />
           </div>
         </EditorSidebar>
 

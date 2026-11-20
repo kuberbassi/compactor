@@ -423,4 +423,5 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
   );
 };
 
+export { SlideCommit };
 export default SlideCommit;
