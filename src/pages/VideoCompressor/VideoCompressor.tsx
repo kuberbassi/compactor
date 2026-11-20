@@ -31,6 +31,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
 import { VideoSettingsPanel, type VideoTabId } from './components/VideoSettingsPanel';
 import { VideoResultCard } from './components/VideoResultCard';
+import SlideCommit from '../../components/SlideCommit';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
 
@@ -632,15 +633,21 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                   </div>
 
                   <div className="p-3.5 border-t border-white/10 bg-[#18191e] shrink-0">
-                    <button
-                      type="button"
-                      onClick={startCompression}
-                      disabled={processing}
-                      className="workspace-primary-action w-full h-11 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                    >
-                      <span>{exceedsBrowserProcessingLimit ? 'File too large for browser encoding' : processing ? 'Processing Video…' : getActionButtonText()}</span>
-                      <span className="text-sm font-black">→</span>
-                    </button>
+                    <SlideCommit
+                      label={exceedsBrowserProcessingLimit ? 'File exceeds browser limit' : getActionButtonText()}
+                      doneLabel="Processing Started"
+                      onConfirm={() => {
+                        if (!processing && !exceedsBrowserProcessingLimit) {
+                          startCompression();
+                        }
+                      }}
+                      disabled={processing || exceedsBrowserProcessingLimit}
+                      trackColor="#151615"
+                      handleColor="#ececed"
+                      successColor="#2ce583"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
                   </div>
                 </div>
               )}

@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, LockKeyhole } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { pathForTool } from '../../config/toolRoutes';
 import { TOOLS } from '../../pages/Dashboard/data';
+import StrokeText from '../StrokeText';
 
 interface FooterProps { onNavigate?: (href: string) => void }
 
@@ -30,6 +31,23 @@ export function Footer({ onNavigate }: FooterProps) {
       <p>© {new Date().getFullYear()} Compactor</p>
       <div><span><Check /> No uploads</span><span><Check /> No account</span></div>
       <nav aria-label="Legal"><a href="/privacy" onClick={event => navigate(event, 'privacy')}>Privacy</a><a href="/terms" onClick={event => navigate(event, 'terms')}>Terms</a><a href="https://kuberbassi.com" target="_blank" rel="noopener noreferrer">Built by Kuber Bassi <ArrowUpRight /></a></nav>
+    </div>
+    <div className="footer-v2__giant-watermark" aria-hidden="true">
+      <StrokeText
+        text="COMPACTOR"
+        strokeColor="rgba(255, 255, 255, 0.08)"
+        fillColor="rgba(255, 255, 255, 0.03)"
+        strokeWidth={1.8}
+        drawDuration={1.8}
+        fillDelay={0.5}
+        fontSize={180}
+        fontWeight={900}
+        fontFamily="Inter, system-ui, sans-serif"
+        letterSpacing={-4}
+        trigger="scroll"
+        fillMode="wipe"
+        className="footer-v2__giant-stroke"
+      />
     </div>
   </footer>;
 }

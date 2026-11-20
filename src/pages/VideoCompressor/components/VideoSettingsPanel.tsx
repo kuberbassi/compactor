@@ -4,14 +4,16 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Switch } from '../../../components/ui/switch';
-import { Slider } from '../../../components/ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
+import GlideSelect from '../../../components/GlideSelect';
+import JellyRadio from '../../../components/JellyRadio';
+import ScrubField from '../../../components/ScrubField';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
 
-const TARGET_PRESET_LABELS: Record<string, string> = {
+const _TARGET_PRESET_LABELS: Record<string, string> = {
   general: 'Standard Quality Compression',
   whatsapp: 'WhatsApp Video (≤16 MB limit)',
   discord: 'Discord Free (≤10 MB limit)',
@@ -29,7 +31,7 @@ const PRESET_LABELS: Record<string, string> = {
   slow: 'Slow (Max Quality)',
 };
 
-const FORMAT_LABELS: Record<string, string> = {
+const _FORMAT_LABELS: Record<string, string> = {
   mp4: 'MP4 (H.264 Universal Compatibility)',
   webm: 'WebM (VP9 Open Standard)',
   mov: 'MOV (QuickTime Movie)',
@@ -170,18 +172,24 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
             <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
               Target Preset
             </label>
-            <Select value={targetPreset} onValueChange={(v) => v && setTargetPreset(v as any)}>
-              <SelectTrigger className="h-10 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                <SelectValue>{TARGET_PRESET_LABELS[targetPreset] || targetPreset}</SelectValue>
-              </SelectTrigger>
-              <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                <SelectItem value="general">Standard Quality Compression</SelectItem>
-                <SelectItem value="whatsapp">WhatsApp Video (≤16 MB limit)</SelectItem>
-                <SelectItem value="discord">Discord Free (≤10 MB limit)</SelectItem>
-                <SelectItem value="tiktok">TikTok Feed (≤70 MB limit)</SelectItem>
-                <SelectItem value="instagram">Instagram Reels (≤95 MB limit)</SelectItem>
-              </SelectContent>
-            </Select>
+            <GlideSelect
+              value={targetPreset}
+              onChange={(v) => v && setTargetPreset(v as any)}
+              options={[
+                { value: 'general', label: 'Standard Quality' },
+                { value: 'whatsapp', label: 'WhatsApp (≤16 MB)' },
+                { value: 'discord', label: 'Discord (≤10 MB)' },
+                { value: 'tiktok', label: 'TikTok (≤70 MB)' },
+                { value: 'instagram', label: 'Instagram (≤95 MB)' },
+              ]}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
           </div>
 
           {/* Quality Preset Selector */}
@@ -224,7 +232,18 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                         <span className="text-zinc-400">CRF Rate Factor:</span>
                         <span className="font-mono text-zinc-200 font-bold">{crf} ({crf <= 23 ? 'HQ' : crf <= 28 ? 'Balanced' : 'Small'})</span>
                       </div>
-                      <Slider min={18} max={38} step={1} value={[crf]} onValueChange={(v) => setCrf(Array.isArray(v) ? v[0] : v)} />
+                      <ScrubField
+                        label="CRF"
+                        value={crf}
+                        min={18}
+                        max={38}
+                        step={1}
+                        size="sm"
+                        accent="#2ce583"
+                        chipColor="#151615"
+                        onChange={(v) => setCrf(Math.round(v))}
+                        className="w-full font-mono text-xs"
+                      />
                     </div>
 
                     <div className="space-y-1.5">
@@ -271,18 +290,25 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
           {/* Target Container Format */}
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Output Format</label>
-            <Select value={createsGif ? 'gif' : format} onValueChange={(v) => v && setFormat(v)} disabled={sourceIsGif}>
-              <SelectTrigger className="h-10 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                <SelectValue>{FORMAT_LABELS[format] || format.toUpperCase()}</SelectValue>
-              </SelectTrigger>
-              <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                <SelectItem value="mp4">MP4 (H.264 Universal Compatibility)</SelectItem>
-                <SelectItem value="webm">WebM (VP9 Open Standard)</SelectItem>
-                <SelectItem value="mov">MOV (QuickTime Movie)</SelectItem>
-                <SelectItem value="mkv">MKV (Matroska Media Container)</SelectItem>
-                <SelectItem value="gif">Animated GIF</SelectItem>
-              </SelectContent>
-            </Select>
+            <GlideSelect
+              value={createsGif ? 'gif' : format}
+              onChange={(v) => v && setFormat(v)}
+              disabled={sourceIsGif}
+              options={[
+                { value: 'mp4', label: 'MP4 (H.264 Universal)' },
+                { value: 'webm', label: 'WebM (VP9 Open)' },
+                { value: 'mov', label: 'MOV (QuickTime)' },
+                { value: 'mkv', label: 'MKV (Matroska)' },
+                { value: 'gif', label: 'Animated GIF' },
+              ]}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
           </div>
 
           {createsGif && (
@@ -353,23 +379,23 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
             <div className="space-y-2.5 pt-2 border-t border-white/10">
               <div className="space-y-1.5">
                 <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Rotate</span>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {([0, 90, 180, 270] as const).map((deg) => (
-                    <button
-                      key={deg}
-                      type="button"
-                      onClick={() => setRotation(deg)}
-                      aria-pressed={rotation === deg}
-                      className={`h-8 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                        rotation === deg
-                          ? 'bg-white text-zinc-950 border-white font-bold'
-                          : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {deg}°
-                    </button>
-                  ))}
-                </div>
+                <JellyRadio
+                  items={[
+                    { value: '0', label: '0°' },
+                    { value: '90', label: '90°' },
+                    { value: '180', label: '180°' },
+                    { value: '270', label: '270°' },
+                  ]}
+                  value={String(rotation)}
+                  onChange={(val) => setRotation(Number(val) as 0 | 90 | 180 | 270)}
+                  chipColor="#151615"
+                  activeColor="#ececed"
+                  textColor="#8e908f"
+                  activeTextColor="#151615"
+                  size="sm"
+                  radius={0}
+                  className="font-mono text-xs w-full"
+                />
               </div>
               <div className="space-y-1.5">
                 <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Mirror / Flip</span>

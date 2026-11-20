@@ -17,6 +17,7 @@ import { PosterSettingsPanel, type PosterTabId } from './components/PosterSettin
 import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
 import { formatBytes } from '../../utils/image';
+import SlideCommit from '../../components/SlideCommit';
 
 interface RasterbatorProps {
   onGoHome: () => void;
@@ -500,15 +501,21 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
                   {/* Sticky Footer CTA */}
                   <div className="p-3 border-t border-white/10 bg-[#18191e] shrink-0">
-                    <button
-                      type="button"
-                      onClick={generatePoster}
+                    <SlideCommit
+                      label={processing ? 'Generating Poster…' : `Generate (${columns * rows} Pages)`}
+                      doneLabel="Poster Compiled"
+                      onConfirm={() => {
+                        if (!processing) {
+                          generatePoster();
+                        }
+                      }}
                       disabled={processing}
-                      className="workspace-primary-action w-full h-10 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                    >
-                      <span>{processing ? 'Generating…' : `Generate Poster (${columns * rows} Pages)`}</span>
-                      <span className="text-sm">→</span>
-                    </button>
+                      trackColor="#151615"
+                      handleColor="#ececed"
+                      successColor="#2ce583"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
                   </div>
                 </div>
               )}

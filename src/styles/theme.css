@@ -919,3 +919,44 @@
   mask-image: radial-gradient(ellipse 90% 85% at 55% 48%, #000 35%, transparent 100%);
   -webkit-mask-image: radial-gradient(ellipse 90% 85% at 55% 48%, #000 35%, transparent 100%);
 }
+
+/* Full-screen aesthetic footer with super-large half-visible watermark */
+.footer-v2 {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 5rem;
+}
+
+.footer-v2__giant-watermark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -45px;
+  width: 100%;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  opacity: 0.85;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.footer-v2__giant-stroke {
+  width: 100%;
+  max-width: 1440px;
+  display: flex;
+  justify-content: center;
+}
+
+.footer-v2__giant-stroke svg text {
+  font-weight: 900 !important;
+  letter-spacing: -0.06em !important;
+}
+
+.footer-v2__inner,
+.footer-v2__bottom {
+  position: relative;
+  z-index: 1;
+}

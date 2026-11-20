@@ -4,6 +4,7 @@ import { formatBytes } from '../../../utils/image';
 import type { ImageProcessResult } from '../../../utils/image';
 import { downloadAll, shareResult, downloadAsZip } from '../../../utils/batch';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
+import CallChip from '../../../components/CallChip';
 
 export interface ImageBatchResultsProps {
   results: ImageProcessResult[];
@@ -54,9 +55,17 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 {rankBadge.label}
               </span>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                Optimization Complete
-              </span>
+              <CallChip
+                icon="file"
+                name="export"
+                argument={`${results.length} files compressed`}
+                status="done"
+                size={28}
+                radius={2}
+                surfaceColor="#1b1c1b"
+                doneColor="#2ce583"
+                className="font-mono text-[11px]"
+              />
             </div>
             <div className="flex items-baseline gap-3 flex-wrap">
               <span className="result-hero-deck__metric">-{savedPercent}%</span>

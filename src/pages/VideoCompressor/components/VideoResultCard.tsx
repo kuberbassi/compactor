@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui/button';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
 import { formatBytes } from '../../../utils/image';
 import { shareResult } from '../../../utils/batch';
+import CallChip from '../../../components/CallChip';
 
 export interface VideoResultData { url: string; name: string; originalSize: number; newSize: number; blob: Blob; }
 export interface VideoResultCardProps { file: File | null; result: VideoResultData; mode: string; createsGif: boolean; extractAudio: boolean; onReset: () => void; }
@@ -19,7 +20,19 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
     <section className="pdf-export-result video-export-result w-full max-w-6xl p-5 sm:p-6" aria-label="Completed video export">
       <header className="video-export-result__header">
         <span className="pdf-export-result__success-icon"><CheckCircle2 aria-hidden="true" /></span>
-        <p>Export complete</p>
+        <div className="flex justify-center my-1">
+          <CallChip
+            icon="file"
+            name="export"
+            argument={`${extension.toUpperCase()} · ${formatBytes(result.newSize)}`}
+            status="done"
+            size={28}
+            radius={2}
+            surfaceColor="#1b1c1b"
+            doneColor="#2ce583"
+            className="font-mono text-[11px]"
+          />
+        </div>
         <h2>{isAudio ? 'Audio ready' : isGif ? 'GIF ready' : 'Video ready'}</h2>
         <span>{file?.name || 'Your media'} was exported successfully.</span>
       </header>

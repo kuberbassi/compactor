@@ -1,5 +1,4 @@
 import React from 'react';
-import { Input } from '../../../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { Switch } from '../../../components/ui/switch';
 import { Slider } from '../../../components/ui/slider';
@@ -9,10 +8,10 @@ import {
   FlipHorizontal,
   FlipVertical,
   ArrowLeftRight,
-  Minus,
-  Plus,
 } from 'lucide-react';
 import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
+import ScrubField from '../../../components/ScrubField';
+import JellyRadio from '../../../components/JellyRadio';
 
 export type PosterTabId = 'grid' | 'style';
 
@@ -118,30 +117,21 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
 
             <div className="space-y-2">
               <span className="text-[10px] text-zinc-400 uppercase font-semibold">Orientation</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOrientationChange('Portrait')}
-                  className={`h-8 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                    orientation === 'Portrait'
-                      ? 'bg-white text-zinc-950 border-white font-bold shadow-sm'
-                      : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Portrait
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOrientationChange('Landscape')}
-                  className={`h-8 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                    orientation === 'Landscape'
-                      ? 'bg-white text-zinc-950 border-white font-bold shadow-sm'
-                      : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Landscape
-                </button>
-              </div>
+              <JellyRadio
+                items={[
+                  { value: 'Portrait', label: 'Portrait' },
+                  { value: 'Landscape', label: 'Landscape' },
+                ]}
+                value={orientation}
+                onChange={(val) => onOrientationChange(val as 'Portrait' | 'Landscape')}
+                chipColor="#151615"
+                activeColor="#ececed"
+                textColor="#8e908f"
+                activeTextColor="#151615"
+                size="sm"
+                radius={0}
+                className="font-mono text-xs w-full"
+              />
             </div>
           </div>
 
@@ -161,63 +151,35 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
             <div className="poster-count-grid grid grid-cols-2 gap-3">
               <div className="poster-count-field space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase font-semibold">Columns</span>
-                <div className="poster-stepper flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onColumnsChange(Math.max(1, columns - 1))}
-                    disabled={columns <= 1}
-                    className="w-7 h-9 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={columns}
-                    onChange={e => onColumnsChange(parseInt(e.target.value, 10) || 1)}
-                    className="h-9 flex-1 text-center text-xs bg-zinc-900 border-white/10 text-white font-bold px-1"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onColumnsChange(Math.min(25, columns + 1))}
-                    disabled={columns >= 25}
-                    className="w-7 h-9 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
+                <ScrubField
+                  label="Cols"
+                  value={columns}
+                  min={1}
+                  max={25}
+                  step={1}
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={(v) => onColumnsChange(Math.round(v))}
+                  className="w-full font-mono text-xs"
+                />
               </div>
 
               <div className="poster-count-field space-y-1">
                 <span className="text-[10px] text-zinc-400 uppercase font-semibold">Rows</span>
-                <div className="poster-stepper flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onRowsChange(Math.max(1, rows - 1))}
-                    disabled={lockAspect || rows <= 1}
-                    className="w-7 h-9 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={rows}
-                    disabled={lockAspect}
-                    onChange={e => onRowsChange(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="h-9 flex-1 text-center text-xs bg-zinc-900 border-white/10 text-white font-bold px-1 disabled:opacity-40"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onRowsChange(Math.min(25, rows + 1))}
-                    disabled={lockAspect || rows >= 25}
-                    className="w-7 h-9 rounded-lg bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
+                <ScrubField
+                  label="Rows"
+                  value={rows}
+                  min={1}
+                  max={25}
+                  step={1}
+                  disabled={lockAspect}
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={(v) => onRowsChange(Math.round(v))}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
 

@@ -32,6 +32,9 @@ import {
 import { Button } from '../../components/ui/button';
 import { Card, CardDescription, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import JellyRadio from '../../components/JellyRadio';
+import SlideCommit from '../../components/SlideCommit';
+import CallChip from '../../components/CallChip';
 
 const FORMAT_CATEGORIES = {
   video: [
@@ -380,15 +383,21 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
             </div>
 
             <div className="p-3.5 border-t border-white/10 bg-[#18191e] mt-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => startConversion()}
+              <SlideCommit
+                label={`Convert to ${targetFormat ? targetFormat.toUpperCase() : 'FORMAT'}`}
+                doneLabel="Conversion Started"
+                onConfirm={() => {
+                  if (supportedTargets.has(targetFormat)) {
+                    startConversion();
+                  }
+                }}
                 disabled={!supportedTargets.has(targetFormat)}
-                className="workspace-primary-action converter-final-action w-full h-11 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-              >
-                <span>Convert to {targetFormat ? targetFormat.toUpperCase() : 'FORMAT'}</span>
-                <span className="text-sm font-black">→</span>
-              </button>
+                trackColor="#151615"
+                handleColor="#ececed"
+                successColor="#2ce583"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
           </aside>
 
@@ -447,33 +456,31 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
 
               <div className="space-y-2.5 bg-[#18191e] border border-white/10 rounded-2xl p-4">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">Category</span>
-                <div className="converter-category-grid grid gap-1.5 rounded-xl border border-white/10 bg-zinc-950/60 p-1.5">
-                  {Object.keys(FORMAT_CATEGORIES).map(category => {
+                <JellyRadio
+                  items={Object.keys(FORMAT_CATEGORIES).map(category => {
                     const categoryFormats = FORMAT_CATEGORIES[category as keyof typeof FORMAT_CATEGORIES];
                     const hasSupported = categoryFormats.some(format => supportedTargets.has(format));
-                    const isSelected = targetCategory === category;
-                    return (
-                      <button
-                        key={category}
-                        type="button"
-                        disabled={!hasSupported}
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setTargetCategory(category);
-                          const first = categoryFormats.find(format => supportedTargets.has(format));
-                          if (first) setTargetFormat(first);
-                        }}
-                        className={`converter-choice min-h-10 rounded-lg border px-2 text-xs font-bold uppercase transition-all ${
-                          isSelected
-                            ? 'border-white bg-white text-zinc-950 font-black shadow-sm'
-                            : 'border-transparent text-zinc-400 hover:text-white hover:bg-white/10'
-                        } disabled:cursor-not-allowed disabled:opacity-25 cursor-pointer`}
-                      >
-                        {category}
-                      </button>
-                    );
+                    return {
+                      value: category,
+                      label: category.toUpperCase(),
+                      disabled: !hasSupported,
+                    };
                   })}
-                </div>
+                  value={targetCategory}
+                  onChange={(val) => {
+                    setTargetCategory(val);
+                    const categoryFormats = FORMAT_CATEGORIES[val as keyof typeof FORMAT_CATEGORIES];
+                    const first = categoryFormats?.find(format => supportedTargets.has(format));
+                    if (first) setTargetFormat(first);
+                  }}
+                  chipColor="#151615"
+                  activeColor="#ececed"
+                  textColor="#8e908f"
+                  activeTextColor="#151615"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
 
               <div className="space-y-2.5 bg-[#18191e] border border-white/10 rounded-2xl p-4">
@@ -527,7 +534,20 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
           <Card className="converter-result-panel border-[var(--border-color)] bg-[var(--surface-color)] p-4 sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-xl font-black">Batch conversion complete</CardTitle>
+                <div className="flex items-center gap-2 mb-1">
+                  <CardTitle className="text-xl font-black">Batch conversion complete</CardTitle>
+                  <CallChip
+                    icon="file"
+                    name="export"
+                    argument={`${completedItems.length} converted to ${targetFormat.toUpperCase()}`}
+                    status="done"
+                    size={28}
+                    radius={2}
+                    surfaceColor="#1b1c1b"
+                    doneColor="#2ce583"
+                    className="font-mono text-[11px]"
+                  />
+                </div>
                 <CardDescription className="mt-1 text-xs">{completedItems.length} completed · {failedItems.length} failed · {items.filter(item => item.status === 'pending').length} waiting</CardDescription>
               </div>
               <Button variant="outline" onClick={reset} className="min-h-11 rounded-full px-5 text-xs"><RefreshCw className="mr-1.5 h-3.5 w-3.5" /> New batch</Button>

@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { formatBytes } from '../../utils/image';
+import HoldButton from '../../components/HoldButton';
 import {
   computeFileHashes,
   createZipArchive,
@@ -463,17 +464,26 @@ export function ArchiveHashTool({
                       <span className="text-xs text-muted-foreground">
                         {formatBytes(item.size)}
                       </span>
-                      <button
-                        type="button"
-                        className="text-xs text-muted-foreground hover:text-destructive"
-                        aria-label={`Remove ${item.name}`}
-                        onClick={() => {
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={400}
+                        backgroundColor="#181918"
+                        fillColor="#ff4d4d"
+                        textColor="#8e908f"
+                        fillTextColor="#ffffff"
+                        onHold={() => {
                           setCreateFiles((prev) => prev.filter((_, i) => i !== idx));
                           setZipResult(null);
                         }}
+                        onTap={() => {
+                          setCreateFiles((prev) => prev.filter((_, i) => i !== idx));
+                          setZipResult(null);
+                        }}
+                        className="font-mono text-[10px] h-6 px-2"
                       >
-                        Remove
-                      </button>
+                        Hold to Remove
+                      </HoldButton>
                     </div>
                   </div>
                 ))}

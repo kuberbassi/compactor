@@ -12,6 +12,7 @@ import { getProcessedCount, recordProcessedFiles } from './utils/counterStorage'
 import type { ProcessedCountSnapshot } from './utils/counterStorage';
 import { useLayoutMode } from './compact/hooks/useLayoutMode';
 import { mountSitewideGsapHovers, mountWorkbenchMotionObserver } from './utils/motion';
+import AnimatedContent from './components/AnimatedContent';
 
 const VideoCompressor = lazy(() => import('./pages/VideoCompressor/VideoCompressor').then(m => ({ default: m.VideoCompressor })));
 const ImageTools = lazy(() => import('./pages/ImageTools/ImageTools').then(m => ({ default: m.ImageTools })));
@@ -209,18 +210,29 @@ function MainApp() {
         key={activeToolId || 'dashboard'} 
         className={`main-content page-entrance ${activeToolId ? 'tool-page-active' : ''}`}
       >
-        <Suspense fallback={
-          <div className="app-loading-shell" role="status" aria-label="Loading tool workspace">
-            <div className="app-loading-shell__bar"><Skeleton className="h-7 w-48" /><Skeleton className="h-7 w-24" /></div>
-            <div className="app-loading-shell__body">
-              <Skeleton className="app-loading-shell__rail" />
-              <div><Skeleton className="h-8 w-52" /><Skeleton className="mt-3 h-4 w-72 max-w-full" /><Skeleton className="mt-8 h-64 w-full" /></div>
+        <AnimatedContent
+          distance={16}
+          direction="vertical"
+          duration={0.35}
+          ease="power2.out"
+          trigger="mount"
+          animateOpacity
+          scale={0.995}
+          className="app-animated-viewport h-full w-full"
+        >
+          <Suspense fallback={
+            <div className="app-loading-shell" role="status" aria-label="Loading tool workspace">
+              <div className="app-loading-shell__bar"><Skeleton className="h-7 w-48" /><Skeleton className="h-7 w-24" /></div>
+              <div className="app-loading-shell__body">
+                <Skeleton className="app-loading-shell__rail" />
+                <div><Skeleton className="h-8 w-52" /><Skeleton className="mt-3 h-4 w-72 max-w-full" /><Skeleton className="mt-8 h-64 w-full" /></div>
+              </div>
+              <span className="sr-only">Loading module...</span>
             </div>
-            <span className="sr-only">Loading module...</span>
-          </div>
-        }>
-          {renderContent()}
-        </Suspense>
+          }>
+            {renderContent()}
+          </Suspense>
+        </AnimatedContent>
       </main>
       <Footer onNavigate={selectTool} />
       <EmbedWatermark />
