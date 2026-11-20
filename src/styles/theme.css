@@ -1082,18 +1082,27 @@
   color: #ff4d2e;
 }
 
+.footer-v2__bottom-block {
+  position: relative;
+  width: 100%;
+  margin-top: 5rem;
+  padding-bottom: 3.5rem;
+}
+
 .footer-v2__bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   max-width: 84rem;
-  margin: 4rem auto 0;
-  padding-top: 1.75rem;
-  border-top: 1px solid var(--hw-border);
+  margin: 0 auto;
+  padding-bottom: 2.5rem;
+  border-bottom: 1px solid var(--hw-border);
   font-family: var(--font-mono);
   font-size: 0.72rem;
   color: #6e716e;
+  position: relative;
+  z-index: 2;
 }
 
 .footer-v2__bottom nav {
@@ -1116,18 +1125,17 @@
 }
 
 .footer-v2__giant-watermark {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -60px;
+  position: relative;
   width: 100%;
+  margin-top: 2rem;
+  margin-bottom: -70px;
   pointer-events: none;
   user-select: none;
   display: flex;
   justify-content: center;
   align-items: flex-end;
   opacity: 0.95;
-  z-index: 0;
+  z-index: 1;
   overflow: hidden;
 }
 
