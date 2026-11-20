@@ -19,7 +19,7 @@ describe('universal converter capability registry', () => {
   });
 
   it('only exposes implemented PDF and Word targets', () => {
-    expect([...getSupportedTargets('pdf')]).toEqual(['txt']);
+    expect([...getSupportedTargets('pdf')]).toEqual(['txt', 'docx']);
     expect([...getSupportedTargets('docx')]).toEqual(['pdf', 'txt', 'html']);
     expect(getSupportedTargets('pdf').has('doc')).toBe(false);
     expect([...getSupportedTargets('pptx')]).toEqual(['pdf']);
@@ -31,7 +31,8 @@ describe('universal converter capability registry', () => {
   });
 
   it('removes formats that have no installed source conversion path', () => {
-    expect(isSupportedSourceFormat('heic')).toBe(false);
+    expect(isSupportedSourceFormat('heic')).toBe(true);
+    expect(isSupportedSourceFormat('cr2')).toBe(false);
     expect(isSupportedSourceFormat('zip')).toBe(false);
     expect(isSupportedSourceFormat('exe')).toBe(false);
     expect(SUPPORTED_SOURCE_FORMATS.every(format => getSupportedTargets(format).size > 0)).toBe(true);

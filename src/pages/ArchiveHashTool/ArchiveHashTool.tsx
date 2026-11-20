@@ -245,40 +245,34 @@ export function ArchiveHashTool({
         onGoHome={onGoHome}
       />
 
-      <div className="mb-6 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant={activeTab === 'extract' ? 'default' : 'outline'}
-          onClick={() => {
-            setActiveTab('extract');
-            setErrorMessage(null);
-          }}
-        >
-          <FolderOpen className="mr-2 h-4 w-4" />
-          Extract ZIP
-        </Button>
-        <Button
-          type="button"
-          variant={activeTab === 'create' ? 'default' : 'outline'}
-          onClick={() => {
-            setActiveTab('create');
-            setErrorMessage(null);
-          }}
-        >
-          <Archive className="mr-2 h-4 w-4" />
-          Create ZIP
-        </Button>
-        <Button
-          type="button"
-          variant={activeTab === 'hash' ? 'default' : 'outline'}
-          onClick={() => {
-            setActiveTab('hash');
-            setErrorMessage(null);
-          }}
-        >
-          <ShieldCheck className="mr-2 h-4 w-4" />
-          Verify Hash (SHA-256)
-        </Button>
+      <div className="mb-6 inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-zinc-900/70 p-1">
+        {(
+          [
+            ['extract', 'Extract ZIP', FolderOpen],
+            ['create', 'Create ZIP', Archive],
+            ['hash', 'Verify Hash (SHA-256)', ShieldCheck],
+          ] as const
+        ).map(([tabId, label, Icon]) => {
+          const isActive = activeTab === tabId;
+          return (
+            <button
+              key={tabId}
+              type="button"
+              onClick={() => {
+                setActiveTab(tabId);
+                setErrorMessage(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                isActive
+                  ? 'bg-zinc-100 text-zinc-950 shadow-sm'
+                  : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {errorMessage && (

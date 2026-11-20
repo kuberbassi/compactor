@@ -55,7 +55,7 @@ export const AudioBpmPanel: React.FC<AudioBpmPanelProps> = ({
           </div>
         </>
       ) : (
-        <div className="audio-preview-empty"><Gauge aria-hidden="true" /><strong>Preparing analysis</strong><p>The result will appear here when ready.</p></div>
+        <div className="audio-preview-empty"><Gauge aria-hidden="true" /><strong>Waiting for track analysis</strong><p>If analysis could not read this audio codec, try converting to WAV or MP3 first.</p></div>
       )}
       {previewUrl ? <CustomAudioPlayer className="audio-preview-player" src={previewUrl} title={file.name} subtitle={`${file.name.split('.').pop()?.toUpperCase()} Audio Track · ${formatBytes(file.size)}`} /> : null}
     </section>

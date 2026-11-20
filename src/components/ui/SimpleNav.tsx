@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { BrandMark } from '../Common/BrandMark';
 import { pathForTool } from '../../config/toolRoutes';
+import { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities } from '../../utils/desktopBridge';
 import { 
   ChevronDown, 
   Video, 
@@ -100,14 +101,22 @@ const NAV_GROUPS: NavGroup[] = [
   }
 ];
 
-const Logo: React.FC<{ onClick?: () => void }> = ({ onClick }) => (
+const Logo: React.FC<{ onClick?: () => void; desktopCaps?: DesktopCapabilities | null }> = ({ onClick, desktopCaps }) => (
   <button
     onClick={onClick}
     className="nav-brand group"
     aria-label="Compactor home"
+    title={
+      desktopCaps?.isDesktop
+        ? `Desktop Native (Rust v${desktopCaps.engineVersion}${desktopCaps.hasFfmpeg ? ' · FFmpeg' : ''}${desktopCaps.hasLibreOffice ? ' · LibreOffice' : ''}) · No file size limits`
+        : undefined
+    }
   >
     <BrandMark className="brand-mark" />
-    <span><strong>compactor</strong><small>FILE WORKSPACE</small></span>
+    <span>
+      <strong>compactor</strong>
+      <small>{desktopCaps?.isDesktop ? 'DESKTOP · NO LIMITS' : 'FILE WORKSPACE'}</small>
+    </span>
   </button>
 );
 
@@ -123,6 +132,18 @@ const SimpleNav: React.FC<SimpleNavProps> = ({
   const [activeDesktopGroup, setActiveDesktopGroup] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
   const [sheetPos, setSheetPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 0 });
+  const [desktopCaps, setDesktopCaps] = useState<DesktopCapabilities | null>(null);
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    let active = true;
+    getDesktopCapabilities().then((caps) => {
+      if (active) setDesktopCaps(caps);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const getSheetPosition = () => {
     if (!navRef.current) return null;
@@ -240,7 +261,7 @@ const SimpleNav: React.FC<SimpleNavProps> = ({
         className="app-nav"
         onMouseLeave={() => setActiveDesktopGroup(null)}
       >
-        <Logo onClick={onBrandClick} />
+        <Logo onClick={onBrandClick} desktopCaps={desktopCaps} />
 
         {/* Desktop Navigation */}
         <nav className="nav-desktop hidden md:flex" aria-label="Primary tools navigation">

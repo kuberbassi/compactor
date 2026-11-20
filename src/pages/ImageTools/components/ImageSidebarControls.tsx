@@ -708,6 +708,27 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   })}
                 </div>
 
+                <div>
+                  <label className="text-[11px] font-semibold text-zinc-400 flex justify-between mb-1">
+                    <span>Strength</span>
+                    <span className="text-zinc-200 font-mono">{blurRegions[0]?.strength ?? 14}px</span>
+                  </label>
+                  <Slider
+                    min={6}
+                    max={32}
+                    step={2}
+                    value={[blurRegions[0]?.strength ?? 14]}
+                    onValueChange={(v) => {
+                      const nextStrength = (Array.isArray(v) ? (v as number[])[0] : (v as number)) ?? 14;
+                      updateSetting(
+                        'blurRegions',
+                        blurRegions.map(r => ({ ...r, strength: nextStrength })),
+                      );
+                    }}
+                    className="w-full"
+                  />
+                </div>
+
                 <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
                   {blurRegions.map((region, idx) => (
                     <div
