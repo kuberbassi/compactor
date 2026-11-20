@@ -151,61 +151,53 @@
   stroke-linejoin: miter;
 }
 
-/* Native Desktop Thin Top Toolbars (Adobe Acrobat / MS Word / VS Code style) */
+/* Native Desktop Ultra-Thin Top Window Bar (MS Word / Acrobat Single Line Chrome) */
 .has-active-session > .tool-layout__header {
-  min-height: 38px !important;
-  height: 38px !important;
-  padding: 0 0.75rem !important;
-  background: #191a19 !important;
-  border-bottom: 1px solid var(--hw-border) !important;
-  box-shadow: none !important;
-}
-
-.has-active-session > .tool-layout__header .tool-layout__icon {
-  width: 24px !important;
-  height: 24px !important;
-  border: 0 !important;
-  background: transparent !important;
-  padding: 0 !important;
-}
-
-.has-active-session > .tool-layout__header .tool-layout__icon svg {
-  width: 15px !important;
-  height: 15px !important;
-  color: #c8cbc8 !important;
-}
-
-.has-active-session > .tool-layout__header .tool-layout__copy h1 {
-  font-size: 0.8rem !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em !important;
-  line-height: 1 !important;
-}
-
-.has-active-session > .tool-layout__header .tool-layout__copy p {
   display: none !important;
 }
 
-.has-active-session > .tool-layout__header .tool-layout__back {
-  height: 26px !important;
-  min-height: 26px !important;
+.workspace-shell .workspace-command-bar {
+  min-height: 28px !important;
+  height: 28px !important;
   padding: 0 0.5rem !important;
-  border-color: var(--hw-border) !important;
-  background: #151615 !important;
+  background: #141514 !important;
+  border-bottom: 1px solid var(--hw-border) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  box-shadow: none !important;
 }
 
-.has-active-session > .tool-layout__header .tool-mode-switcher {
-  height: 26px !important;
-  padding: 2px !important;
-  background: #151615 !important;
-  border: 1px solid var(--hw-border) !important;
-}
-
-.has-active-session > .tool-layout__header .tool-mode-switcher button {
+.workspace-shell .workspace-command-bar .workspace-icon-button {
+  width: 20px !important;
   height: 20px !important;
-  min-height: 20px !important;
-  padding: 0 0.55rem !important;
+  min-width: 20px !important;
+  padding: 0 !important;
+  border-radius: 2px !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-document-mark {
+  display: none !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-document-name {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-document-name strong {
   font-size: 0.68rem !important;
+  font-weight: 600 !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-document-name span {
+  font-size: 0.58rem !important;
+  color: #787b78 !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-private-badge {
+  display: none !important;
 }
 
 /* Thin Secondary Command Ribbons */

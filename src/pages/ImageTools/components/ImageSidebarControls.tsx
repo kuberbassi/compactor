@@ -8,6 +8,7 @@ import type { CompressionPreset } from '../../../utils/batch';
 import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToolsConfig';
 import { detectDocumentContours } from '../../../utils/imageContours';
 import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetection';
+import GlideSelect from '../../../components/GlideSelect';
 
 export interface ImageSidebarControlsProps {
   activeTab: ImageTabId;
@@ -555,30 +556,27 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
           <div className="space-y-2 pt-2 border-t border-white/10">
             <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Document & Art Filters</span>
-            <div className="space-y-1.5">
-              {([
-                { id: 'none', label: 'Standard', hint: 'Original image tones' },
-                { id: 'smart-contrast', label: 'High Contrast', hint: 'Text boost & shadow removal' },
-                { id: 'crisp-bw', label: 'B&W Document', hint: 'Clean text & receipts' },
-                { id: 'halftone', label: 'Classic Halftone Dots', hint: 'Dot-matrix raster art' },
-              ] as const).map(({ id, label, hint }) => {
-                const isSelected = (activeSettings?.scanEnhanceMode ?? 'none') === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => updateSetting('scanEnhanceMode', id)}
-                    className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer select-none ${
-                      isSelected
-                        ? '!bg-white !text-zinc-950 !border-white font-bold shadow-md'
-                        : 'border-white/10 bg-zinc-900/60 text-zinc-400 hover:border-white/20 hover:bg-zinc-800 hover:text-white'
-                    }`}
-                  >
-                    <span className={`text-xs ${isSelected ? '!text-zinc-950 font-bold' : 'text-zinc-200'}`}>{label}</span>
-                    <span className={`text-[10px] ${isSelected ? '!text-zinc-600 font-semibold' : 'text-zinc-500'}`}>{hint}</span>
-                  </button>
-                );
-              })}
+            
+            {/* Elegant Top-Ribbon Dropdown Style using GlideSelect */}
+            <div className="w-full">
+              <GlideSelect
+                value={activeSettings?.scanEnhanceMode ?? 'none'}
+                onChange={(val) => updateSetting('scanEnhanceMode', val as any)}
+                options={[
+                  { value: 'none', label: 'Standard', tag: 'Original tones' },
+                  { value: 'smart-contrast', label: 'High Contrast', tag: 'Text boost' },
+                  { value: 'crisp-bw', label: 'B&W Document', tag: 'Clean receipts' },
+                  { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix art' },
+                ]}
+                showTags={true}
+                surfaceColor="#181918"
+                accentColor="#ffffff"
+                highlightColor="#232423"
+                textColor="#ffffff"
+                size="md"
+                radius={8}
+                className="w-full"
+              />
             </div>
 
             {activeSettings?.scanEnhanceMode === 'halftone' && (

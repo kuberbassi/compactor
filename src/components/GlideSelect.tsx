@@ -379,4 +379,5 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
   );
 };
 
+export { GlideSelect };
 export default GlideSelect;
