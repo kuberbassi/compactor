@@ -2837,3 +2837,154 @@ body,
 [data-slot="select-item"] svg {
   color: #2ce583 !important;
 }
+
+/* True Full-Window Edge-to-Edge Editor, Zero Side Strips & Hardware Button Redesign */
+:root {
+  --workbench-bg: #151615;
+  --workbench-panel: #1a1b1a;
+  --workbench-dock-bg: #181918;
+  --workbench-line: rgba(255, 255, 255, 0.11);
+}
+
+/* Eliminate darker left/right side strips on Dashboard & all pages */
+html,
+body,
+#root,
+.app-container,
+.main-content,
+#main-content,
+.dashboard-v2,
+.dashboard-v2__hero,
+.tool-layout,
+.workspace-shell,
+.workspace-shell__content {
+  background: #151615 !important;
+  background-color: #151615 !important;
+}
+
+.mesh-gradient-sphere-1,
+.mesh-gradient-sphere-2 {
+  display: none !important;
+}
+
+/* Kill outer .85rem box padding & .9rem rounded border on active full-window editors */
+.app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) .main-content.tool-page-active,
+.main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)),
+.app-container:has(.image-tool-layout.has-active-session) .main-content.tool-page-active {
+  padding: 0 !important;
+  background: #151615 !important;
+}
+
+.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #151615 !important;
+  box-shadow: none !important;
+}
+
+.has-active-session > .tool-layout__header,
+.workspace-command-bar {
+  background: #151615 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: none !important;
+}
+
+.has-active-session .workbench-dock,
+.has-active-session .workbench-sidebar,
+.has-active-session .video-editor-panel > aside,
+.has-active-session .image-workbench__sidebar,
+.has-active-session .pdf-workbench__sidebar,
+.has-active-session .converter-workbench__sidebar,
+.has-active-session .metadata-workbench__sidebar,
+.has-active-session .audio-editor-frame__sidebar {
+  background: #181918 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 0 !important;
+}
+
+.has-active-session .workbench-stage,
+.has-active-session .video-editor-panel > main,
+.has-active-session .video-preview-stage,
+.has-active-session .video-preview-frame,
+.has-active-session .image-workbench__main,
+.has-active-session .pdf-workbench__main,
+.has-active-session .converter-workbench__main,
+.has-active-session .metadata-workbench__main {
+  background: #151615 !important;
+  border-radius: 0 !important;
+}
+
+.has-active-session video,
+.has-active-session .video-preview-shell {
+  border-radius: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: #0d0e0d !important;
+}
+
+/* Intentional Hardware Button System across Workbenches & Tool Pages */
+.has-active-session button:not([role="switch"]),
+.tool-layout button:not([role="switch"]) {
+  border-radius: 0 !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: 0.03em;
+}
+
+/* Primary CTA Buttons (Start Compression, Export, Download, Choose File) */
+.has-active-session button.bg-white,
+.has-active-session button.bg-zinc-100,
+.has-active-session .workbench-primary-cta,
+.upload-dropzone__primary,
+.result-download-action,
+.dashboard-v2__hero-actions .dashboard-v2__primary {
+  background: #ececed !important;
+  color: #151615 !important;
+  border: 1px solid #ececed !important;
+  border-left: 3px solid #ececed !important;
+  font-family: var(--font-mono) !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em !important;
+  transition: background-color 0.15s ease, border-left-color 0.15s ease, color 0.15s ease !important;
+}
+
+.has-active-session button.bg-white:hover,
+.has-active-session button.bg-zinc-100:hover,
+.has-active-session .workbench-primary-cta:hover,
+.upload-dropzone__primary:hover,
+.result-download-action:hover,
+.dashboard-v2__hero-actions .dashboard-v2__primary:hover {
+  background: #ffffff !important;
+  border-left-color: #ff4d2e !important;
+}
+
+/* Sidebar Tabs & Active Toggle Controls */
+.has-active-session .workspace-tool-nav button[aria-pressed="true"],
+.has-active-session .workspace-tool-nav button[aria-selected="true"],
+.has-active-session .workspace-tool-nav button.is-active {
+  background: #222422 !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  border-left: 2px solid #ff4d2e !important;
+}
+
+.has-active-session .workspace-tool-nav button:not([aria-pressed="true"]):not([aria-selected="true"]):not(.is-active) {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #9ea19e !important;
+}
+
+.has-active-session .workspace-tool-nav button:not([aria-pressed="true"]):not([aria-selected="true"]):not(.is-active):hover {
+  background: #1f201f !important;
+  color: #ececed !important;
+}
+
+/* Badges, Metadata Pills & Inputs inside Workbenches */
+.has-active-session .badge,
+.has-active-session span.rounded,
+.has-active-session span.rounded-md,
+.has-active-session span.rounded-full,
+.has-active-session input,
+.has-active-session select,
+.has-active-session textarea {
+  border-radius: 0 !important;
+}
