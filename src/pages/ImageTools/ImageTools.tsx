@@ -924,6 +924,12 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           status={processing ? 'Processing' : results.length > 0 ? 'Export ready' : 'Ready to edit'}
           statusDetail={processing ? `${Math.round(progress)}% · file ${currentFileIndex + 1} of ${files.length}` : activeTab ? `${TABS.find(tab => tab.id === activeTab)?.label || 'Edit'} controls active` : undefined}
           onExit={results.length > 0 ? clearQueue : onGoHome}
+          ribbonTabs={files.length > 0 && !processing && results.length === 0 ? TABS.map(t => ({
+            id: t.id,
+            label: t.label,
+          })) : undefined}
+          activeRibbonTab={activeTab}
+          onRibbonTabChange={(id) => setActiveTab(id as TabId)}
           actions={files.length > 0 && !processing && results.length === 0 ? (
             <button
               type="button"

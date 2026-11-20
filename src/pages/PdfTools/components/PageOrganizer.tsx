@@ -101,8 +101,47 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
   const selectedPage = pagesList[selectedPageIndex];
   const visibleBlankStatus = blankPageStatus === 'ready' && blankPageCount === 0 ? 'none' : blankPageStatus;
 
+  const [activeRibbonTab, setActiveRibbonTab] = useState<'home' | 'layout' | 'tools'>('home');
+
   return (
     <section className={`pdf-organizer ${isPagePanelCollapsed ? 'is-page-panel-collapsed' : ''}`} aria-label="Organize PDF pages">
+      {/* ── Native Office Ribbon Tabs ── */}
+      <div className="pdf-organizer__ribbon-tabs h-7 px-3 flex items-center gap-1 bg-[#171817] border-b border-[var(--hw-border)] text-xs select-none">
+        <button
+          type="button"
+          onClick={() => setActiveRibbonTab('home')}
+          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
+            activeRibbonTab === 'home'
+              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          Home
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveRibbonTab('layout')}
+          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
+            activeRibbonTab === 'layout'
+              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          Layout
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveRibbonTab('tools')}
+          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
+            activeRibbonTab === 'tools'
+              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          Tools
+        </button>
+      </div>
+
       <EditorCommandBar className="pdf-organizer__commandbar">
         <div className="pdf-organizer__file">
           <FileText aria-hidden="true" />
