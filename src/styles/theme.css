@@ -126,3 +126,137 @@
   border-right: 2px solid var(--hw-led-green);
   transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* Fix Dropdown Icon Color (remove accidental green, keep neutral crisp icons) */
+[data-slot="select-item"] svg {
+  color: #9ea19e !important;
+}
+
+[data-slot="select-item"]:hover svg,
+[data-slot="select-item"][data-highlighted] svg,
+[data-slot="select-item"][data-selected] svg {
+  color: #ececed !important;
+}
+
+/* Sharp Square Architectural Icon Strokes Sitewide */
+#simple-nav svg,
+.tool-layout__header svg,
+.workspace-command-bar svg,
+.workbench-sidebar svg,
+.workbench-dock svg,
+.pdf-editor__toolbar svg,
+.markdown-editor__formatting svg,
+[data-slot="select-content"] svg {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+/* Native Desktop Thin Top Toolbars (Adobe Acrobat / MS Word / VS Code style) */
+.has-active-session > .tool-layout__header {
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0 0.75rem !important;
+  background: #191a19 !important;
+  border-bottom: 1px solid var(--hw-border) !important;
+  box-shadow: none !important;
+}
+
+.has-active-session > .tool-layout__header .tool-layout__icon {
+  width: 24px !important;
+  height: 24px !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.has-active-session > .tool-layout__header .tool-layout__icon svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: #c8cbc8 !important;
+}
+
+.has-active-session > .tool-layout__header .tool-layout__copy h1 {
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 1 !important;
+}
+
+.has-active-session > .tool-layout__header .tool-layout__copy p {
+  display: none !important;
+}
+
+.has-active-session > .tool-layout__header .tool-layout__back {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 0.5rem !important;
+  border-color: var(--hw-border) !important;
+  background: #151615 !important;
+}
+
+.has-active-session > .tool-layout__header .tool-mode-switcher {
+  height: 26px !important;
+  padding: 2px !important;
+  background: #151615 !important;
+  border: 1px solid var(--hw-border) !important;
+}
+
+.has-active-session > .tool-layout__header .tool-mode-switcher button {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 0.55rem !important;
+  font-size: 0.68rem !important;
+}
+
+/* Thin Secondary Command Ribbons */
+.workspace-command-bar,
+.pdf-organizer__commandbar,
+.pdf-editor__toolbar,
+.markdown-editor__header,
+.markdown-editor__formatting,
+.markdown-editor__status {
+  min-height: 36px !important;
+  background: #151615 !important;
+  border-color: var(--hw-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Eliminate ALL Remaining Blue-Slate / Rogue Backgrounds across PDF, Markdown & Image Stages */
+.pdf-organizer,
+.pdf-organizer__stage,
+.pdf-organizer__stage--clean,
+.pdf-editor,
+.pdf-editor__stage,
+.pdf-editor__canvas-shell,
+.markdown-editor,
+.markdown-editor__workspace,
+.markdown-editor__workspace > div,
+.markdown-editor__workspace textarea,
+.image-workbench,
+.image-workbench__main,
+.image-batch-results {
+  background-color: #151615 !important;
+  background-image: none !important;
+  border-radius: 0 !important;
+}
+
+.pdf-organizer__sidebar,
+.pdf-editor__sidebar,
+.pdf-editor__layers,
+.pdf-editor__layers-header {
+  background-color: #181918 !important;
+  border-color: var(--hw-border) !important;
+  border-radius: 0 !important;
+}
+
+.pdf-organizer__stage [class*="card"],
+.pdf-organizer__stage .rounded-2xl,
+.pdf-organizer__stage .rounded-xl,
+.pdf-organizer [class*="floating"],
+.pdf-organizer [class*="selection"],
+.image-batch-results [class*="bg-[#"] {
+  background-color: #1b1c1b !important;
+  border-color: var(--hw-border) !important;
+  border-radius: 0 !important;
+}
