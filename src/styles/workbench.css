@@ -2552,3 +2552,138 @@
   border: 1px solid var(--hw-border-strong) !important;
   background: var(--hw-surface) !important;
 }
+
+/* Exact Elektron Reference Match: Helvetica-style Inter + Silkscreen Pixel Indexes + Bare Flat Top Bar */
+:root {
+  --font-display: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-pixel: 'Silkscreen', 'IBM Plex Mono', monospace;
+  --hw-bg: #111213;
+  --hw-surface: #17181a;
+  --hw-surface-elevated: #1d1e21;
+  --hw-text: #ececed;
+  --hw-muted: #c2c4c8;
+}
+
+body {
+  background-color: var(--hw-bg);
+  color: var(--hw-text);
+  font-family: var(--font-display);
+}
+
+.hw-index {
+  font-family: var(--font-pixel) !important;
+  font-size: 0.78rem !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.04em !important;
+  color: #e6e7e9 !important;
+}
+
+/* Bare, Borderless Elektron Top Bar */
+#simple-nav.app-nav {
+  background: #0d0e0f !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  height: 3.75rem !important;
+}
+
+#simple-nav .nav-desktop {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  gap: 0.35rem !important;
+}
+
+#simple-nav .nav-desktop__trigger {
+  border: 0 !important;
+  border-bottom: 1px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  font-family: var(--font-display) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  text-transform: none !important;
+  color: #c8c9cd !important;
+  padding: 0.4rem 0.65rem !important;
+  box-shadow: none !important;
+}
+
+#simple-nav .nav-desktop__trigger:hover,
+#simple-nav .nav-desktop__trigger.bg-zinc-800 {
+  background: transparent !important;
+  color: #ffffff !important;
+  border-bottom-color: #ffffff !important;
+}
+
+#simple-nav .app-nav__search {
+  border-radius: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  background: transparent !important;
+  font-family: var(--font-display) !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  color: #ffffff !important;
+  padding: 0.42rem 0.85rem !important;
+}
+
+#simple-nav .app-nav__search:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: #ffffff !important;
+}
+
+#simple-nav .nav-private {
+  border: 0 !important;
+  background: transparent !important;
+  font-family: var(--font-display) !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  color: #2ce583 !important;
+  padding-inline: 0.4rem !important;
+}
+
+/* Sharp 0px Buttons, Cards & Helvetica-Style Editorial Headings */
+.dashboard-v2__hero h1,
+.dashboard-v2__finder h2,
+.dashboard-v2__section-heading h2,
+.dashboard-v2__privacy h2,
+.footer-v2__lead h2,
+.tool-card-v2 h3,
+.tool-layout__copy h1 {
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.035em !important;
+  line-height: 1.06 !important;
+  color: var(--hw-text) !important;
+}
+
+.dashboard-v2__hero-copy > p,
+.dashboard-v2__finder p,
+.dashboard-v2__section-heading p,
+.dashboard-v2__privacy p,
+.tool-card-v2 p {
+  font-family: var(--font-display) !important;
+  color: var(--hw-muted) !important;
+  line-height: 1.55 !important;
+}
+
+.dashboard-v2__hero-actions button,
+.dashboard-v2__section-heading > button,
+.dashboard-v2__filters button,
+.dashboard-v2__recent button,
+.tool-card-v2,
+.tool-card-v2__icon,
+.upload-dropzone,
+.upload-dropzone__primary,
+.converter-result-panel,
+.result-download-action {
+  border-radius: 0 !important;
+}
+
+.tool-card-v2 {
+  background: var(--hw-surface) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.tool-card-v2:hover {
+  background: var(--hw-surface-elevated) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
