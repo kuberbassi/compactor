@@ -13,14 +13,6 @@ import ScrubField from '../../../components/ScrubField';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
 
-const _TARGET_PRESET_LABELS: Record<string, string> = {
-  general: 'Standard Quality Compression',
-  whatsapp: 'WhatsApp Video (≤16 MB limit)',
-  discord: 'Discord Free (≤10 MB limit)',
-  tiktok: 'TikTok Feed (≤70 MB limit)',
-  instagram: 'Instagram Reels (≤95 MB limit)',
-};
-
 const PRESET_LABELS: Record<string, string> = {
   ultrafast: 'Ultra Fast (Lowest CPU)',
   superfast: 'Super Fast',
@@ -29,14 +21,6 @@ const PRESET_LABELS: Record<string, string> = {
   fast: 'Fast (Standard)',
   medium: 'Medium (Best Compression)',
   slow: 'Slow (Max Quality)',
-};
-
-const _FORMAT_LABELS: Record<string, string> = {
-  mp4: 'MP4 (H.264 Universal Compatibility)',
-  webm: 'WebM (VP9 Open Standard)',
-  mov: 'MOV (QuickTime Movie)',
-  mkv: 'MKV (Matroska Media Container)',
-  gif: 'Animated GIF',
 };
 
 const SCALE_LABELS: Record<string, string> = {
