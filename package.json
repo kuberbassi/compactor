@@ -11,6 +11,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:wasm": "wasm-pack build core --target web --out-dir ../src/wasm/compactor_core --release && node -e \"try{require('fs').unlinkSync('src/wasm/compactor_core/.gitignore')}catch{}\"",
+    "test:rust": "cargo test --manifest-path core/Cargo.toml",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:compressors": "node scripts/check-compressors.cjs",

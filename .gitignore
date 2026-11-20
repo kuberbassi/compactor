@@ -52,3 +52,6 @@ Desktop.ini
 .vercel
 .env*
 !.env.example
+
+# Rust build artifacts
+core/target/

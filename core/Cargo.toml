@@ -1,0 +1,41 @@
+[package]
+name = "compactor-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Shared processing core for Compactor (web via WASM, desktop via Tauri, Android via UniFFI)."
+
+[lib]
+# cdylib -> .wasm for the website (and later .so/.dll for native clients)
+# rlib   -> lets native Rust (Tauri) and `cargo test` link it directly
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["zopfli"]
+# Slowest/strongest deflate, only used at Effort::Max.
+zopfli = ["dep:zopfli"]
+
+[dependencies]
+miniz_oxide = "0.8"
+crc32fast = "1"
+color_quant = "1.1"
+zopfli = { version = "0.8", optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+lopdf = "0.35"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[dev-dependencies]
+# Used only by tests to decode our output and verify it pixel-for-pixel.
+png = "0.17"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
