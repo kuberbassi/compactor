@@ -410,7 +410,7 @@ export function mountWorkbenchMotionObserver(): () => void {
   }
 
   const animatedSelector =
-    '.converter-result-panel, .tool-processing-stage, .command-palette, .audio-analysis-results, .image-batch-results__card';
+    '.result-hero-deck, .converter-result-panel, .tool-processing-stage, .command-palette, .audio-analysis-results, .image-batch-results__card';
 
   const animateNode = (el: HTMLElement) => {
     if (el.dataset.gsapEntered === '1') return;
@@ -427,6 +427,10 @@ export function mountWorkbenchMotionObserver(): () => void {
         clearProps: 'transform,opacity',
       },
     );
+    if (el.classList.contains('result-hero-deck') || el.classList.contains('converter-result-panel')) {
+      const rect = el.getBoundingClientRect();
+      spawnHardwareClickSpark(rect.left + rect.width * 0.5, Math.max(80, rect.top + 28));
+    }
   };
 
   const observer = new MutationObserver((mutations) => {

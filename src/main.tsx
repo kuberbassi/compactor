@@ -11,6 +11,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './index.css'
 import './styles/workbench.css'
+import './styles/theme.css'
 import App from './App.tsx'
 
 const shouldLoadAnalytics = window.location.hostname === 'compactor.kuberbassi.com';

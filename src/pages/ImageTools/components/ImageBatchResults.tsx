@@ -31,22 +31,41 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
   const totalNew = results.reduce((acc, r) => acc + r.newSize, 0);
   const savedSize = Math.max(0, totalOrig - totalNew);
   const savedPercent = totalOrig > 0 ? Math.round((savedSize / totalOrig) * 100) : 0;
+  const remainingPercent = Math.max(4, Math.min(100, 100 - savedPercent));
+  const rankBadge =
+    savedPercent >= 70
+      ? { label: 'S+ ULTRA', tone: '' }
+      : savedPercent >= 50
+      ? { label: 'S RANK', tone: '' }
+      : savedPercent >= 30
+      ? { label: 'A RANK', tone: 'result-hero-deck__rank--amber' }
+      : savedPercent >= 10
+      ? { label: 'B RANK', tone: 'result-hero-deck__rank--amber' }
+      : { label: 'DONE', tone: 'result-hero-deck__rank--red' };
 
   return (
-    <div className="image-batch-results flex-1 overflow-y-auto px-6 pb-6 pt-3 space-y-6 max-w-5xl mx-auto w-full">
-      {/* Top Banner Stats Card */}
-      <div className="rounded-2xl border border-white/10 bg-[#18191e] p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
-              <Check className="w-3.5 h-3.5" />
-              Optimization Complete
+    <div className="image-batch-results flex-1 overflow-y-auto px-6 pb-8 pt-5 space-y-6 max-w-5xl mx-auto w-full">
+      {/* Gamified Result Hero Deck */}
+      <div className="result-hero-deck space-y-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`result-hero-deck__rank ${rankBadge.tone}`}>
+                <Check className="w-3.5 h-3.5" />
+                {rankBadge.label}
+              </span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                Optimization Complete
+              </span>
             </div>
-            <h2 className="text-xl font-bold text-white tracking-tight">
-              Saved {formatBytes(savedSize)} ({savedPercent}% reduction)
-            </h2>
-            <p className="text-xs text-zinc-400">
-              {results.length} {results.length === 1 ? 'file' : 'files'} compressed from {formatBytes(totalOrig)} to {formatBytes(totalNew)}
+            <div className="flex items-baseline gap-3 flex-wrap">
+              <span className="result-hero-deck__metric">-{savedPercent}%</span>
+              <h2 className="text-lg font-semibold text-white tracking-tight">
+                Saved {formatBytes(savedSize)} ({savedPercent}% reduction)
+              </h2>
+            </div>
+            <p className="font-mono text-xs text-zinc-400">
+              {results.length} {results.length === 1 ? 'file' : 'files'} · {formatBytes(totalOrig)} → <strong className="text-emerald-400">{formatBytes(totalNew)}</strong>
             </p>
           </div>
 
@@ -54,7 +73,7 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
             <button
               type="button"
               onClick={() => downloadAll(results)}
-              className="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 text-zinc-950 font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-md cursor-pointer"
+              className="workbench-primary-cta inline-flex items-center gap-2 px-5 py-2.5 text-xs cursor-pointer"
             >
               <Download className="w-4 h-4" /> Download All
             </button>
@@ -62,7 +81,7 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
               <button
                 type="button"
                 onClick={() => downloadAsZip(results, 'optimized-images.zip').catch(console.error)}
-                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
               >
                 <Archive className="w-4 h-4" /> Download ZIP
               </button>
@@ -71,11 +90,22 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
               <button
                 type="button"
                 onClick={() => shareResult(results[0]).catch(console.error)}
-                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
               >
                 <Share2 className="w-4 h-4" /> Share
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Visual Before/After Compression Gauge */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <span>New footprint ({remainingPercent}%)</span>
+            <span className="text-emerald-400">Shaved {savedPercent}% ({formatBytes(savedSize)})</span>
+          </div>
+          <div className="result-hero-deck__gauge" aria-label={`Reduced size by ${savedPercent}%`}>
+            <div className="result-hero-deck__gauge-fill" style={{ width: `${remainingPercent}%` }} />
           </div>
         </div>
       </div>

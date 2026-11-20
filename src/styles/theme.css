@@ -1,0 +1,128 @@
+/**
+ * Centralized Design System & Single Source of Truth for Compactor.
+ * Imported LAST in main.tsx so all Tailwind zinc/neutral/slate utilities and
+ * legacy workbench variables stay 100% unified on the #151615 matte palette.
+ */
+:root {
+  /* Core Matte Hardware Palette */
+  --hw-bg: #151615;
+  --hw-surface: #1b1c1b;
+  --hw-surface-elevated: #232523;
+  --hw-surface-deep: #121312;
+  --hw-border: rgba(255, 255, 255, 0.11);
+  --hw-border-strong: rgba(255, 255, 255, 0.24);
+  --hw-text: #ececed;
+  --hw-muted: #9fa39f;
+
+  /* Hardware LED Accents */
+  --hw-led-red: #ff4d2e;
+  --hw-led-amber: #f5b82e;
+  --hw-led-green: #2ce583;
+
+  /* Typography */
+  --font-display: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pixel: 'Silkscreen', 'IBM Plex Mono', monospace;
+
+  /* Remap App & Workbench Semantic Tokens */
+  --background-color: var(--hw-bg);
+  --surface-color: var(--hw-surface);
+  --surface-hover: var(--hw-surface-elevated);
+  --border-color: var(--hw-border);
+  --workbench-bg: var(--hw-bg);
+  --workbench-panel: var(--hw-surface);
+  --workbench-dock-bg: var(--hw-surface);
+  --workbench-line: var(--hw-border);
+
+  /* Remap Tailwind v4 Zinc/Slate/Neutral Dark Stops so ALL sidepanels match #151615 */
+  --color-zinc-950: #151615;
+  --color-zinc-900: #1b1c1b;
+  --color-zinc-800: #242624;
+  --color-zinc-700: #323432;
+  --color-neutral-950: #151615;
+  --color-neutral-900: #1b1c1b;
+  --color-slate-950: #151615;
+  --color-slate-900: #1b1c1b;
+}
+
+/* Guarantee zero color drift on any sidebar, dock, or main stage */
+.has-active-session aside,
+.has-active-session .workbench-sidebar,
+.has-active-session .workbench-dock,
+.has-active-session [class*="sidebar"] {
+  background-color: #181918 !important;
+  border-color: var(--hw-border) !important;
+}
+
+.has-active-session main,
+.has-active-session .workbench-stage,
+.has-active-session [class*="__main"] {
+  background-color: #151615 !important;
+}
+
+/* Gamified Result Hero Deck */
+.result-hero-deck {
+  position: relative;
+  border: 1px solid var(--hw-border-strong);
+  background: linear-gradient(160deg, #1d1f1d 0%, #151615 100%);
+  padding: 1.75rem;
+  overflow: hidden;
+}
+
+.result-hero-deck__rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid rgba(44, 229, 131, 0.45);
+  background: rgba(44, 229, 131, 0.08);
+  color: var(--hw-led-green);
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.result-hero-deck__rank--amber {
+  border-color: rgba(245, 184, 46, 0.5);
+  background: rgba(245, 184, 46, 0.08);
+  color: var(--hw-led-amber);
+}
+
+.result-hero-deck__rank--red {
+  border-color: rgba(255, 77, 46, 0.55);
+  background: rgba(255, 77, 46, 0.1);
+  color: var(--hw-led-red);
+}
+
+.result-hero-deck__metric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2.1rem, 4vw, 3.1rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.result-hero-deck__gauge {
+  position: relative;
+  height: 10px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(44, 229, 131, 0.22),
+    rgba(44, 229, 131, 0.22) 6px,
+    rgba(44, 229, 131, 0.07) 6px,
+    rgba(44, 229, 131, 0.07) 12px
+  );
+  border: 1px solid rgba(44, 229, 131, 0.32);
+  overflow: hidden;
+}
+
+.result-hero-deck__gauge-fill {
+  height: 100%;
+  background: #ececed;
+  border-right: 2px solid var(--hw-led-green);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
