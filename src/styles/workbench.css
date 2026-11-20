@@ -2130,3 +2130,156 @@
   }
 }
 
+
+/* Sitewide Elektron-Inspired Sharp Hardware System (Nav, Dropzone, Workflows & Small Elements) */
+#simple-nav .nav-desktop,
+#simple-nav .nav-desktop__trigger,
+#simple-nav .nav-dropdown,
+#simple-nav .nav-dropdown__item,
+#simple-nav .nav-search-btn,
+#simple-nav .nav-privacy-pill,
+#simple-nav .nav-mobile-toggle,
+#simple-nav .nav-mobile-sheet {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+}
+
+#simple-nav .nav-desktop {
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+  padding: 2px !important;
+}
+
+#simple-nav .nav-desktop__trigger {
+  font-size: 0.68rem !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+}
+
+#simple-nav .nav-search-btn,
+#simple-nav .nav-privacy-pill {
+  border-color: var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+  font-size: 0.68rem !important;
+}
+
+/* Dropzone & FileUploader */
+.upload-dropzone {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: var(--hw-surface) !important;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone--active {
+  border-color: var(--hw-text) !important;
+  background: var(--hw-surface-elevated) !important;
+}
+
+.upload-dropzone__icon {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+.upload-dropzone__eyebrow {
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.1em !important;
+  color: var(--hw-led-green) !important;
+}
+
+.upload-dropzone__copy h3 {
+  font-family: var(--font-display) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.04em !important;
+  color: var(--hw-text) !important;
+}
+
+.upload-dropzone__primary {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase;
+  background: var(--hw-text) !important;
+  color: var(--hw-bg) !important;
+  border: 1px solid var(--hw-text) !important;
+}
+
+.upload-dropzone__meta span {
+  border-radius: 2px !important;
+  border-color: var(--hw-border) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.65rem !important;
+}
+
+.upload-error {
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+}
+
+/* Tool Headers, Mode Switchers & Workflow Panels */
+.tool-layout__icon,
+.tool-layout__back,
+.tool-layout__badge,
+.tool-mode-switcher,
+.tool-mode-switcher button,
+.result-download-action,
+.workbench-sidebar,
+.workbench-stage,
+.workbench-toolbar,
+.workbench-panel,
+.workbench-card,
+.workbench-tab,
+.audio-editor-frame,
+.audio-analysis-results article,
+.audio-analysis-status strong,
+.audio-result-hero__badge,
+.audio-join-controls__heading strong,
+.pdf-join-controls__heading strong,
+.image-queue-rail__header b,
+.video-editor-panel,
+.compact-app__card,
+.compact-app__tab,
+.compact-app__button {
+  border-radius: 2px !important;
+}
+
+.tool-layout__copy h1,
+.workbench-layout h1,
+.workbench-layout h2,
+.workbench-layout h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
+}
+
+.tool-layout__badge,
+.tool-mode-switcher button,
+.audio-analysis-status strong,
+.audio-result-hero__badge,
+.audio-analysis-results article span,
+.audio-analysis-results article small,
+.audio-join-controls__heading strong,
+.pdf-join-controls__heading strong,
+.result-download-action {
+  font-family: var(--font-mono) !important;
+}
+
+.tool-layout input,
+.tool-layout select,
+.tool-layout textarea,
+.tool-layout button:not(.hw-led):not([role="switch"]),
+.workbench-layout input,
+.workbench-layout select,
+.workbench-layout textarea,
+.workbench-layout button:not(.hw-led):not([role="switch"]) {
+  border-radius: 2px !important;
+}
+
+.audio-analysis-results article strong {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
