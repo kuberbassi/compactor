@@ -88,7 +88,12 @@ export function HeroCompressionBench({
   }, [activeIdx]);
 
   return (
-    <div className="hero-bench" aria-label="Interactive local compression preview">
+    <div className="hero-bench-container">
+      <div className="hero-bench-heading-strip" aria-hidden="true">
+        <h2 className="hero-bench-heading-title">COMPACTOR</h2>
+        <span className="hero-bench-heading-tag">LOCAL PROCESSING BENCH</span>
+      </div>
+      <div className="hero-bench" aria-label="Interactive local compression preview">
       <div className="hero-bench__bar">
         <span className="hero-bench__title">
           <Cpu className="w-3.5 h-3.5" />
@@ -163,6 +168,7 @@ export function HeroCompressionBench({
           </button>
         </div>
       </div>
+    </div>
     </div>
   );
 }

@@ -9,10 +9,16 @@ const SECTIONS = [
 
 export function ScrollRuler() {
   const [activeId, setActiveId] = useState<string>('home-hero');
+  const [scrollProgress, setScrollProgress] = useState(0);
 
   useEffect(() => {
     const onScroll = () => {
-      const marker = window.scrollY + window.innerHeight * 0.35;
+      const scrollY = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
+      setScrollProgress(progress);
+
+      const marker = scrollY + window.innerHeight * 0.35;
       let current: string = SECTIONS[0].id;
       for (const sec of SECTIONS) {
         const el = document.getElementById(sec.id);
@@ -28,15 +34,31 @@ export function ScrollRuler() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const activeIndex = SECTIONS.findIndex((s) => s.id === activeId);
+  const activeLabel = SECTIONS[activeIndex]?.label || 'COMPACTOR';
+
   return (
     <aside className="artcraft-ruler" aria-label="Page sections">
+      {/* Dynamic Animated Active Section Badge */}
+      <div className="artcraft-ruler__active-indicator" aria-hidden="true">
+        <span className="artcraft-ruler__active-index">0{activeIndex + 1}</span>
+        <span className="artcraft-ruler__active-label">{activeLabel}</span>
+      </div>
+
       <div className="artcraft-ruler__ticks" aria-hidden="true">
-        {Array.from({ length: 24 }).map((_, i) => (
-          <span key={i} className={i % 6 === 0 ? 'is-major' : ''} />
-        ))}
+        {Array.from({ length: 24 }).map((_, i) => {
+          const tickPct = i / 23;
+          const isPassed = tickPct <= scrollProgress;
+          return (
+            <span
+              key={i}
+              className={`${i % 6 === 0 ? 'is-major' : ''} ${isPassed ? 'is-passed' : ''}`}
+            />
+          );
+        })}
       </div>
       <nav className="artcraft-ruler__nav">
-        {SECTIONS.map((sec) => {
+        {SECTIONS.map((sec, idx) => {
           const active = activeId === sec.id;
           return (
             <button
@@ -45,6 +67,7 @@ export function ScrollRuler() {
               onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth' })}
               className={active ? 'is-active' : ''}
             >
+              <span className="artcraft-ruler__nav-num">0{idx + 1}</span>
               {sec.label}
             </button>
           );
