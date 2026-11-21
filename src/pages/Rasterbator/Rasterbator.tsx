@@ -76,7 +76,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      setPosterZoom(value => Math.max(40, Math.min(200, value + (event.deltaY < 0 ? 10 : -10))));
+      setPosterZoom(value => Math.max(10, Math.min(1600, value + (event.deltaY < 0 ? 10 : -10))));
     };
     viewport.addEventListener('wheel', handleWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', handleWheel);
@@ -454,7 +454,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
               {/* Floating Zoom Capsule at Bottom-Right of Canvas */}
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} min={40} max={200} />
+                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} min={10} max={1600} />
               </div>
             </div>
 

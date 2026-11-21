@@ -13,8 +13,8 @@ interface WorkspaceZoomControlsProps {
 export function WorkspaceZoomControls({
   value,
   onChange,
-  min = 25,
-  max = 300,
+  min = 10,
+  max = 1600,
   step = 10,
   className = '',
 }: WorkspaceZoomControlsProps) {

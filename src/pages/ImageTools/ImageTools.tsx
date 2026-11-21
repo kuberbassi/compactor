@@ -21,8 +21,8 @@ import { renderClassicHalftone } from '../../utils/posterEngine';
 import { ImageSidebarControls } from './components/ImageSidebarControls';
 import { ImageBatchResults } from './components/ImageBatchResults';
 import { createObjectUrlOwner } from '../../utils/objectUrl';
-import { IMAGE_TABS as TABS } from './imageToolsConfig';
-import type { FileSettings, ImageTabId as TabId } from './imageToolsConfig';
+import { IMAGE_TABS as TABS, normalizeImageTab } from './imageToolsConfig';
+import type { FileSettings, ImageTabId as TabId, LegacyImageTabId } from './imageToolsConfig';
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
 import SlideCommit from '../../components/SlideCommit';
 import SquishSwitch from '../../components/SquishSwitch';
@@ -140,7 +140,7 @@ const DocumentFilterPreview: React.FC<{
 };
 
 interface ImageToolsProps {
-  initialTab?: TabId;
+  initialTab?: LegacyImageTabId;
   onGoHome: () => void;
   onSelectTool: (toolId: string) => void;
   onUploadSuccess: () => void;
@@ -157,7 +157,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const [removeMetadata, setRemoveMetadata] = useState(() =>
     loadSetting('compactor_image_remove_metadata', true)
   );
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const [activeTab, setActiveTab] = useState<TabId>(() => normalizeImageTab(initialTab));
   const [pdfFilter, setPdfFilter] = useState<PdfImageFilter>('smart-scan');
   const [pdfOrientation, setPdfOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [pdfPageSize, setPdfPageSize] = useState<'fit' | 'a4' | 'letter'>('fit');
@@ -176,7 +176,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const cancellationRef = useRef<boolean>(false);
 
   useEffect(() => {
-    setActiveTab(initialTab);
+    setActiveTab(normalizeImageTab(initialTab));
   }, [initialTab]);
 
   // Canvas encoding does not expose granular progress for one image. Keep the
@@ -202,7 +202,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       const cursorY = event.clientY - rect.top + viewport.scrollTop;
       const direction = event.deltaY < 0 ? 1 : -1;
       setImageZoom(current => {
-        const next = Math.max(25, Math.min(300, current + direction * 10));
+        const next = Math.max(10, Math.min(1600, current + direction * 15));
         if (next === current) return current;
         const ratio = next / current;
         requestAnimationFrame(() => {

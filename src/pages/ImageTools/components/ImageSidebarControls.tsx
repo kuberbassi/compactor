@@ -255,6 +255,32 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             <span className="ribbon-divider" />
 
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Format</span>
+              <div className="w-36">
+                <GlideSelect
+                  value={format}
+                  onChange={(v) => updateSetting('format', v ?? 'preserve')}
+                  options={[
+                    { value: 'preserve', label: 'Original', tag: 'Keep' },
+                    { value: 'image/webp', label: 'WebP', tag: 'Compact' },
+                    { value: 'image/jpeg', label: 'JPEG', tag: 'Photo' },
+                    { value: 'image/jpg', label: 'JPG', tag: 'Legacy' },
+                    { value: 'image/png', label: 'PNG', tag: 'Lossless' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
             <div className="ribbon-toggle-chip">
               <SquishSwitch
                 checked={removeMetadata}
@@ -273,11 +299,11 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
           </div>
         )}
 
-        {/* ── RESIZE TAB ── */}
-        {activeTab === 'resize' && (
+        {/* ── TRANSFORM TAB (RESIZE + ROTATE + MIRROR) ── */}
+        {activeTab === 'transform' && (
           <div className="ribbon-toolbar-row">
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Width</span>
+              <span className="ribbon-group__label">W</span>
               <Input
                 type="number"
                 placeholder="1920"
@@ -285,22 +311,17 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 onChange={e => handleWidthChange(e.target.value)}
                 className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
               />
-              <span className="text-[11px] font-mono text-zinc-500">px</span>
-            </div>
-
-            <WarmTooltip content={aspectRatioLocked ? 'Lock aspect ratio (On)' : 'Unlock aspect ratio'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
-                className={`ribbon-icon-btn ${aspectRatioLocked ? 'is-active' : ''}`}
-                aria-label="Lock aspect ratio"
-              >
-                {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-              </button>
-            </WarmTooltip>
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Height</span>
+              <WarmTooltip content={aspectRatioLocked ? 'Lock aspect ratio (On)' : 'Unlock aspect ratio'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
+                  className={`ribbon-icon-btn ${aspectRatioLocked ? 'is-active' : ''}`}
+                  aria-label="Lock aspect ratio"
+                >
+                  {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                </button>
+              </WarmTooltip>
+              <span className="ribbon-group__label">H</span>
               <Input
                 type="number"
                 placeholder="1080"
@@ -308,30 +329,98 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 onChange={e => handleHeightChange(e.target.value)}
                 className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
               />
-              <span className="text-[11px] font-mono text-zinc-500">px</span>
             </div>
 
             {origWidth > 0 && (
-              <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Scale</span>
-                  {[25, 50, 75, 100].map(pct => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => {
-                        updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
-                        updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
-                      }}
-                      className="h-7 px-2 text-[11px] font-mono border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </>
+              <div className="ribbon-group">
+                {[25, 50, 75, 100].map(pct => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => {
+                      updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
+                      updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
+                    }}
+                    className="h-7 px-2 text-[11px] font-mono border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
             )}
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Rotate</span>
+              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
+                  className="ribbon-icon-btn"
+                  aria-label="Rotate 90° left"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
+                  className="ribbon-icon-btn"
+                  aria-label="Rotate 90° right"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+              <div className="w-36">
+                <GlideSelect
+                  value={rotation.toString()}
+                  onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
+                  options={[
+                    { value: '0', label: '0° - None' },
+                    { value: '90', label: '90° CW' },
+                    { value: '180', label: '180° Flip' },
+                    { value: '270', label: '270° CCW' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Mirror</span>
+              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('flipH', !flipH)}
+                  aria-pressed={flipH}
+                  className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
+                >
+                  <FlipHorizontal className="w-3.5 h-3.5" />
+                  <span>Flip H</span>
+                </button>
+              </WarmTooltip>
+              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('flipV', !flipV)}
+                  aria-pressed={flipV}
+                  className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
+                >
+                  <FlipVertical className="w-3.5 h-3.5" />
+                  <span>Flip V</span>
+                </button>
+              </WarmTooltip>
+            </div>
           </div>
         )}
 
@@ -499,119 +588,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
           </div>
         )}
 
-        {/* ── MIRROR TAB ── */}
-        {activeTab === 'mirror' && (
-          <div className="ribbon-toolbar-row">
-            <span className="ribbon-group__label">Flip Axis</span>
-            <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => updateSetting('flipH', !flipH)}
-                aria-pressed={flipH}
-                className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
-              >
-                <FlipHorizontal className="w-3.5 h-3.5" />
-                <span>Flip Horizontal</span>
-              </button>
-            </WarmTooltip>
-
-            <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => updateSetting('flipV', !flipV)}
-                aria-pressed={flipV}
-                className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
-              >
-                <FlipVertical className="w-3.5 h-3.5" />
-                <span>Flip Vertical</span>
-              </button>
-            </WarmTooltip>
-          </div>
-        )}
-
-        {/* ── ROTATE TAB ── */}
-        {activeTab === 'rotate' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Quick Turn</span>
-              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
-                  className="ribbon-action-btn"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>90° Left</span>
-                </button>
-              </WarmTooltip>
-              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
-                  className="ribbon-action-btn"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                  <span>90° Right</span>
-                </button>
-              </WarmTooltip>
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Angle</span>
-              <div className="w-44">
-                <GlideSelect
-                  value={rotation.toString()}
-                  onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
-                  options={[
-                    { value: '0', label: '0° - None' },
-                    { value: '90', label: '90° Clockwise' },
-                    { value: '180', label: '180° Half Turn' },
-                    { value: '270', label: '270° Counter-CW' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── CONVERT / FORMAT TAB ── */}
-        {activeTab === 'format' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Output Format</span>
-              <div className="w-56">
-                <GlideSelect
-                  value={format}
-                  onChange={(v) => updateSetting('format', v ?? 'preserve')}
-                  options={[
-                    { value: 'preserve', label: 'Original Format', tag: 'Keep' },
-                    { value: 'image/webp', label: 'WebP', tag: 'Compact' },
-                    { value: 'image/jpeg', label: 'JPEG', tag: 'Photo' },
-                    { value: 'image/jpg', label: 'JPG', tag: 'Legacy' },
-                    { value: 'image/png', label: 'PNG', tag: 'Lossless' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* ── FILTERS TAB ── */}
         {activeTab === 'filter' && (
           <div className="ribbon-toolbar-row">
@@ -619,10 +595,19 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
               <span className="ribbon-group__label">Filter Mode</span>
               <div className="w-52">
                 <GlideSelect
-                  value={activeSettings?.scanEnhanceMode ?? 'none'}
-                  onChange={(val) => updateSetting('scanEnhanceMode', val as FileSettings['scanEnhanceMode'])}
+                  value={grayscale && (activeSettings?.scanEnhanceMode ?? 'none') === 'none' ? 'grayscale' : (activeSettings?.scanEnhanceMode ?? 'none')}
+                  onChange={(val) => {
+                    if (val === 'grayscale') {
+                      updateSetting('grayscale', true);
+                      updateSetting('scanEnhanceMode', 'none');
+                    } else {
+                      updateSetting('grayscale', false);
+                      updateSetting('scanEnhanceMode', (val || 'none') as FileSettings['scanEnhanceMode']);
+                    }
+                  }}
                   options={[
                     { value: 'none', label: 'Standard', tag: 'Original' },
+                    { value: 'grayscale', label: 'Grayscale (B&W)', tag: 'Mono' },
                     { value: 'smart-contrast', label: 'High Contrast', tag: 'Text boost' },
                     { value: 'crisp-bw', label: 'B&W Document', tag: 'Receipts' },
                     { value: 'halftone', label: 'Classic Halftone', tag: 'Dot art' },
@@ -637,22 +622,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-
-            <div className="ribbon-toggle-chip">
-              <SquishSwitch
-                checked={grayscale}
-                onChange={checked => updateSetting('grayscale', checked)}
-                ariaLabel="Grayscale (B&W)"
-                width={36}
-                height={18}
-                radius={9}
-                trackColor="#27272a"
-                trackOnColor="#f5f5f5"
-                thumbColor="#71717a"
-                thumbOnColor="#151615"
-              />
-              <span>Grayscale (B&amp;W)</span>
             </div>
 
             {activeSettings?.scanEnhanceMode === 'halftone' && (

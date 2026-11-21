@@ -13,24 +13,28 @@ const PRESETS: Array<{ value: CompressionPreset; label: string; hint: string }> 
 ];
 
 export const CompressionPresetSelector = ({ value, onChange, compact = false }: CompressionPresetSelectorProps) => (
-  <div className={`compression-preset-selector space-y-1.5 ${compact ? 'compression-presets--compact' : ''}`}>
-    <div className="compression-preset-selector__header flex items-center justify-between text-[11px] font-semibold text-zinc-400">
-      <span>Compression strength</span>
-      <span className="text-zinc-500 text-[10px]">
-        {PRESETS.find(p => p.value === value)?.hint || 'Balanced'}
-      </span>
-    </div>
-    <div className="compression-preset-selector__grid grid grid-cols-3 gap-1 p-1 bg-zinc-900/90 border border-zinc-800 rounded-xl">
+  <div className={`compression-preset-selector ${compact ? 'compression-presets--compact flex items-center' : 'space-y-1.5'}`}>
+    {!compact && (
+      <div className="compression-preset-selector__header flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+        <span>Compression strength</span>
+        <span className="text-zinc-500 text-[10px]">
+          {PRESETS.find(p => p.value === value)?.hint || 'Balanced'}
+        </span>
+      </div>
+    )}
+    <div className={`compression-preset-selector__grid grid grid-cols-3 gap-1 bg-[#151615] border border-[var(--hw-border)] ${compact ? 'h-7 p-0.5' : 'p-1 rounded-xl'}`}>
       {PRESETS.map(preset => (
         <button
           key={preset.value}
           type="button"
           aria-pressed={value === preset.value}
           onClick={() => onChange(preset.value)}
-          className={`compression-preset-selector__item py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-center cursor-pointer select-none ${
+          className={`compression-preset-selector__item px-2.5 text-[11px] font-mono font-semibold transition-all text-center cursor-pointer select-none flex items-center justify-center ${
+            compact ? 'h-full' : 'py-1.5 rounded-lg'
+          } ${
             value === preset.value
-              ? 'bg-zinc-100 text-zinc-950 shadow-sm font-bold'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50'
+              ? 'bg-[#ececed] text-[#151615] font-bold'
+              : 'text-zinc-400 hover:text-white hover:bg-white/5'
           }`}
         >
           {preset.label}

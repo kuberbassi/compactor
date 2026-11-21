@@ -3,10 +3,7 @@ import {
   Sliders,
   Crop as CropIcon, 
   Expand as ResizeIcon, 
-  ArrowLeftRight as MirrorIcon,
-  RefreshCw,
   Palette as FilterIcon, 
-  FolderOpen as FormatIcon,
   FileText as PdfIcon,
   Droplets as WatermarkIcon,
 } from 'lucide-react';
@@ -47,18 +44,22 @@ export interface FileSettings {
 }
 
 export const IMAGE_TABS = [
-  { id: 'compress',    label: 'Compress',    Icon: Sliders },
-  { id: 'resize',      label: 'Resize',      Icon: ResizeIcon },
-  { id: 'crop',        label: 'Crop',        Icon: CropIcon },
-  { id: 'mirror',      label: 'Mirror',      Icon: MirrorIcon },
-  { id: 'rotate',      label: 'Rotate',      Icon: RefreshCw },
-  { id: 'format',      label: 'Convert',     Icon: FormatIcon },
-  { id: 'filter',      label: 'Filters',     Icon: FilterIcon },
-  { id: 'watermark',   label: 'Watermark',   Icon: WatermarkIcon },
-  { id: 'image-to-pdf', label: 'To PDF',     Icon: PdfIcon },
+  { id: 'compress',    label: 'Compress & Convert', Icon: Sliders },
+  { id: 'transform',   label: 'Transform',          Icon: ResizeIcon },
+  { id: 'crop',        label: 'Crop',               Icon: CropIcon },
+  { id: 'filter',      label: 'Filters',            Icon: FilterIcon },
+  { id: 'watermark',   label: 'Watermark',          Icon: WatermarkIcon },
+  { id: 'image-to-pdf', label: 'To PDF',            Icon: PdfIcon },
 ] as const;
 
 export type ImageTabId = typeof IMAGE_TABS[number]['id'];
+export type LegacyImageTabId = ImageTabId | 'resize' | 'mirror' | 'rotate' | 'format';
+
+export function normalizeImageTab(tab?: LegacyImageTabId): ImageTabId {
+  if (tab === 'resize' || tab === 'mirror' || tab === 'rotate') return 'transform';
+  if (tab === 'format') return 'compress';
+  return tab ?? 'compress';
+}
 
 export const DEFAULT_FILE_SETTINGS: FileSettings = {
   quality: 80,

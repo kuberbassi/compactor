@@ -1554,10 +1554,10 @@
 }
 
 .workspace-shell__ribbon-shelf {
-  min-height: 38px !important;
+  min-height: 42px !important;
   background: #1b1c1b !important;
   border-bottom: 1px solid var(--hw-border) !important;
-  padding: 0.25rem 0.75rem !important;
+  padding: 0.35rem 0.85rem !important;
   display: flex !important;
   align-items: center !important;
   gap: 0.75rem !important;
@@ -1731,12 +1731,12 @@
 
 .ribbon-toggle-chip {
   height: 28px;
-  padding: 0 0.6rem;
+  padding: 0 0.25rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border: 1px solid var(--hw-border);
-  background: #151615;
+  border: 0;
+  background: transparent;
   color: #d4d6d4;
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -1744,13 +1744,18 @@
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  transition: color 0.14s ease;
 }
 
 .ribbon-toggle-chip:hover {
-  border-color: var(--hw-border-strong);
-  background: #1b1c1b;
   color: #ffffff;
+}
+
+/* Keep ScrubField internal editable input transparent inside workbenches */
+.has-active-session input[inputmode="decimal"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Full-Width Ribbon Workbench (No Left Sidebar) */
