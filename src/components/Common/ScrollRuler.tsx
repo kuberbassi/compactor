@@ -5,21 +5,23 @@ const SECTIONS = [
   { id: 'quick-finder', label: 'FINDER' },
   { id: 'tool-library', label: 'LINEUP' },
   { id: 'privacy-principles', label: 'PRINCIPLES' },
+  { id: 'site-footer', label: 'FOOTER' },
 ] as const;
 
 export function ScrollRuler() {
   const [activeId, setActiveId] = useState<string>('home-hero');
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [sectionPositions, setSectionPositions] = useState<number[]>([0, 0.32, 0.58, 0.85]);
+  const [sectionPositions, setSectionPositions] = useState<number[]>([0, 0.28, 0.52, 0.78, 0.98]);
 
   useEffect(() => {
     const computePositions = () => {
       const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const positions = SECTIONS.map((sec, idx) => {
         if (idx === 0) return 0;
+        if (idx === SECTIONS.length - 1) return 0.985;
         const el = document.getElementById(sec.id);
-        if (!el) return idx / SECTIONS.length;
-        return Math.min(0.98, Math.max(0.05, (el.offsetTop - window.innerHeight * 0.25) / docHeight));
+        if (!el) return idx / (SECTIONS.length - 1);
+        return Math.min(0.88, Math.max(0.08, (el.offsetTop - window.innerHeight * 0.22) / docHeight));
       });
       setSectionPositions(positions);
     };
@@ -29,6 +31,11 @@ export function ScrollRuler() {
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
       setScrollProgress(progress);
+
+      if (docHeight > 0 && scrollY >= docHeight - 36) {
+        setActiveId('site-footer');
+        return;
+      }
 
       const marker = scrollY + window.innerHeight * 0.35;
       let current: string = SECTIONS[0].id;
@@ -72,9 +79,9 @@ export function ScrollRuler() {
 
         {/* Precision graduated ticks */}
         <div className="artcraft-ruler__ticks" aria-hidden="true">
-          {Array.from({ length: 29 }).map((_, i) => {
-            const tickPct = i / 28;
-            const isMajor = i % 7 === 0;
+          {Array.from({ length: 33 }).map((_, i) => {
+            const tickPct = i / 32;
+            const isMajor = i % 8 === 0;
             const isPassed = scrollProgress > 0.01 && tickPct <= scrollProgress;
             return (
               <span
@@ -89,7 +96,7 @@ export function ScrollRuler() {
         <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
           {SECTIONS.map((sec, idx) => {
             const active = activeId === sec.id;
-            const posPct = Math.round((sectionPositions[idx] ?? idx / SECTIONS.length) * 100);
+            const posPct = Math.round((sectionPositions[idx] ?? idx / (SECTIONS.length - 1)) * 100);
             return (
               <button
                 key={sec.id}

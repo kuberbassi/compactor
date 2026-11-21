@@ -188,28 +188,70 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
         <span className="upload-dropzone__reticle upload-dropzone__reticle--bl" aria-hidden="true" />
         <span className="upload-dropzone__reticle upload-dropzone__reticle--br" aria-hidden="true" />
 
-        <div className="upload-dropzone__eyebrow"><em className="hw-index">/ 01</em><ShieldCheck aria-hidden="true" /> Local document workspace</div>
+        {!compact && (
+          <div className="upload-dropzone__header">
+            <div className="upload-dropzone__eyebrow">
+              <em className="hw-index">/ 01</em>
+              <ShieldCheck aria-hidden="true" />
+              <span>LOCAL DOCUMENT WORKSPACE</span>
+            </div>
+            <span className="upload-dropzone__status">
+              <i aria-hidden="true" />
+              <span>{isTauriDesktop() ? 'NATIVE · NO LIMITS' : 'ON-DEVICE SANDBOX'}</span>
+            </span>
+          </div>
+        )}
 
-        <div className="upload-dropzone__icon">
-          <FileUp aria-hidden="true" />
+        <div className="upload-dropzone__stage">
+          <div className="upload-dropzone__icon">
+            <FileUp aria-hidden="true" />
+          </div>
+
+          <div className="upload-dropzone__copy">
+            <h3>{label}</h3>
+            <p>{subLabel}</p>
+          </div>
+
+          <div className="upload-dropzone__actions">
+            <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
+              <HardDrive aria-hidden="true" />
+              <span>Choose {multiple ? 'files' : 'file'}</span>
+              {!compact && <kbd>Ctrl O</kbd>}
+            </button>
+            {!compact && enableClipboard && (
+              <span className="upload-dropzone__paste-hint">
+                <ClipboardPaste aria-hidden="true" />
+                <span>or paste</span>
+                <kbd>Ctrl V</kbd>
+              </span>
+            )}
+          </div>
+
+          <p className="upload-dropzone__privacy">Nothing is uploaded. Processing starts only after you choose a file.</p>
         </div>
 
-        <div className="upload-dropzone__copy">
-          <h3>{label}</h3>
-          <p>{subLabel}</p>
-        </div>
-
-        <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
-          <HardDrive aria-hidden="true" /> Choose {multiple ? 'files' : 'file'}
-        </button>
-
-        <div className="upload-dropzone__meta">
-          {acceptedLabel ? <span>{acceptedLabel}</span> : null}
-          {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
-          {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
-        </div>
-
-        <p className="upload-dropzone__privacy">Nothing is uploaded. Processing starts only after you choose a file.</p>
+        {!compact ? (
+          <div className="upload-dropzone__telemetry">
+            <div className="upload-dropzone__telemetry-cell">
+              <span>FORMATS</span>
+              <strong>{acceptedLabel || 'ALL SUPPORTED'}</strong>
+            </div>
+            <div className="upload-dropzone__telemetry-cell">
+              <span>SIZE CAP</span>
+              <strong>{effectiveMaxSizeMB !== Infinity ? `${effectiveMaxSizeMB} MB` : 'UNLIMITED'}</strong>
+            </div>
+            <div className="upload-dropzone__telemetry-cell">
+              <span>PRIVACY</span>
+              <strong>0 B UPLOADED</strong>
+            </div>
+          </div>
+        ) : (
+          <div className="upload-dropzone__meta">
+            {acceptedLabel ? <span>{acceptedLabel}</span> : null}
+            {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
+            {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
+          </div>
+        )}
       </div>
     </div>
   );
