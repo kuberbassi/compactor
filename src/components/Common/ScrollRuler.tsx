@@ -11,19 +11,25 @@ const SECTIONS = [
 export function ScrollRuler() {
   const [activeId, setActiveId] = useState<string>('home-hero');
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [sectionPositions, setSectionPositions] = useState<number[]>([0, 0.28, 0.52, 0.78, 0.98]);
+  const [sectionPositions, setSectionPositions] = useState<number[]>([0.02, 0.28, 0.52, 0.76, 0.98]);
 
   useEffect(() => {
     const computePositions = () => {
-      const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const positions = SECTIONS.map((sec, idx) => {
-        if (idx === 0) return 0;
-        if (idx === SECTIONS.length - 1) return 0.985;
+      const totalHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const raw = SECTIONS.map((sec, idx) => {
+        if (idx === 0) return 0.02;
+        if (idx === SECTIONS.length - 1) return 0.98;
         const el = document.getElementById(sec.id);
         if (!el) return idx / (SECTIONS.length - 1);
-        return Math.min(0.88, Math.max(0.08, (el.offsetTop - window.innerHeight * 0.22) / docHeight));
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        return Math.min(0.86, Math.max(0.14, top / totalHeight));
       });
-      setSectionPositions(positions);
+      // Enforce minimum 14% vertical gap so labels never collide
+      for (let i = 1; i < raw.length - 1; i++) {
+        raw[i] = Math.max(raw[i], raw[i - 1] + 0.14);
+        raw[i] = Math.min(raw[i], 0.84 - (raw.length - 2 - i) * 0.14);
+      }
+      setSectionPositions(raw);
     };
 
     const onScroll = () => {
@@ -32,7 +38,7 @@ export function ScrollRuler() {
       const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
       setScrollProgress(progress);
 
-      if (docHeight > 0 && scrollY >= docHeight - 36) {
+      if (docHeight > 0 && scrollY >= docHeight - 48) {
         setActiveId('site-footer');
         return;
       }
@@ -41,8 +47,9 @@ export function ScrollRuler() {
       let current: string = SECTIONS[0].id;
       for (const sec of SECTIONS) {
         const el = document.getElementById(sec.id);
-        if (el && el.offsetTop <= marker) {
-          current = sec.id;
+        if (el) {
+          const top = el.getBoundingClientRect().top + scrollY;
+          if (top <= marker) current = sec.id;
         }
       }
       setActiveId(current);
@@ -65,7 +72,6 @@ export function ScrollRuler() {
   return (
     <aside className="artcraft-ruler" aria-label="Page sections">
       <div className="artcraft-ruler__rail">
-        {/* Vertical track + active progress fill */}
         <div className="artcraft-ruler__track" aria-hidden="true">
           <div
             className="artcraft-ruler__progress"
@@ -77,7 +83,6 @@ export function ScrollRuler() {
           />
         </div>
 
-        {/* Precision graduated ticks */}
         <div className="artcraft-ruler__ticks" aria-hidden="true">
           {Array.from({ length: 33 }).map((_, i) => {
             const tickPct = i / 32;
@@ -92,7 +97,6 @@ export function ScrollRuler() {
           })}
         </div>
 
-        {/* Section markers aligned to actual scroll positions */}
         <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
           {SECTIONS.map((sec, idx) => {
             const active = activeId === sec.id;

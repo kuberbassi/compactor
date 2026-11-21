@@ -52,6 +52,23 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
   }, [selectedCat, showAllTools, deferredQuery]);
 
   return <div ref={rootRef} className="dashboard-v2">
+    <div className="dashboard-v2__cursor-bg" aria-hidden="true">
+      <CursorGrid
+        cellSize={56}
+        color="#ff4d2e"
+        gridColor="#ffffff"
+        radius={180}
+        falloff="smooth"
+        highlight="area"
+        gridStyle="lines"
+        gridOpacity={0.055}
+        maxOpacity={0.28}
+        fillOpacity={0.04}
+        spotlight={0.22}
+        edgeFade={0}
+        intro={false}
+      />
+    </div>
     <ScrollRuler />
     <section id="home-hero" className="dashboard-v2__hero dashboard-v2__hero--bench" aria-labelledby="home-title">
       <div className="dashboard-v2__holo-bg" aria-hidden="true">
@@ -84,23 +101,6 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
       <HeroCompressionBench onSelectTool={onSelectTool} />
     </section>
     <div className="dashboard-v2__nonhero-stage">
-      <div className="dashboard-v2__cursor-bg" aria-hidden="true">
-        <CursorGrid
-          cellSize={52}
-          color="#ff4d2e"
-          gridColor="#ffffff"
-          radius={190}
-          falloff="smooth"
-          highlight="area"
-          gridStyle="lines"
-          gridOpacity={0.12}
-          maxOpacity={0.48}
-          fillOpacity={0.07}
-          spotlight={0.35}
-          edgeFade={0}
-          intro={false}
-        />
-      </div>
       <section className="dashboard-v2__metrics" aria-label="Compactor statistics"><div><strong>{processedCount.count.toLocaleString()}</strong><span>{processedCount.scope === 'global' ? 'anonymous activity estimate' : 'files finished on this device'}</span></div><div><strong>{ALL_TOOLS.length}</strong><span>focused file tools</span></div><div><strong>{isDesktop ? 'Native' : 'Local'}</strong><span>{isDesktop ? 'desktop processing' : 'browser processing'}</span></div><div><strong>{isDesktop ? 'No limit' : '0'}</strong><span>{isDesktop ? 'file size cap' : 'accounts required'}</span></div></section>
       <div className="bench-divider" aria-hidden="true">
         <span className="bench-divider__cross">+</span>

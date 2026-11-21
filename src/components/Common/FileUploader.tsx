@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { FileUp, AlertCircle, ClipboardPaste, HardDrive, ShieldCheck } from 'lucide-react';
 import { isTauriDesktop } from '../../utils/desktopBridge';
+import CursorGrid from '../CursorGrid';
 
 interface FileUploaderProps {
   accept: string;
@@ -116,13 +117,16 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
     fileInputRef.current?.click();
   };
 
-  const acceptedLabel = accept
+  const acceptedTokens = accept
     .split(',')
     .map(value => value.trim().replace(/^\./, '').replace('/*', ''))
     .filter(Boolean)
-    .slice(0, 6)
-    .join(' · ')
-    .toUpperCase();
+    .map(value => value.split('/').pop() || value)
+    .filter((value, idx, arr) => value && arr.indexOf(value) === idx)
+    .slice(0, 8)
+    .map(value => value.toUpperCase());
+
+  const acceptedLabel = acceptedTokens.slice(0, 6).join(' · ');
 
   React.useEffect(() => {
     if (!enableClipboard) return;
@@ -144,114 +148,173 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
     };
   });
 
+  const dropzoneEl = (
+    <div
+      className={`upload-dropzone ${compact ? 'upload-dropzone--compact' : ''} ${
+        dragActive ? 'upload-dropzone--active' : ''
+      }`}
+      onDragEnter={handleDrag}
+      onDragOver={handleDrag}
+      onDragLeave={handleDrag}
+      onDrop={handleDrop}
+      onClick={onButtonClick}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onButtonClick();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        className="hidden"
+        accept={accept}
+        multiple={multiple}
+        onChange={handleChange}
+        onClick={(e) => e.stopPropagation()}
+      />
+
+      <span className="upload-dropzone__reticle upload-dropzone__reticle--tl" aria-hidden="true" />
+      <span className="upload-dropzone__reticle upload-dropzone__reticle--tr" aria-hidden="true" />
+      <span className="upload-dropzone__reticle upload-dropzone__reticle--bl" aria-hidden="true" />
+      <span className="upload-dropzone__reticle upload-dropzone__reticle--br" aria-hidden="true" />
+
+      <div className="upload-dropzone__eyebrow">
+        <em className="hw-index">/ 01</em>
+        <ShieldCheck aria-hidden="true" />
+        <span>LOCAL DOCUMENT WORKSPACE</span>
+      </div>
+
+      <div className="upload-dropzone__icon">
+        <FileUp aria-hidden="true" />
+      </div>
+
+      <div className="upload-dropzone__copy">
+        <h3>{label}</h3>
+        <p>{subLabel}</p>
+      </div>
+
+      <div className="upload-dropzone__actions">
+        <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
+          <HardDrive aria-hidden="true" />
+          <span>Choose {multiple ? 'files' : 'file'}</span>
+          {!compact && <kbd>Ctrl O</kbd>}
+        </button>
+        {!compact && enableClipboard && (
+          <span className="upload-dropzone__paste-hint">
+            <ClipboardPaste aria-hidden="true" />
+            <span>or paste</span>
+            <kbd>Ctrl V</kbd>
+          </span>
+        )}
+      </div>
+
+      {compact && (
+        <div className="upload-dropzone__meta">
+          {acceptedLabel ? <span>{acceptedLabel}</span> : null}
+          {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
+          {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
+        </div>
+      )}
+
+      <p className="upload-dropzone__privacy">Nothing is uploaded. Processing starts only after you choose a file.</p>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div className="w-full">
+        {error && (
+          <div className="upload-error">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+            <div>{error}</div>
+          </div>
+        )}
+        {dropzoneEl}
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full">
+    <div className="upload-workbench-wrap w-full">
+      <div className="upload-page-cursor-bg" aria-hidden="true">
+        <CursorGrid
+          cellSize={56}
+          color="#ff4d2e"
+          gridColor="#ffffff"
+          radius={180}
+          falloff="smooth"
+          highlight="area"
+          gridStyle="lines"
+          gridOpacity={0.055}
+          maxOpacity={0.28}
+          fillOpacity={0.04}
+          spotlight={0.22}
+          edgeFade={0}
+          intro={false}
+        />
+      </div>
+
       {error && (
         <div className="upload-error">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
           <div>{error}</div>
         </div>
       )}
-      
-      <div 
-        className={`upload-dropzone ${compact ? 'upload-dropzone--compact' : ''} ${
-          dragActive 
-            ? 'upload-dropzone--active' : ''
-        }`}
-        onDragEnter={handleDrag}
-        onDragOver={handleDrag}
-        onDragLeave={handleDrag}
-        onDrop={handleDrop}
-        onClick={onButtonClick}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onButtonClick();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        aria-label={label}
-      >
-        <input 
-          ref={fileInputRef}
-          type="file" 
-          className="hidden"
-          accept={accept}
-          multiple={multiple}
-          onChange={handleChange}
-          onClick={(e) => e.stopPropagation()}
-        />
-        
-        <span className="upload-dropzone__reticle upload-dropzone__reticle--tl" aria-hidden="true" />
-        <span className="upload-dropzone__reticle upload-dropzone__reticle--tr" aria-hidden="true" />
-        <span className="upload-dropzone__reticle upload-dropzone__reticle--bl" aria-hidden="true" />
-        <span className="upload-dropzone__reticle upload-dropzone__reticle--br" aria-hidden="true" />
 
-        {!compact && (
-          <div className="upload-dropzone__header">
-            <div className="upload-dropzone__eyebrow">
-              <em className="hw-index">/ 01</em>
-              <ShieldCheck aria-hidden="true" />
-              <span>LOCAL DOCUMENT WORKSPACE</span>
-            </div>
-            <span className="upload-dropzone__status">
-              <i aria-hidden="true" />
-              <span>{isTauriDesktop() ? 'NATIVE · NO LIMITS' : 'ON-DEVICE SANDBOX'}</span>
-            </span>
-          </div>
-        )}
+      <div className="upload-workbench">
+        <div className="upload-workbench__main">{dropzoneEl}</div>
 
-        <div className="upload-dropzone__stage">
-          <div className="upload-dropzone__icon">
-            <FileUp aria-hidden="true" />
-          </div>
-
-          <div className="upload-dropzone__copy">
-            <h3>{label}</h3>
-            <p>{subLabel}</p>
-          </div>
-
-          <div className="upload-dropzone__actions">
-            <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
-              <HardDrive aria-hidden="true" />
-              <span>Choose {multiple ? 'files' : 'file'}</span>
-              {!compact && <kbd>Ctrl O</kbd>}
-            </button>
-            {!compact && enableClipboard && (
-              <span className="upload-dropzone__paste-hint">
-                <ClipboardPaste aria-hidden="true" />
-                <span>or paste</span>
-                <kbd>Ctrl V</kbd>
+        <aside className="upload-workbench__rail" aria-label="Workspace specifications">
+          <div className="upload-workbench__rail-block">
+            <div className="upload-workbench__rail-head">
+              <span>01 // ENVIRONMENT</span>
+              <span className="upload-dropzone__status">
+                <i aria-hidden="true" />
+                <span>{isTauriDesktop() ? 'NATIVE' : 'LOCAL'}</span>
               </span>
-            )}
+            </div>
+            <strong>On-device sandbox</strong>
+            <p>Files stay in memory on your machine with zero server uploads or retention.</p>
           </div>
 
-          <p className="upload-dropzone__privacy">Nothing is uploaded. Processing starts only after you choose a file.</p>
-        </div>
-
-        {!compact ? (
-          <div className="upload-dropzone__telemetry">
-            <div className="upload-dropzone__telemetry-cell">
-              <span>FORMATS</span>
-              <strong>{acceptedLabel || 'ALL SUPPORTED'}</strong>
+          <div className="upload-workbench__rail-block">
+            <div className="upload-workbench__rail-head">
+              <span>02 // ACCEPTED FORMATS</span>
             </div>
-            <div className="upload-dropzone__telemetry-cell">
+            <div className="upload-workbench__format-list">
+              {(acceptedTokens.length > 0 ? acceptedTokens : ['ALL FILES']).map(token => (
+                <span key={token}>{token}</span>
+              ))}
+            </div>
+          </div>
+
+          <div className="upload-workbench__rail-block upload-workbench__rail-grid">
+            <div>
               <span>SIZE CAP</span>
-              <strong>{effectiveMaxSizeMB !== Infinity ? `${effectiveMaxSizeMB} MB` : 'UNLIMITED'}</strong>
+              <strong>{effectiveMaxSizeMB !== Infinity ? `${effectiveMaxSizeMB} MB` : 'No limit'}</strong>
             </div>
-            <div className="upload-dropzone__telemetry-cell">
-              <span>PRIVACY</span>
-              <strong>0 B UPLOADED</strong>
+            <div>
+              <span>NETWORK</span>
+              <strong>0 B sent</strong>
             </div>
           </div>
-        ) : (
-          <div className="upload-dropzone__meta">
-            {acceptedLabel ? <span>{acceptedLabel}</span> : null}
-            {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
-            {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
+
+          <div className="upload-workbench__rail-block">
+            <div className="upload-workbench__rail-head">
+              <span>03 // INPUT CONTROLS</span>
+            </div>
+            <div className="upload-workbench__shortcuts">
+              <div><span>Drag &amp; drop</span><kbd>Anywhere</kbd></div>
+              <div><span>File picker</span><kbd>Ctrl O</kbd></div>
+              {enableClipboard && <div><span>Clipboard</span><kbd>Ctrl V</kbd></div>}
+            </div>
           </div>
-        )}
+        </aside>
       </div>
     </div>
   );
