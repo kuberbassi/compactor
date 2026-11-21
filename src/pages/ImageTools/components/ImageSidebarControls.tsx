@@ -311,6 +311,13 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 onChange={e => handleWidthChange(e.target.value)}
                 className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
               />
+              <Input
+                type="number"
+                placeholder="H"
+                value={maxHeight}
+                onChange={e => handleHeightChange(e.target.value)}
+                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
+              />
               <WarmTooltip content={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                 <button
                   type="button"
@@ -321,13 +328,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 </button>
               </WarmTooltip>
-              <Input
-                type="number"
-                placeholder="H"
-                value={maxHeight}
-                onChange={e => handleHeightChange(e.target.value)}
-                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
-              />
               {origWidth > 0 && (
                 <div className="w-24">
                   <GlideSelect

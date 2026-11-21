@@ -297,9 +297,15 @@
 
 .workspace-shell .workspace-command-bar .workspace-icon-button:hover:not(:disabled),
 .tool-layout__history-controls .workspace-icon-button:hover:not(:disabled) {
-  background: var(--hw-surface-elevated) !important;
-  border-color: var(--hw-border-strong) !important;
+  background: #2b2d2b !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
   color: #ffffff !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-icon-button:active:not(:disabled),
+.tool-layout__history-controls .workspace-icon-button:active:not(:disabled) {
+  background: #353835 !important;
+  transform: scale(0.95);
 }
 
 .workspace-shell .workspace-command-bar .workspace-icon-button--exit {
@@ -367,6 +373,15 @@
   border: 0 !important;
   line-height: 1 !important;
   color: #8f938f !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.workspace-command-bar .tool-mode-switcher button:not([aria-pressed="true"]):hover,
+.has-active-session > .tool-layout__header .tool-mode-switcher button:not([aria-pressed="true"]):hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
 }
 
 .workspace-command-bar .tool-mode-switcher button[aria-pressed="true"],
@@ -374,6 +389,12 @@
   background: var(--hw-text) !important;
   color: var(--hw-bg) !important;
   font-weight: 700 !important;
+}
+
+.workspace-command-bar .tool-mode-switcher button[aria-pressed="true"]:hover,
+.has-active-session > .tool-layout__header .tool-mode-switcher button[aria-pressed="true"]:hover {
+  background: #ffffff !important;
+  color: #151615 !important;
 }
 
 /* Compact Action CTA in Title Bar */
@@ -1587,6 +1608,9 @@
 }
 
 .workspace-shell__ribbon-shelf {
+  position: relative !important;
+  z-index: 80 !important;
+  overflow: visible !important;
   min-height: 42px !important;
   background: #1b1c1b !important;
   border-bottom: 1px solid var(--hw-border) !important;
