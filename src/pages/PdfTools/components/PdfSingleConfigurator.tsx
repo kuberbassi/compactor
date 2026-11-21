@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Download,
   FileText,
   Lock as LockIcon,
   PanelLeft,
@@ -16,6 +15,7 @@ import type { PageItem } from './PageOrganizer';
 import { getDefaultPageZoom } from '../pdfPageDisplay';
 import type { PdfFileInfo } from './LivePdfPreview';
 import { PdfInspectorPanel } from './PdfInspectorPanel';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface PdfSingleConfiguratorProps {
   singleFile: PdfFileInfo;
@@ -247,16 +247,6 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
             >
               Change file
             </button>
-            <button
-              type="button"
-              className="pdf-organizer__export"
-              onClick={onRunAction}
-              disabled={isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock')}
-              title={isUnlockUnavailable ? 'This PDF is already unlocked' : isProtectUnavailable ? 'Enter a password first' : pdfIsEncrypted && activeTool !== 'pdf-unlock' ? 'Unlock this PDF before using other tools' : undefined}
-            >
-              <Download aria-hidden="true" />
-              <span>{getActionLabel()}</span>
-            </button>
           </div>
         </div>
       </EditorCommandBar>
@@ -279,61 +269,76 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
           </EditorSidebarHeader>
 
           {!isSidebarCollapsed ? (
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-              <PdfInspectorPanel
-                activeTool={activeTool}
-                onSelectTool={onSelectTool}
-                pagesList={pagesList}
-                stampPreset={stampPreset}
-                setStampPreset={setStampPreset}
-                stampPosition={stampPosition}
-                setStampPosition={setStampPosition}
-                stampTargetPages={stampTargetPages}
-                setStampTargetPages={setStampTargetPages}
-                pageNumberPosition={pageNumberPosition}
-                setPageNumberPosition={setPageNumberPosition}
-                cropMarginsPct={cropMarginsPct}
-                setCropMarginsPct={setCropMarginsPct}
-                signatureText={signatureText}
-                setSignatureText={setSignatureText}
-                signaturePos={signaturePos}
-                setSignaturePos={setSignaturePos}
-                signatureColor={signatureColor}
-                setSignatureColor={setSignatureColor}
-                signatureTargetPages={signatureTargetPages}
-                setSignatureTargetPages={setSignatureTargetPages}
-                pdfExportMode={pdfExportMode}
-                pdfTextLayerStatus={pdfTextLayerStatus}
-                setPdfExportMode={setPdfExportMode}
-                flattenMode={flattenMode}
-                setFlattenMode={setFlattenMode}
-                flattenQuality={flattenQuality}
-                setFlattenQuality={setFlattenQuality}
-                redactMode={redactMode}
-                setRedactMode={setRedactMode}
-                redactTextContent={redactTextContent}
-                setRedactTextContent={setRedactTextContent}
-                pageRangeText={pageRangeText}
-                setPageRangeText={setPageRangeText}
-                selectedPagesInSplit={selectedPagesInSplit}
-                togglePageInSplitRange={togglePageInSplitRange}
-                setSplitPreset={setSplitPreset}
-                setPeekPageIndex={onPeekPage}
-                watermarkText={watermarkText}
-                setWatermarkText={setWatermarkText}
-                watermarkPos={watermarkPos}
-                setWatermarkPos={setWatermarkPos}
-                watermarkColor={watermarkColor}
-                setWatermarkColor={setWatermarkColor}
-                watermarkOpacity={watermarkOpacity}
-                setWatermarkOpacity={setWatermarkOpacity}
-                securityPassword={securityPassword}
-                setSecurityPassword={setSecurityPassword}
-                showPassword={showPassword}
-                setShowPassword={setShowPassword}
-                pdfIsEncrypted={pdfIsEncrypted}
-              />
-            </div>
+            <>
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+                <PdfInspectorPanel
+                  activeTool={activeTool}
+                  onSelectTool={onSelectTool}
+                  pagesList={pagesList}
+                  stampPreset={stampPreset}
+                  setStampPreset={setStampPreset}
+                  stampPosition={stampPosition}
+                  setStampPosition={setStampPosition}
+                  stampTargetPages={stampTargetPages}
+                  setStampTargetPages={setStampTargetPages}
+                  pageNumberPosition={pageNumberPosition}
+                  setPageNumberPosition={setPageNumberPosition}
+                  cropMarginsPct={cropMarginsPct}
+                  setCropMarginsPct={setCropMarginsPct}
+                  signatureText={signatureText}
+                  setSignatureText={setSignatureText}
+                  signaturePos={signaturePos}
+                  setSignaturePos={setSignaturePos}
+                  signatureColor={signatureColor}
+                  setSignatureColor={setSignatureColor}
+                  signatureTargetPages={signatureTargetPages}
+                  setSignatureTargetPages={setSignatureTargetPages}
+                  pdfExportMode={pdfExportMode}
+                  pdfTextLayerStatus={pdfTextLayerStatus}
+                  setPdfExportMode={setPdfExportMode}
+                  flattenMode={flattenMode}
+                  setFlattenMode={setFlattenMode}
+                  flattenQuality={flattenQuality}
+                  setFlattenQuality={setFlattenQuality}
+                  redactMode={redactMode}
+                  setRedactMode={setRedactMode}
+                  redactTextContent={redactTextContent}
+                  setRedactTextContent={setRedactTextContent}
+                  pageRangeText={pageRangeText}
+                  setPageRangeText={setPageRangeText}
+                  selectedPagesInSplit={selectedPagesInSplit}
+                  togglePageInSplitRange={togglePageInSplitRange}
+                  setSplitPreset={setSplitPreset}
+                  setPeekPageIndex={onPeekPage}
+                  watermarkText={watermarkText}
+                  setWatermarkText={setWatermarkText}
+                  watermarkPos={watermarkPos}
+                  setWatermarkPos={setWatermarkPos}
+                  watermarkColor={watermarkColor}
+                  setWatermarkColor={setWatermarkColor}
+                  watermarkOpacity={watermarkOpacity}
+                  setWatermarkOpacity={setWatermarkOpacity}
+                  securityPassword={securityPassword}
+                  setSecurityPassword={setSecurityPassword}
+                  showPassword={showPassword}
+                  setShowPassword={setShowPassword}
+                  pdfIsEncrypted={pdfIsEncrypted}
+                />
+              </div>
+              <div className="p-3 border-t border-[var(--hw-border)] bg-[#171817] shrink-0">
+                <SlideCommit
+                  label={getActionLabel()}
+                  doneLabel="Exporting..."
+                  disabled={isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock')}
+                  onConfirm={onRunAction}
+                  trackColor="#151615"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </>
           ) : (
             <div className="pdf-sidebar-rail">
               {singleFile.pageCount > 1 && (

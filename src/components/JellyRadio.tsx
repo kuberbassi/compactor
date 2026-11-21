@@ -182,10 +182,10 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
       apply(applied.current, true);
     };
     settle();
-    const observer = new ResizeObserver(settle);
-    if (groupRef.current) observer.observe(groupRef.current);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(settle) : null;
+    if (observer && groupRef.current) observer.observe(groupRef.current);
     document.fonts?.ready.then(settle);
-    return () => observer.disconnect();
+    return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsKey, size, gap, swell, barge, shrink]);
   useEffect(() => {

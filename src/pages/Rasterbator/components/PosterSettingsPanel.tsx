@@ -1,5 +1,4 @@
 import React from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { Switch } from '../../../components/ui/switch';
 import { Slider } from '../../../components/ui/slider';
 import {
@@ -12,6 +11,7 @@ import {
 import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
 import ScrubField from '../../../components/ScrubField';
 import JellyRadio from '../../../components/JellyRadio';
+import GlideSelect from '../../../components/GlideSelect';
 
 export type PosterTabId = 'grid' | 'style';
 
@@ -101,18 +101,21 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
             
             <div className="space-y-2">
               <span className="text-[10px] text-zinc-400 uppercase font-semibold">Page Size</span>
-              <Select value={pageSize} onValueChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}>
-                <SelectTrigger className="h-9 text-xs bg-zinc-900 border-white/10 text-white">
-                  <SelectValue placeholder="Paper Size">{getPaperLabel(pageSize, orientation)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-200">
-                  {Object.keys(PAGE_SIZES).map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {getPaperLabel(key as keyof typeof PAGE_SIZES, orientation)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <GlideSelect
+                value={pageSize}
+                onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
+                options={Object.keys(PAGE_SIZES).map((key) => ({
+                  value: key,
+                  label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
+                }))}
+                surfaceColor="#181918"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="md"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
 
             <div className="space-y-2">
@@ -213,27 +216,22 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
         <div className="space-y-4">
           <div className="space-y-2 p-3 bg-white/5 border border-white/10 rounded-xl">
             <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Color & Raster Style</span>
-            <div className="space-y-1.5">
-              {[
-                { id: 'color', label: 'Full Color Photo', desc: 'Original full color image' },
-                { id: 'bw', label: 'Monochrome B&W', desc: 'Grayscale black & white ink' },
-                { id: 'halftone', label: 'Classic Halftone Dots', desc: 'Vintage dot-matrix raster art' },
-              ].map(m => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setStyleMode(m.id as 'color' | 'bw' | 'halftone')}
-                  className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-0.5 ${
-                    styleMode === m.id
-                      ? '!bg-white !text-zinc-950 !border-white font-bold shadow-md'
-                      : 'bg-zinc-900/60 border-white/10 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 hover:border-white/20'
-                  }`}
-                >
-                  <span className={`text-xs font-bold ${styleMode === m.id ? '!text-zinc-950' : 'text-white'}`}>{m.label}</span>
-                  <span className={`text-[10px] ${styleMode === m.id ? '!text-zinc-700 font-semibold' : 'text-zinc-400'}`}>{m.desc}</span>
-                </button>
-              ))}
-            </div>
+            <GlideSelect
+              value={styleMode}
+              onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
+              options={[
+                { value: 'color', label: 'Full Color Photo', tag: 'Original' },
+                { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
+                { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
+              ]}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
 
             {styleMode === 'halftone' && (
               <div className="space-y-3 pt-3 border-t border-white/10">

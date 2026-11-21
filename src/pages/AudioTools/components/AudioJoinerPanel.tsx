@@ -1,9 +1,9 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Layers, Trash2 } from 'lucide-react';
-import { Button } from '../../../components/ui/button';
 import { FileUploader } from '../../../components/Common/FileUploader';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface AudioJoinerPanelProps {
   file: File;
@@ -56,7 +56,19 @@ export const AudioJoinerPanel: React.FC<AudioJoinerPanelProps> = ({
           </div>
         </section>
       }
-      action={<Button type="button" disabled={joinFiles.length < 2} onClick={onRunJoin} className="audio-editor-primary-action">{joinFiles.length < 2 ? 'Join tracks' : `Join ${joinFiles.length} tracks`} <span>→</span></Button>}
+      action={
+        <SlideCommit
+          label={joinFiles.length < 2 ? 'Join tracks' : `Join ${joinFiles.length} tracks`}
+          doneLabel="Merging..."
+          disabled={joinFiles.length < 2}
+          onConfirm={onRunJoin}
+          trackColor="#151615"
+          handleColor="#ececed"
+          successColor="#2ce583"
+          radius={0}
+          className="w-full font-mono text-xs"
+        />
+      }
     >
       <section className="audio-join-preview">
         <div className="audio-preview-heading">

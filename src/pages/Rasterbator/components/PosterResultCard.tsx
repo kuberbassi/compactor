@@ -3,6 +3,7 @@ import { Card, CardTitle, CardDescription } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
 import { CheckCircle, Printer as PrinterIcon, RefreshCw } from 'lucide-react';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
+import CallChip from '../../../components/CallChip';
 
 export interface PosterResultCardProps {
   resultUrl: string;
@@ -27,8 +28,21 @@ export const PosterResultCard: React.FC<PosterResultCardProps> = ({
 }) => {
   return (
     <div className="w-full max-w-xl mx-auto">
-      <Card className="border-[var(--border-color)] bg-[var(--surface-color)] shadow-xl text-center p-8 sm:p-10 space-y-6 rounded-2xl">
-        <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 rounded-full flex items-center justify-center mx-auto shadow-inner border border-[var(--border-color)]">
+      <Card className="border-[var(--border-color)] bg-[var(--surface-color)] shadow-xl text-center p-8 sm:p-10 space-y-6 rounded-none">
+        <div className="flex justify-center">
+          <CallChip
+            icon="file"
+            name="poster"
+            argument={`${columns * rows} ${pageSize} sheets compiled`}
+            status="done"
+            size={28}
+            radius={0}
+            surfaceColor="#151615"
+            doneColor="#2ce583"
+            className="font-mono text-xs"
+          />
+        </div>
+        <div className="w-16 h-16 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 flex items-center justify-center mx-auto shadow-inner border border-[var(--border-color)]">
           <CheckCircle className="w-8 h-8 text-emerald-400" />
         </div>
 

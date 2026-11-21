@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  Download,
   FileText,
   Layers,
   PanelLeft,
@@ -14,6 +13,7 @@ import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../c
 import { FileUploader } from '../../../components/Common/FileUploader';
 import { formatBytes } from '../../../utils/image';
 import type { PdfFileInfo } from './LivePdfPreview';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface MergePanelProps {
   multipleFiles: PdfFileInfo[];
@@ -92,15 +92,6 @@ export const MergePanel: React.FC<MergePanelProps> = ({
               onClick={onClearQueue}
             >
               Change file
-            </button>
-            <button
-              type="button"
-              disabled={multipleFiles.length < 2}
-              className="pdf-organizer__export"
-              onClick={onRunMerge}
-            >
-              <Download aria-hidden="true" />
-              <span>Merge PDF</span>
             </button>
           </div>
         </div>
@@ -232,6 +223,19 @@ export const MergePanel: React.FC<MergePanelProps> = ({
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add more PDFs</span>
                 </label>
+              </div>
+              <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
+                <SlideCommit
+                  label="Merge PDF"
+                  doneLabel="Merging..."
+                  disabled={multipleFiles.length < 2}
+                  onConfirm={onRunMerge}
+                  trackColor="#151615"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
           ) : (

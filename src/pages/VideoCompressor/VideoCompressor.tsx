@@ -32,6 +32,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { VideoSettingsPanel, type VideoTabId } from './components/VideoSettingsPanel';
 import { VideoResultCard } from './components/VideoResultCard';
 import SlideCommit from '../../components/SlideCommit';
+import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
 
@@ -476,7 +477,31 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
       {/* Active Video Workbench Workspace */}
       {file && !result && (
-        <div className={`image-workbench flex-1 flex h-full overflow-hidden bg-[#111216] ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${processing ? 'is-processing' : ''}`}>
+        <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+          {!processing && (
+            <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Video ribbon tabs">
+              {VIDEO_TABS.map(tab => {
+                const isSelected = activeTab === tab.id;
+                const isDisabled = extractAudio
+                  ? tab.id === 'compress' || tab.id === 'format'
+                  : createsGif && (tab.id === 'compress' || tab.id === 'audio');
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    disabled={isDisabled}
+                    aria-selected={isSelected}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className={`image-workbench flex-1 flex h-full overflow-hidden bg-[#111216] ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${processing ? 'is-processing' : ''}`}>
             {/* ═══ LEFT SIDEBAR ═══════════════════════════════════════════════════ */}
             <aside className={`image-workbench__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
               {sidebarCollapsed ? (
@@ -494,6 +519,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
                     <div className="w-6 h-[1px] bg-white/10 mb-1" />
 
+                    <WarmTooltipGroup delay={150} warmWindow={400}>
                     <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
                       {VIDEO_TABS.map((tab) => {
                         const Icon = tab.Icon;
@@ -502,8 +528,8 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                           ? tab.id === 'compress' || tab.id === 'format'
                           : createsGif && (tab.id === 'compress' || tab.id === 'audio');
                         return (
+                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                           <button
-                            key={tab.id}
                             type="button"
                             onClick={() => {
                               setActiveTab(tab.id);
@@ -518,13 +544,12 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                             }`}
                           >
                             <Icon className="w-4 h-4" />
-                            <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                              {tab.label}
-                            </div>
                           </button>
+                          </WarmTooltip>
                         );
                       })}
                     </div>
+                    </WarmTooltipGroup>
                   </div>
 
                   <div className="pt-2 border-t border-white/10 w-full flex justify-center px-2">
@@ -829,6 +854,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                 </div>
               )}
             </div>
+          </div>
         </div>
       )}
 

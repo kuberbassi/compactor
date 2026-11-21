@@ -1,10 +1,10 @@
 import React from 'react';
 import { Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { Button } from '../../../components/ui/button';
 import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
 import { CAMELOT_MAP } from '../../../utils/audioAnalysis';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface AudioPitchSpeedPanelProps {
   file: File;
@@ -91,7 +91,18 @@ export const AudioPitchSpeedPanel: React.FC<AudioPitchSpeedPanelProps> = ({
           <button type="button" className="audio-reset-adjustments" onClick={() => { setPitchSemitones(0); setSpeedRatio(1); }}><RotateCcw /> Reset adjustments</button>
         </div>
       }
-      action={<Button type="button" onClick={onRunProcess} className="audio-editor-primary-action">Apply changes <span>→</span></Button>}
+      action={
+        <SlideCommit
+          label="Apply changes"
+          doneLabel="Applying..."
+          onConfirm={onRunProcess}
+          trackColor="#151615"
+          handleColor="#ececed"
+          successColor="#2ce583"
+          radius={0}
+          className="w-full font-mono text-xs"
+        />
+      }
     >
       <section className="audio-pitch-preview">
         <div className="audio-preview-heading">

@@ -418,6 +418,20 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
         <span className="sr-only" aria-live="polite">
           {phase === 'pending' ? 'Working' : phase === 'done' ? doneLabel : phase === 'error' ? errorLabel : ''}
         </span>
+        <button
+          type="button"
+          className="sr-only"
+          tabIndex={-1}
+          disabled={disabled || phase === 'pending' || phase === 'done'}
+          aria-label={labelText}
+          onClick={() => {
+            if (!disabled && phase !== 'pending' && phase !== 'done') {
+              commit(true);
+            }
+          }}
+        >
+          {label}
+        </button>
       </motion.div>
     </div>
   );

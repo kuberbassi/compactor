@@ -37,6 +37,7 @@ import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
+import CallChip from '../../components/CallChip';
 
 export function MetadataEditor({
   onGoHome,
@@ -440,7 +441,28 @@ export function MetadataEditor({
 
       {/* Editor Panel */}
       {file && !reading && !processing && !result && (
-        <div className="image-workbench flex-1 flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden bg-[#111216]">
+        <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Metadata ribbon tabs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'edit'}
+              onClick={() => setActiveTab('edit')}
+              className={`workspace-shell__ribbon-tab ${activeTab === 'edit' ? 'is-active' : ''}`}
+            >
+              Common Fields
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'inventory'}
+              onClick={() => setActiveTab('inventory')}
+              className={`workspace-shell__ribbon-tab ${activeTab === 'inventory' ? 'is-active' : ''}`}
+            >
+              All Tags ({entries.length})
+            </button>
+          </div>
+          <div className="image-workbench flex-1 flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden bg-[#111216]">
           {/* Left Sidebar Rail */}
           <aside className="image-workbench__sidebar w-full lg:w-[19.5rem] bg-[#18191e] border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col shrink-0 lg:h-full overflow-visible lg:overflow-hidden">
             <div className="h-11 border-b border-white/10 px-4 flex items-center justify-between shrink-0 bg-transparent">
@@ -1002,6 +1024,7 @@ export function MetadataEditor({
             </div>
           </main>
         </div>
+        </div>
       )}
 
       {/* Confirmation Modal for Metadata Removal */}
@@ -1057,8 +1080,21 @@ export function MetadataEditor({
       {/* Result Screen */}
       {result && !reading && !processing && (
         <div className="pdf-export-result-wrap">
-          <Card className="pdf-export-result w-full max-w-xl mx-auto border border-white/10 bg-[#18191e] shadow-2xl text-center p-8 space-y-6 rounded-2xl">
-            <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-inner border border-emerald-500/20">
+          <Card className="pdf-export-result w-full max-w-xl mx-auto border border-[var(--hw-border-strong)] bg-[#181918] shadow-2xl text-center p-8 space-y-6 rounded-none">
+            <div className="flex justify-center">
+              <CallChip
+                icon="terminal"
+                name="metadata"
+                argument={result.action === 'strip' ? 'tags stripped lossless' : 'tags updated lossless'}
+                status="done"
+                size={28}
+                radius={0}
+                surfaceColor="#151615"
+                doneColor="#2ce583"
+                className="font-mono text-xs"
+              />
+            </div>
+            <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto shadow-inner border border-emerald-500/20">
               <CheckCircle className="w-7 h-7" />
             </div>
 

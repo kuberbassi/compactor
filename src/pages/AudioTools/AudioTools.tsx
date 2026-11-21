@@ -7,6 +7,7 @@ import type { TrimSegment } from '../../components/Common/TrimTimeline';
 import { CustomAudioPlayer } from '../../components/Common/CustomAudioPlayer';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
 import CallChip from '../../components/CallChip';
+import SlideCommit from '../../components/SlideCommit';
 import { EditorSidebar } from '../../components/Workspace/EditorChrome';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react';
 import { Switch } from '../../components/ui/switch';
 import { Button } from '../../components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '../../components/ui/select';
+import GlideSelect from '../../components/GlideSelect';
 import { AudioJoinerPanel } from './components/AudioJoinerPanel';
 import { AudioBpmPanel } from './components/AudioBpmPanel';
 import { AudioPitchSpeedPanel } from './components/AudioPitchSpeedPanel';
@@ -465,8 +466,27 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
       {/* ── ACTIVE WORKSPACE SESSION ── */}
       {hasActiveSession && (
-        <section className="audio-workspace-shell has-active-session" aria-label={`${currentToolInfo.label} workspace`}>
-          <div className="audio-workspace-content">
+        <section className="audio-workspace-shell has-active-session flex flex-col flex-1 min-h-0" aria-label={`${currentToolInfo.label} workspace`}>
+          {!processing && !result && (
+            <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Audio ribbon tabs">
+              {AUDIO_TOOLS_CONFIG.map(tool => {
+                const isSelected = activeTool === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => selectAudioMode(tool.id)}
+                    className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''}`}
+                  >
+                    {tool.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="audio-workspace-content flex-1 min-h-0">
 
       {/* ── MODE 1: AUDIO JOINER SETUP ── */}
       {activeTool === 'audio-joiner' && !result && !processing && (
@@ -665,31 +685,47 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Fade In (s)</label>
-                <Select value={String(fadeInDuration)} onValueChange={(v) => v && setFadeInDuration(Number(v))}>
-                  <SelectTrigger className="h-9 text-xs border-[var(--border-color)]">{formatFadeDuration(fadeInDuration)}</SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">None</SelectItem>
-                    <SelectItem value="0.5">0.5s</SelectItem>
-                    <SelectItem value="1">1s</SelectItem>
-                    <SelectItem value="2">2s</SelectItem>
-                    <SelectItem value="3">3s</SelectItem>
-                    <SelectItem value="5">5s</SelectItem>
-                  </SelectContent>
-                </Select>
+                <GlideSelect
+                  value={String(fadeInDuration)}
+                  onChange={(v) => v && setFadeInDuration(Number(v))}
+                  options={[
+                    { value: '0', label: 'None' },
+                    { value: '0.5', label: '0.5s' },
+                    { value: '1', label: '1s' },
+                    { value: '2', label: '2s' },
+                    { value: '3', label: '3s' },
+                    { value: '5', label: '5s' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Fade Out (s)</label>
-                <Select value={String(fadeOutDuration)} onValueChange={(v) => v && setFadeOutDuration(Number(v))}>
-                  <SelectTrigger className="h-9 text-xs border-[var(--border-color)]">{formatFadeDuration(fadeOutDuration)}</SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">None</SelectItem>
-                    <SelectItem value="0.5">0.5s</SelectItem>
-                    <SelectItem value="1">1s</SelectItem>
-                    <SelectItem value="2">2s</SelectItem>
-                    <SelectItem value="3">3s</SelectItem>
-                    <SelectItem value="5">5s</SelectItem>
-                  </SelectContent>
-                </Select>
+                <GlideSelect
+                  value={String(fadeOutDuration)}
+                  onChange={(v) => v && setFadeOutDuration(Number(v))}
+                  options={[
+                    { value: '0', label: 'None' },
+                    { value: '0.5', label: '0.5s' },
+                    { value: '1', label: '1s' },
+                    { value: '2', label: '2s' },
+                    { value: '3', label: '3s' },
+                    { value: '5', label: '5s' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
 
@@ -717,44 +753,63 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
             <div className="audio-output-panel grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Target Bitrate</label>
-                <Select value={bitrate} onValueChange={(val) => val && setBitrate(val)}>
-                  <SelectTrigger className="h-9 text-xs border-[var(--border-color)]">
-                    {AUDIO_BITRATE_LABELS[bitrate] ?? bitrate}
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="64k">64 kbps (Low)</SelectItem>
-                    <SelectItem value="96k">96 kbps (Medium)</SelectItem>
-                    <SelectItem value="128k">128 kbps (Standard)</SelectItem>
-                    <SelectItem value="192k">192 kbps (High Quality)</SelectItem>
-                    <SelectItem value="320k">320 kbps (Maximum)</SelectItem>
-                  </SelectContent>
-                </Select>
+                <GlideSelect
+                  value={bitrate}
+                  onChange={(val) => val && setBitrate(val)}
+                  options={[
+                    { value: '64k', label: '64 kbps', tag: 'Low' },
+                    { value: '96k', label: '96 kbps', tag: 'Med' },
+                    { value: '128k', label: '128 kbps', tag: 'Std' },
+                    { value: '192k', label: '192 kbps', tag: 'HQ' },
+                    { value: '320k', label: '320 kbps', tag: 'Max' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Output Format</label>
-                <Select value={format} onValueChange={(val) => val && setFormat(val)}>
-                  <SelectTrigger className="h-9 text-xs border-[var(--border-color)]">
-                    {AUDIO_FORMAT_LABELS[format] ?? format.toUpperCase()}
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mp3">MP3 Audio</SelectItem>
-                    <SelectItem value="aac">AAC Audio</SelectItem>
-                    <SelectItem value="wav">WAV Uncompressed</SelectItem>
-                    <SelectItem value="ogg">OGG Vorbis</SelectItem>
-                    <SelectItem value="flac">FLAC Lossless</SelectItem>
-                    <SelectItem value="m4a">M4A Audio</SelectItem>
-                  </SelectContent>
-                </Select>
+                <GlideSelect
+                  value={format}
+                  onChange={(val) => val && setFormat(val)}
+                  options={[
+                    { value: 'mp3', label: 'MP3 Audio' },
+                    { value: 'aac', label: 'AAC Audio' },
+                    { value: 'wav', label: 'WAV Uncompressed' },
+                    { value: 'ogg', label: 'OGG Vorbis' },
+                    { value: 'flac', label: 'FLAC Lossless' },
+                    { value: 'm4a', label: 'M4A Audio' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
 
               </div>
             </section>
-            <div className="audio-inspector-action">
-              <Button onClick={startAudioProcessing} className="w-full h-11 text-xs uppercase tracking-wider rounded-xl">
-                Process audio <span aria-hidden="true">→</span>
-              </Button>
+            <div className="audio-inspector-action p-3 border-t border-[var(--hw-border)] bg-[#171817]">
+              <SlideCommit
+                label="Process audio"
+                doneLabel="Encoding..."
+                onConfirm={startAudioProcessing}
+                trackColor="#151615"
+                handleColor="#ececed"
+                successColor="#2ce583"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
             </>
             )}

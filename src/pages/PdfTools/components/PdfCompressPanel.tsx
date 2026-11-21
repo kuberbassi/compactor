@@ -7,7 +7,6 @@ import {
   PanelLeft,
   PanelLeftClose,
   Plus,
-  Sliders,
   Trash2,
 } from 'lucide-react';
 import { FileUploader } from '../../../components/Common/FileUploader';
@@ -16,6 +15,7 @@ import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../c
 import { formatBytes } from '../../../utils/image';
 import type { CompressionPreset } from '../../../utils/batch';
 import type { PdfFileInfo } from './LivePdfPreview';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface PdfCompressPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -114,15 +114,6 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
               onClick={onClearAll}
             >
               Change file
-            </button>
-            <button
-              type="button"
-              disabled={multipleFiles.length === 0}
-              className="pdf-organizer__export"
-              onClick={onRunCompress}
-            >
-              <Sliders aria-hidden="true" />
-              <span>Compress {multipleFiles.length > 1 ? `${multipleFiles.length} PDFs` : 'PDF'}</span>
             </button>
           </div>
         </div>
@@ -380,6 +371,19 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                     className="w-4 h-4 accent-white rounded shrink-0 cursor-pointer"
                   />
                 </label>
+              </div>
+              <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
+                <SlideCommit
+                  label={`Compress ${multipleFiles.length > 1 ? `${multipleFiles.length} PDFs` : 'PDF'}`}
+                  doneLabel="Compressing..."
+                  disabled={multipleFiles.length === 0}
+                  onConfirm={onRunCompress}
+                  trackColor="#151615"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
           ) : (

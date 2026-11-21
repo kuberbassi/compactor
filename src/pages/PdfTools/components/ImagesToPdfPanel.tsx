@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { formatBytes } from '../../../utils/image';
 import { applyDocumentScanFilter } from '../../../utils/pdf';
 import type { PdfFileInfo } from './LivePdfPreview';
+import SlideCommit from '../../../components/SlideCommit';
 
 export interface ImagesToPdfPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -106,9 +107,6 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
           <div className="pdf-organizer__commands" aria-label="Image conversion commands">
             <span className="pdf-organizer__separator" />
             {multipleFiles.length > 0 && <button type="button" className="pdf-organizer__change" onClick={onClearAll}>Change files</button>}
-            <button type="button" className="pdf-organizer__export" onClick={onRunConvert} disabled={!multipleFiles.length}>
-              <FileImage aria-hidden="true" /><span>Convert to PDF</span>
-            </button>
           </div>
         </div>
       </EditorCommandBar>
@@ -170,6 +168,19 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
                 </Select>
               </div>
               <label className="pdf-add-files"><input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={event => addInputFiles(event.currentTarget)} /><Plus aria-hidden="true" /> Add images</label>
+              <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
+                <SlideCommit
+                  label="Convert to PDF"
+                  doneLabel="Compiling..."
+                  disabled={!multipleFiles.length}
+                  onConfirm={onRunConvert}
+                  trackColor="#151615"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
             </div>
           )}
         </EditorSidebar>

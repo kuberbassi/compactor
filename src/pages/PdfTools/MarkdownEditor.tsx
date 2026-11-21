@@ -9,11 +9,11 @@ import type { LucideIcon } from 'lucide-react';
 import { compileMarkdownPdf } from '../../utils/markdownPdf';
 import { MarkdownPdfPreview } from './components/MarkdownPdfPreview';
 import '../../styles/markdown.css';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
+import GlideSelect from '../../components/GlideSelect';
 
 interface MarkdownEditorProps {
   initialContent?: string;
@@ -379,28 +379,25 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       <div className="markdown-editor__header border-b border-[var(--border-color)] bg-[var(--surface-hover)] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 flex-wrap sticky top-0 z-30">
         {/* Template selector */}
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 bg-[var(--surface-color)] px-3 py-1 rounded-xl border border-[var(--border-color)] text-xs">
+          <div className="flex items-center gap-2 bg-[var(--surface-color)] px-3 py-1 border border-[var(--border-color)] text-xs">
             <span className="text-[var(--text-secondary)] font-semibold whitespace-nowrap">Template</span>
-            <Select
+            <GlideSelect
               value={selectedTemplateName}
-              onValueChange={(tName) => {
+              onChange={(tName) => {
                 if (!tName) return;
                 setSelectedTemplateName(tName);
                 const found = TEMPLATES.find(t => t.name === tName);
                 if (found) setMarkdown(found.content);
               }}
-            >
-              <SelectTrigger className="w-[160px] h-7 text-xs bg-[var(--surface-hover)] border-[var(--border-color)] text-[var(--text-primary)] font-bold rounded-lg cursor-pointer">
-                <SelectValue>{selectedTemplateName}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {TEMPLATES.map(t => (
-                  <SelectItem key={t.name} value={t.name}>
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={TEMPLATES.map(t => ({ value: t.name, label: t.name }))}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="sm"
+              radius={0}
+              className="font-mono text-xs"
+            />
           </div>
         </div>
 

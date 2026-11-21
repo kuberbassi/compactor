@@ -343,7 +343,32 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
       )}
 
       {!processing && !hasRun && items.length > 0 && (
-        <div className="image-workbench flex-1 flex h-full overflow-hidden bg-[#111216]">
+        <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Converter category ribbon tabs">
+            {Object.keys(FORMAT_CATEGORIES).map(category => {
+              const categoryFormats = FORMAT_CATEGORIES[category as keyof typeof FORMAT_CATEGORIES];
+              const hasSupported = categoryFormats.some(format => supportedTargets.has(format));
+              const isSelected = targetCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  role="tab"
+                  disabled={!hasSupported}
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setTargetCategory(category);
+                    const first = categoryFormats?.find(format => supportedTargets.has(format));
+                    if (first) setTargetFormat(first);
+                  }}
+                  className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${!hasSupported ? 'opacity-40 pointer-events-none' : ''}`}
+                >
+                  {category.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
+          <div className="image-workbench flex-1 flex h-full overflow-hidden bg-[#111216]">
           {/* Left Sidebar Rail */}
           <aside className="image-workbench__sidebar w-[18.5rem] bg-[#18191e] border-r border-white/10 flex flex-col shrink-0 h-full overflow-hidden">
             <div className="h-11 border-b border-white/10 px-4 flex items-center justify-between shrink-0 bg-transparent">
@@ -526,6 +551,7 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
               )}
             </div>
           </main>
+        </div>
         </div>
       )}
 

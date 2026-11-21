@@ -232,20 +232,26 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Encoder Speed Preset</label>
-                      <Select value={preset} onValueChange={(v) => v && setPreset(v)}>
-                        <SelectTrigger className="h-9 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                          <SelectValue>{PRESET_LABELS[preset] || preset}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                          <SelectItem value="ultrafast">Ultra Fast (Lowest CPU)</SelectItem>
-                          <SelectItem value="superfast">Super Fast</SelectItem>
-                          <SelectItem value="veryfast">Very Fast</SelectItem>
-                          <SelectItem value="faster">Faster</SelectItem>
-                          <SelectItem value="fast">Fast (Standard)</SelectItem>
-                          <SelectItem value="medium">Medium (Best Compression)</SelectItem>
-                          <SelectItem value="slow">Slow (Max Quality)</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <GlideSelect
+                        value={preset}
+                        onChange={(v) => v && setPreset(v)}
+                        options={[
+                          { value: 'ultrafast', label: 'Ultra Fast', tag: 'Lowest CPU' },
+                          { value: 'superfast', label: 'Super Fast' },
+                          { value: 'veryfast', label: 'Very Fast' },
+                          { value: 'faster', label: 'Faster' },
+                          { value: 'fast', label: 'Fast', tag: 'Standard' },
+                          { value: 'medium', label: 'Medium', tag: 'Best ratio' },
+                          { value: 'slow', label: 'Slow', tag: 'Max quality' },
+                        ]}
+                        surfaceColor="#181918"
+                        highlightColor="#242624"
+                        accentColor="#ececed"
+                        textColor="#ececed"
+                        size="md"
+                        radius={0}
+                        className="w-full font-mono text-xs"
+                      />
                     </div>
                 </>
               </div>
@@ -306,32 +312,36 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
             <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
               {createsGif ? 'GIF Width' : 'Resolution / Scale'}
             </label>
-            <Select value={scale} onValueChange={(v) => v && setScale(v)}>
-              <SelectTrigger className="h-10 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                <SelectValue>{(createsGif ? GIF_SCALE_LABELS : SCALE_LABELS)[scale] || scale}</SelectValue>
-              </SelectTrigger>
-              <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                {createsGif ? (
-                  <>
-                    <SelectItem value="no-scale">480 px wide (Recommended)</SelectItem>
-                    <SelectItem value="640:360">640 px wide</SelectItem>
-                    <SelectItem value="854:480">854 px wide</SelectItem>
-                    <SelectItem value="1280:720">1280 px wide</SelectItem>
-                    <SelectItem value="1920:1080">1920 px wide (Very large file)</SelectItem>
-                    <SelectItem value="iw/2:ih/2">50% width</SelectItem>
-                  </>
-                ) : (
-                  <>
-                    <SelectItem value="no-scale">Original Resolution (100%)</SelectItem>
-                    <SelectItem value="1920:1080">1080p Full HD (1920 × 1080)</SelectItem>
-                    <SelectItem value="1280:720">720p HD (1280 × 720)</SelectItem>
-                    <SelectItem value="854:480">480p SD (854 × 480)</SelectItem>
-                    <SelectItem value="640:360">360p Low (640 × 360)</SelectItem>
-                    <SelectItem value="iw/2:ih/2">50% Half Dimensions</SelectItem>
-                  </>
-                )}
-              </SelectContent>
-            </Select>
+            <GlideSelect
+              value={scale}
+              onChange={(v) => v && setScale(v)}
+              options={
+                createsGif
+                  ? [
+                      { value: 'no-scale', label: '480 px wide', tag: 'Recommended' },
+                      { value: '640:360', label: '640 px wide' },
+                      { value: '854:480', label: '854 px wide' },
+                      { value: '1280:720', label: '1280 px wide' },
+                      { value: '1920:1080', label: '1920 px wide', tag: 'Large' },
+                      { value: 'iw/2:ih/2', label: '50% width' },
+                    ]
+                  : [
+                      { value: 'no-scale', label: 'Original Resolution (100%)' },
+                      { value: '1920:1080', label: '1080p Full HD', tag: '1920×1080' },
+                      { value: '1280:720', label: '720p HD', tag: '1280×720' },
+                      { value: '854:480', label: '480p SD', tag: '854×480' },
+                      { value: '640:360', label: '360p Low', tag: '640×360' },
+                      { value: 'iw/2:ih/2', label: '50% Half Dimensions' },
+                    ]
+              }
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
           </div>
 
           {/* If GIF is selected */}
@@ -445,32 +455,44 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
           {extractAudio && (
             <div className="space-y-1.5 p-3.5 bg-zinc-950/60 border border-white/10 rounded-2xl">
               <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Audio Format</label>
-              <Select value={audioFormat} onValueChange={(value) => value && setAudioFormat(value as 'mp3' | 'aac' | 'wav')}>
-                <SelectTrigger className="h-10 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                  <SelectValue>{audioFormat.toUpperCase()}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                  <SelectItem value="mp3">MP3 (Universal)</SelectItem>
-                  <SelectItem value="aac">AAC (Efficient)</SelectItem>
-                  <SelectItem value="wav">WAV (Lossless)</SelectItem>
-                </SelectContent>
-              </Select>
+              <GlideSelect
+                value={audioFormat}
+                onChange={(value) => value && setAudioFormat(value as 'mp3' | 'aac' | 'wav')}
+                options={[
+                  { value: 'mp3', label: 'MP3', tag: 'Universal' },
+                  { value: 'aac', label: 'AAC', tag: 'Efficient' },
+                  { value: 'wav', label: 'WAV', tag: 'Lossless' },
+                ]}
+                surfaceColor="#181918"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="md"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
           )}
 
           {!removeAudio && (
             <div className="space-y-1.5 p-3.5 bg-zinc-950/60 border border-white/10 rounded-2xl">
               <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">{extractAudio ? 'Export Bitrate' : 'Video Audio Bitrate'}</label>
-              <Select value={audioBitrate} onValueChange={(v: any) => setAudioBitrate(v)}>
-                <SelectTrigger className="h-10 text-xs bg-zinc-950/60 border-white/10 text-white rounded-xl">
-                  <SelectValue>{AUDIO_BITRATE_LABELS[audioBitrate] || audioBitrate}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-[#18191e] border-white/10 text-zinc-200">
-                  <SelectItem value="320k">320 kbps (High Fidelity)</SelectItem>
-                  <SelectItem value="192k">192 kbps (Standard)</SelectItem>
-                  <SelectItem value="128k">128 kbps (Compact)</SelectItem>
-                </SelectContent>
-              </Select>
+              <GlideSelect
+                value={audioBitrate}
+                onChange={(v) => v && setAudioBitrate(v as any)}
+                options={[
+                  { value: '320k', label: '320 kbps', tag: 'High Fidelity' },
+                  { value: '192k', label: '192 kbps', tag: 'Standard' },
+                  { value: '128k', label: '128 kbps', tag: 'Compact' },
+                ]}
+                surfaceColor="#181918"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="md"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
           )}
         </div>

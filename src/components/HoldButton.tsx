@@ -246,6 +246,7 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       button.style.setProperty('--hb-h', `${button.offsetHeight}px`);
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(measure);
     ro.observe(button);
     return () => ro.disconnect();

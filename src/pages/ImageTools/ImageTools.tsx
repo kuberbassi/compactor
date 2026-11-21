@@ -27,6 +27,8 @@ import { createObjectUrlOwner } from '../../utils/objectUrl';
 import { IMAGE_TABS as TABS } from './imageToolsConfig';
 import type { FileSettings, ImageTabId as TabId } from './imageToolsConfig';
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
+import SlideCommit from '../../components/SlideCommit';
+import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 const HalftoneImagePreview: React.FC<{
   src: string;
@@ -978,13 +980,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                     <div className="w-6 h-[1px] bg-white/10 mb-1" />
 
                     {/* Tool icons with tooltip */}
+                    <WarmTooltipGroup delay={150} warmWindow={400}>
                     <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
                       {TABS.map((tab) => {
                         const Icon = tab.Icon;
                         const isActive = activeTab === tab.id;
                         return (
+                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                           <button
-                            key={tab.id}
                             type="button"
                             onClick={() => {
                               setActiveTab(tab.id);
@@ -998,14 +1001,12 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                             }`}
                           >
                             <Icon className="w-4 h-4" />
-                            {/* Hover Tooltip */}
-                            <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                              {tab.label}
-                            </div>
                           </button>
+                          </WarmTooltip>
                         );
                       })}
                     </div>
+                    </WarmTooltipGroup>
                   </div>
 
                   {/* Collapsed CTA button */}
@@ -1098,14 +1099,16 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         />
                       </label>
                     )}
-                    <button
-                      type="button"
-                      onClick={handlePrimaryAction}
-                      className="workspace-primary-action w-full h-10 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <span>{getActionLabel()}</span>
-                      <span className="font-black text-sm">→</span>
-                    </button>
+                    <SlideCommit
+                      label={getActionLabel()}
+                      doneLabel="Processing..."
+                      onConfirm={handlePrimaryAction}
+                      trackColor="#151615"
+                      handleColor="#ececed"
+                      successColor="#2ce583"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
                   </div>
                 </div>
               )

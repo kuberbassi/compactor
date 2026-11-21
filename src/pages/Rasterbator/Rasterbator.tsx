@@ -18,6 +18,7 @@ import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
 import { formatBytes } from '../../utils/image';
 import SlideCommit from '../../components/SlideCommit';
+import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 interface RasterbatorProps {
   onGoHome: () => void;
@@ -367,7 +368,25 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
       {/* Active Workspace State */}
       {file && !resultUrl && !processing && (
-        <div className={`image-workbench ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} flex-1 flex h-full overflow-hidden`}>
+        <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Poster ribbon tabs">
+            {POSTER_TABS.map(tab => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''}`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className={`image-workbench ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} flex-1 flex h-full overflow-hidden`}>
           {/* ═══ LEFT SIDEBAR ═══════════════════════════════════════════════════ */}
           <aside className={`image-workbench__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
               {sidebarCollapsed ? (
@@ -387,13 +406,14 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                     <div className="w-6 h-[1px] bg-white/10 mb-1" />
 
                     {/* Tool icons with tooltip */}
+                    <WarmTooltipGroup delay={150} warmWindow={400}>
                     <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
                       {POSTER_TABS.map((tab) => {
                         const Icon = tab.Icon;
                         const isActive = activeTab === tab.id;
                         return (
+                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                           <button
-                            key={tab.id}
                             type="button"
                             onClick={() => {
                               setActiveTab(tab.id);
@@ -407,14 +427,12 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                             }`}
                           >
                             <Icon className="w-4 h-4" />
-                            {/* Hover Tooltip */}
-                            <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                              {tab.label}
-                            </div>
                           </button>
+                          </WarmTooltip>
                         );
                       })}
                     </div>
+                    </WarmTooltipGroup>
                   </div>
 
                   {/* Collapsed CTA button */}
@@ -569,6 +587,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                   />
             </div>
           </div>
+        </div>
       )}
 
       {/* Results State */}

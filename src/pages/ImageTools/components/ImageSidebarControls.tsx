@@ -120,18 +120,22 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
           </label>
           <div className="space-y-2">
             <label className="text-xs font-semibold text-zinc-400">Method</label>
-            <Select value={compressMethod} onValueChange={v => updateSetting('compressMethod', v as 'auto' | 'dpi' | 'target')}>
-              <SelectTrigger className="w-full h-9 text-sm">
-                <span>
-                  {compressMethod === 'auto' ? 'Auto Quality' : compressMethod === 'dpi' ? 'DPI Based (Govt / Print)' : 'Target Size'}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">Auto Quality</SelectItem>
-                <SelectItem value="dpi">DPI Based (Govt / Print)</SelectItem>
-                <SelectItem value="target">Target Size</SelectItem>
-              </SelectContent>
-            </Select>
+            <GlideSelect
+              value={compressMethod}
+              onChange={(v) => updateSetting('compressMethod', v as 'auto' | 'dpi' | 'target')}
+              options={[
+                { value: 'auto', label: 'Auto Quality', tag: 'Smart balance' },
+                { value: 'dpi', label: 'DPI Based', tag: 'Govt / Print' },
+                { value: 'target', label: 'Target Size', tag: 'Exact KB/MB' },
+              ]}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
           </div>
 
           {compressMethod === 'auto' ? (
@@ -505,33 +509,47 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
       {activeTab === 'rotate' && (
         <div className="space-y-2">
           <label className="text-xs font-semibold text-zinc-400">Angle</label>
-          <Select value={rotation.toString()} onValueChange={v => updateSetting('rotation', parseInt(v || '0', 10))}>
-            <SelectTrigger className="w-full h-9">
-              <span>{rotation === 0 ? '0° - None' : rotation === 90 ? '90° Clockwise' : rotation === 180 ? '180° Half Turn' : '270° Counter-CW'}</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">0° - None</SelectItem>
-              <SelectItem value="90">90° Clockwise</SelectItem>
-              <SelectItem value="180">180° Half Turn</SelectItem>
-              <SelectItem value="270">270° Counter-CW</SelectItem>
-            </SelectContent>
-          </Select>
+          <GlideSelect
+            value={rotation.toString()}
+            onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
+            options={[
+              { value: '0', label: '0° - None' },
+              { value: '90', label: '90° Clockwise' },
+              { value: '180', label: '180° Half Turn' },
+              { value: '270', label: '270° Counter-CW' },
+            ]}
+            surfaceColor="#181918"
+            highlightColor="#242624"
+            accentColor="#ececed"
+            textColor="#ececed"
+            size="md"
+            radius={0}
+            className="w-full font-mono text-xs"
+          />
         </div>
       )}
 
       {activeTab === 'format' && (
         <div className="space-y-2">
           <label className="text-xs font-semibold text-zinc-400">Output Format</label>
-          <Select value={format} onValueChange={v => updateSetting('format', v ?? 'preserve')}>
-            <SelectTrigger className="w-full h-9"><span>{getFormatLabel(format)}</span></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="preserve">Original</SelectItem>
-              <SelectItem value="image/webp">WebP</SelectItem>
-              <SelectItem value="image/jpeg">JPEG</SelectItem>
-              <SelectItem value="image/jpg">JPG</SelectItem>
-              <SelectItem value="image/png">PNG</SelectItem>
-            </SelectContent>
-          </Select>
+          <GlideSelect
+            value={format}
+            onChange={(v) => updateSetting('format', v ?? 'preserve')}
+            options={[
+              { value: 'preserve', label: 'Original Format', tag: 'Keep container' },
+              { value: 'image/webp', label: 'WebP', tag: 'Modern compact' },
+              { value: 'image/jpeg', label: 'JPEG', tag: 'Standard photo' },
+              { value: 'image/jpg', label: 'JPG', tag: 'Legacy photo' },
+              { value: 'image/png', label: 'PNG', tag: 'Lossless alpha' },
+            ]}
+            surfaceColor="#181918"
+            highlightColor="#242624"
+            accentColor="#ececed"
+            textColor="#ececed"
+            size="md"
+            radius={0}
+            className="w-full font-mono text-xs"
+          />
         </div>
       )}
 
@@ -801,34 +819,25 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
           </div>
           <div>
             <label className="text-xs font-semibold text-zinc-400 block mb-1">Position / Layout</label>
-            <Select
+            <GlideSelect
               value={activeSettings?.watermarkPosition ?? 'center'}
-              onValueChange={v => updateSetting('watermarkPosition', v as FileSettings['watermarkPosition'])}
-            >
-              <SelectTrigger className="w-full h-9">
-                <span className="text-xs text-zinc-200">
-                  {activeSettings?.watermarkPosition === 'pattern'
-                    ? 'Pattern (Diagonal Grid)'
-                    : activeSettings?.watermarkPosition === 'top-left'
-                    ? 'Top Left'
-                    : activeSettings?.watermarkPosition === 'top-right'
-                    ? 'Top Right'
-                    : activeSettings?.watermarkPosition === 'bottom-left'
-                    ? 'Bottom Left'
-                    : activeSettings?.watermarkPosition === 'bottom-right'
-                    ? 'Bottom Right'
-                    : 'Center'}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="center">Center</SelectItem>
-                <SelectItem value="pattern">Pattern (Diagonal Grid)</SelectItem>
-                <SelectItem value="top-left">Top Left</SelectItem>
-                <SelectItem value="top-right">Top Right</SelectItem>
-                <SelectItem value="bottom-left">Bottom Left</SelectItem>
-                <SelectItem value="bottom-right">Bottom Right</SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(v) => updateSetting('watermarkPosition', v as FileSettings['watermarkPosition'])}
+              options={[
+                { value: 'center', label: 'Center' },
+                { value: 'pattern', label: 'Pattern (Diagonal Grid)' },
+                { value: 'top-left', label: 'Top Left' },
+                { value: 'top-right', label: 'Top Right' },
+                { value: 'bottom-left', label: 'Bottom Left' },
+                { value: 'bottom-right', label: 'Bottom Right' },
+              ]}
+              surfaceColor="#181918"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="md"
+              radius={0}
+              className="w-full font-mono text-xs"
+            />
           </div>
           <div>
             <label className="text-xs font-semibold text-zinc-400 block mb-1">

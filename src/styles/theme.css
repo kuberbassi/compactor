@@ -152,28 +152,136 @@
 }
 
 /* Native Desktop Ultra-Thin Top Window Bar (MS Word / Acrobat Single Line Chrome) */
-.has-active-session > .tool-layout__header {
+.has-active-session:has(.workspace-shell) > .tool-layout__header {
   display: none !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+  align-items: center !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  max-height: 28px !important;
+  flex: 0 0 28px !important;
+  padding: 0 0.5rem !important;
+  background: var(--hw-surface-deep) !important;
+  border-bottom: 1px solid var(--hw-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.is-empty-session > .tool-layout__header .tool-layout__history-controls,
+.is-empty-session > .tool-layout__header .tool-layout__center-title,
+.is-empty-session > .tool-layout__header .tool-layout__doc-meta {
+  display: none !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__identity {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.45rem !important;
+  min-width: 0 !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__history-controls {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__icon,
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__copy p,
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__copy h1 {
+  display: none !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__doc-meta {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  min-width: 0 !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__doc-meta strong {
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  color: var(--hw-text) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__doc-meta small {
+  font-size: 0.58rem !important;
+  color: #787b78 !important;
+  font-family: var(--font-mono) !important;
+  white-space: nowrap !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__center-title {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: #d4d6d4 !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 0.4rem !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__back {
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+}
+
+.has-active-session:not(:has(.workspace-shell)) > .tool-layout__header .tool-layout__back svg {
+  width: 12px !important;
+  height: 12px !important;
 }
 
 .workspace-shell .workspace-command-bar {
   min-height: 28px !important;
   height: 28px !important;
   padding: 0 0.5rem !important;
-  background: #141514 !important;
+  background: var(--hw-surface-deep) !important;
   border-bottom: 1px solid var(--hw-border) !important;
-  display: flex !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
   align-items: center !important;
-  justify-content: space-between !important;
   box-shadow: none !important;
 }
 
-.workspace-shell .workspace-command-bar .workspace-icon-button {
+.workspace-shell .workspace-command-bar .workspace-icon-button,
+.tool-layout__history-controls .workspace-icon-button {
   width: 20px !important;
   height: 20px !important;
   min-width: 20px !important;
+  min-height: 20px !important;
   padding: 0 !important;
-  border-radius: 2px !important;
+  border-radius: 0 !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-surface) !important;
+}
+
+.workspace-shell .workspace-command-bar .workspace-icon-button:disabled,
+.tool-layout__history-controls .workspace-icon-button:disabled {
+  opacity: 0.35 !important;
+  cursor: default !important;
 }
 
 .workspace-shell .workspace-command-bar .workspace-document-mark {
@@ -200,18 +308,120 @@
   display: none !important;
 }
 
+/* Ultra-compact Mode Switcher inside Title Bar */
+.workspace-command-bar .tool-mode-switcher,
+.has-active-session > .tool-layout__header .tool-mode-switcher {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 1px !important;
+  gap: 1px !important;
+  border-radius: 0 !important;
+  border: 1px solid var(--hw-border) !important;
+  background: var(--hw-bg) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.workspace-command-bar .tool-mode-switcher button,
+.has-active-session > .tool-layout__header .tool-mode-switcher button {
+  height: 16px !important;
+  min-height: 16px !important;
+  padding: 0 0.45rem !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.6rem !important;
+  font-weight: 600 !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  line-height: 1 !important;
+}
+
+.workspace-command-bar .tool-mode-switcher button[aria-pressed="true"],
+.has-active-session > .tool-layout__header .tool-mode-switcher button[aria-pressed="true"] {
+  background: var(--hw-text) !important;
+  color: var(--hw-bg) !important;
+  font-weight: 700 !important;
+}
+
+/* Compact Action CTA in Title Bar */
+.workspace-command-bar .image-queue-action-btn {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 0.55rem !important;
+  font-size: 0.62rem !important;
+  border-radius: 0 !important;
+}
+
 /* Thin Secondary Command Ribbons */
-.workspace-command-bar,
 .pdf-organizer__commandbar,
 .pdf-editor__toolbar,
 .markdown-editor__header,
 .markdown-editor__formatting,
-.markdown-editor__status {
+.markdown-editor__status,
+.image-filebar,
+.audio-editor-panel__filebar {
   min-height: 36px !important;
-  background: #151615 !important;
+  background: var(--hw-bg) !important;
   border-color: var(--hw-border) !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+}
+
+/* Centralize ALL Legacy Hardcoded Blue-Slate / Zinc Hex Colors to Matte Hardware Tokens */
+[class*="bg-[#111216]"],
+[class*="bg-[#090a0d]"],
+[class*="bg-[#15161a]"],
+[class*="bg-[#141514]"],
+.video-preview-workspace,
+.video-source-preview,
+.audio-editor-frame__main,
+.pdf-editor-frame__main,
+.audio-editor-frame__preview,
+.pdf-editor-frame__preview,
+.audio-result-track,
+.video-processing-overlay {
+  background-color: var(--hw-bg) !important;
+  background-image: none !important;
+}
+
+[class*="bg-[#18191e]"],
+[class*="bg-[#17181c]"],
+[class*="bg-[#17181d]"],
+[class*="bg-[#16171b]"],
+[class*="bg-[#18181b]"],
+[class*="bg-[#171817]"],
+[class*="bg-[#181918]"],
+.audio-editor-frame__sidebar,
+.pdf-editor-frame__sidebar,
+.audio-result-summary,
+.image-queue-rail,
+.poster-preview-footer,
+.trim-gallery-container {
+  background-color: var(--hw-surface) !important;
+  border-color: var(--hw-border) !important;
+}
+
+[class*="bg-[#202228]"],
+[class*="bg-[#24262c]"],
+[class*="bg-[#22242a]"],
+[class*="bg-[#1b1c1b]"] {
+  background-color: var(--hw-surface-elevated) !important;
+  border-color: var(--hw-border) !important;
+}
+
+/* Enforce Sharp 0px Architectural Geometry Across All Workbenches, Cards & Panels */
+.has-active-session,
+.has-active-session [class*="rounded-"],
+.workspace-shell,
+.workspace-shell [class*="rounded-"],
+.pdf-organizer [class*="rounded-"],
+.pdf-editor [class*="rounded-"],
+.markdown-editor,
+.markdown-editor [class*="rounded-"],
+.result-hero-deck,
+.process-card,
+.pdf-export-result,
+.video-result-stage {
+  border-radius: 0 !important;
 }
 
 /* Eliminate ALL Remaining Blue-Slate / Rogue Backgrounds across PDF, Markdown & Image Stages */
@@ -1264,43 +1474,8 @@
 /* ═══════════════════════════════════════════════════════════════════════
    DYNAMIC ANIMATED SCROLL RULER & ACTIVE SECTION LABEL
    ═══════════════════════════════════════════════════════════════════════ */
-.artcraft-ruler__active-indicator {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.65rem;
-  background: #181918;
-  border: 1px solid var(--hw-border-strong);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-}
-
-.artcraft-ruler__active-index {
-  font-family: var(--font-pixel);
-  font-size: 0.65rem;
-  color: #ff4d2e;
-}
-
-.artcraft-ruler__active-label {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #ffffff;
-}
-
 .artcraft-ruler__ticks span.is-passed {
   background: #2ce583 !important;
-  opacity: 0.85;
-}
-
-.artcraft-ruler__nav-num {
-  font-family: var(--font-pixel);
-  font-size: 0.55rem;
-  margin-right: 0.35rem;
-  opacity: 0.5;
-}
-
-.artcraft-ruler__nav button.is-active .artcraft-ruler__nav-num {
-  opacity: 1;
-  color: #2ce583;
+  opacity: 0.95;
+  box-shadow: 0 0 6px rgba(44, 229, 131, 0.4);
 }
