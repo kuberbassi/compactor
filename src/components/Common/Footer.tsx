@@ -109,16 +109,16 @@ export function Footer({ onNavigate }: FooterProps) {
       <div className="footer-v2__giant-watermark" aria-hidden="true">
         <StrokeText
           text="COMPACTOR"
-          strokeColor="rgba(255, 255, 255, 0.14)"
-          fillColor="rgba(255, 255, 255, 0.035)"
+          strokeColor="rgba(255, 255, 255, 0.16)"
+          fillColor="rgba(255, 255, 255, 0.045)"
           strokeWidth={2}
-          drawDuration={1.8}
-          fillDelay={0.45}
+          drawDuration={1.4}
+          fillDelay={0.3}
           fontSize={280}
           fontWeight={900}
           fontFamily="Inter, system-ui, sans-serif"
           letterSpacing={-8}
-          trigger="scroll"
+          trigger="mount"
           fillMode="wipe"
           className="footer-v2__giant-stroke"
         />

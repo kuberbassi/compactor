@@ -543,6 +543,50 @@
 }
 
 /* Architectural Vertical-Cell Top Bar Chrome */
+#simple-nav .app-nav__brand,
+#simple-nav .brand-lockup {
+  height: 100% !important;
+  padding: 0 1.15rem !important;
+  border-right: 1px solid var(--hw-border) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  border-radius: 0 !important;
+}
+
+#simple-nav nav {
+  height: 100% !important;
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+}
+
+#simple-nav nav > div {
+  height: 100% !important;
+  display: flex !important;
+  align-items: stretch !important;
+}
+
+#simple-nav nav > div > button {
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 1rem !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-right: 1px solid var(--hw-border) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.7rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: #a8aba8 !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+#simple-nav nav > div > button:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #ffffff !important;
+}
+
 #simple-nav .nav-actions {
   height: 100%;
   display: flex;
@@ -2051,6 +2095,36 @@
   padding-top: 3rem !important;
   padding-bottom: 3rem !important;
   margin-top: 0 !important;
+}
+
+.dashboard-v2__recent {
+  margin-top: 0 !important;
+  margin-bottom: 2.5rem !important;
+  gap: 0.5rem !important;
+}
+
+.dashboard-v2__recent > span {
+  font-family: var(--font-mono) !important;
+  font-size: 0.64rem !important;
+  letter-spacing: 0.1em !important;
+  color: #7c807c !important;
+}
+
+.dashboard-v2__recent button {
+  border-radius: 2px !important;
+  border: 1px solid var(--hw-border) !important;
+  background: #181918 !important;
+  color: #c8cbc8 !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  padding: 0.45rem 0.8rem !important;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.dashboard-v2__recent button:hover {
+  border-color: var(--hw-border-strong) !important;
+  background: #232523 !important;
+  color: #ffffff !important;
 }
 
 /* ── Next-Level Spacious Upload Workbench & Dimmed CursorGrid Stage ── */

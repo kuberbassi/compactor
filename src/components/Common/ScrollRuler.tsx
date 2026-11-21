@@ -15,20 +15,15 @@ export function ScrollRuler() {
 
   useEffect(() => {
     const computePositions = () => {
-      const totalHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const raw = SECTIONS.map((sec, idx) => {
         if (idx === 0) return 0.02;
         if (idx === SECTIONS.length - 1) return 0.98;
         const el = document.getElementById(sec.id);
         if (!el) return idx / (SECTIONS.length - 1);
         const top = el.getBoundingClientRect().top + window.scrollY;
-        return Math.min(0.86, Math.max(0.14, top / totalHeight));
+        return Math.min(0.88, Math.max(0.12, top / docHeight));
       });
-      // Enforce minimum 14% vertical gap so labels never collide
-      for (let i = 1; i < raw.length - 1; i++) {
-        raw[i] = Math.max(raw[i], raw[i - 1] + 0.14);
-        raw[i] = Math.min(raw[i], 0.84 - (raw.length - 2 - i) * 0.14);
-      }
       setSectionPositions(raw);
     };
 
