@@ -158,6 +158,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     loadSetting('compactor_image_remove_metadata', true)
   );
   const [activeTab, setActiveTab] = useState<TabId>(() => normalizeImageTab(initialTab));
+  const [cropMode, setCropMode] = useState<boolean>(initialTab === 'crop');
+  const [isPanning, setIsPanning] = useState<boolean>(false);
   const [pdfFilter, setPdfFilter] = useState<PdfImageFilter>('smart-scan');
   const [pdfOrientation, setPdfOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [pdfPageSize, setPdfPageSize] = useState<'fit' | 'a4' | 'letter'>('fit');
@@ -177,6 +179,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
   useEffect(() => {
     setActiveTab(normalizeImageTab(initialTab));
+    setCropMode(initialTab === 'crop');
   }, [initialTab]);
 
   // Canvas encoding does not expose granular progress for one image. Keep the
@@ -288,6 +291,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const applyImmediateCrop = async () => {
     updateSetting('cropApplied', true);
     setCropApplied(true);
+    setCropMode(false);
   };
 
   const revertImmediateCrop = () => {
@@ -304,6 +308,30 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     setCropHeightPct(100);
     setCropAspect('none');
     setCropApplied(false);
+    setCropMode(false);
+  };
+
+  const handleViewportPanStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || cropMode) return;
+    const viewport = previewViewportRef.current;
+    if (!viewport) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initScrollLeft = viewport.scrollLeft;
+    const initScrollTop = viewport.scrollTop;
+    setIsPanning(true);
+
+    const onMove = (moveEvent: MouseEvent) => {
+      viewport.scrollLeft = initScrollLeft - (moveEvent.clientX - startX);
+      viewport.scrollTop = initScrollTop - (moveEvent.clientY - startY);
+    };
+    const onUp = () => {
+      setIsPanning(false);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
   };
 
   const measureImage = () => {
@@ -968,6 +996,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 measureImage={measureImage}
                 displayGrid={displayGrid}
                 setDisplayGrid={setDisplayGrid}
+                cropMode={cropMode}
+                setCropMode={setCropMode}
                 applyImmediateCrop={applyImmediateCrop}
                 revertImmediateCrop={revertImmediateCrop}
                 pdfFilter={pdfFilter}
@@ -982,7 +1012,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             ),
           })) : undefined}
           activeRibbonTab={activeTab}
-          onRibbonTabChange={(id) => setActiveTab(id as TabId)}
+          onRibbonTabChange={(id) => {
+            setActiveTab(id as TabId);
+            if (id !== 'transform') setCropMode(false);
+          }}
         >
         <div className={`image-workbench image-workbench--ribbon ${results.length > 0 && !processing ? 'is-results' : ''}`}>
 
@@ -995,8 +1028,13 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             <input ref={addMoreRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { handleFilesSelected(Array.from(e.target.files || [])); e.target.value = ''; }} />
 
             {/* Image preview and bottom horizontal queue strip */}
-            <div className="image-editor-stage image-editor-stage--ribbon">
-            <div ref={previewViewportRef} className="image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative">
+            <div className="image-editor-stage image-editor-stage--ribbon relative">
+            <div className="relative flex-1 min-h-0 flex overflow-hidden">
+            <div
+              ref={previewViewportRef}
+              onMouseDown={handleViewportPanStart}
+              className={`image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative ${cropMode ? '' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+            >
                {activeIndex !== null && previewUrls[activeIndex] ? (
                 <div
                   className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center"
@@ -1057,7 +1095,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                     ))}
 
                     {/* Manual visual crop bounding box overlay */}
-                    {activeTab === 'crop' && imageRect && !cropApplied && (
+                    {activeTab === 'transform' && cropMode && imageRect && !cropApplied && (
                     <div 
                       ref={cropOverlayRef}
                       className="absolute border-2 border-white opacity-100 pointer-events-auto"
@@ -1066,10 +1104,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         top: `${cropTopPct}%`,
                         width: `${cropWidthPct}%`,
                         height: `${cropHeightPct}%`,
-                        boxShadow: activeTab === 'crop' ? '0 0 0 9999px rgba(4,6,8,0.75)' : 'none',
+                        boxShadow: '0 0 0 9999px rgba(4,6,8,0.75)',
                         zIndex: 20
                       }}
-                      onMouseDown={activeTab === 'crop' ? (e) => startDrag(e, 'move') : undefined}
+                      onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'move'); }}
                     >
                       {/* Rule of Thirds Grid Overlay */}
                       {displayGrid && (
@@ -1084,18 +1122,16 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                       )}
 
                       {/* Manual Drag Handles */}
-                      {activeTab === 'crop' && (
-                        <>
-                          {/* Corner NW */}
-                          <div className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'nw'); }} />
-                          {/* Corner NE */}
-                          <div className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'ne'); }} />
-                          {/* Corner SW */}
-                          <div className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'sw'); }} />
-                          {/* Corner SE */}
-                          <div className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'se'); }} />
-                        </>
-                      )}
+                      <>
+                        {/* Corner NW */}
+                        <div className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'nw'); }} />
+                        {/* Corner NE */}
+                        <div className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'ne'); }} />
+                        {/* Corner SW */}
+                        <div className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'sw'); }} />
+                        {/* Corner SE */}
+                        <div className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'se'); }} />
+                      </>
                     </div>
                     )}
 
@@ -1171,7 +1207,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 </div>
               )}
 
-              {/* Floating Zoom Capsule at Bottom-Right of Workspace Canvas */}
+            </div>
+              {/* Floating Zoom Capsule Locked at Bottom-Right of Non-Scrolling Stage */}
               <div className="workspace-floating-zoom">
                 <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} />
               </div>

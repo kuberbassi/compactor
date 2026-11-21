@@ -44,6 +44,8 @@ export interface ImageSidebarControlsProps {
   measureImage: () => void;
   displayGrid: boolean;
   setDisplayGrid: (val: boolean) => void;
+  cropMode: boolean;
+  setCropMode: (val: boolean) => void;
   applyImmediateCrop: () => void;
   revertImmediateCrop: () => void;
   pdfFilter: 'original' | 'smart-scan' | 'whiteboard' | 'bw' | 'vibrant';
@@ -77,6 +79,8 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   measureImage,
   displayGrid,
   setDisplayGrid,
+  cropMode,
+  setCropMode,
   applyImmediateCrop,
   revertImmediateCrop,
   pdfFilter, setPdfFilter, pdfOrientation, setPdfOrientation,
@@ -299,19 +303,19 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
           </div>
         )}
 
-        {/* ── TRANSFORM TAB (RESIZE + ROTATE + MIRROR) ── */}
+        {/* ── TRANSFORM TAB (RESIZE + ROTATE + MIRROR + CROP) ── */}
         {activeTab === 'transform' && (
           <div className="ribbon-toolbar-row">
             <div className="ribbon-group">
-              <span className="ribbon-group__label">W</span>
+              <span className="ribbon-group__label">Size</span>
               <Input
                 type="number"
-                placeholder="1920"
+                placeholder="W"
                 value={maxWidth}
                 onChange={e => handleWidthChange(e.target.value)}
-                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
+                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
               />
-              <WarmTooltip content={aspectRatioLocked ? 'Lock aspect ratio (On)' : 'Unlock aspect ratio'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
@@ -321,33 +325,39 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 </button>
               </WarmTooltip>
-              <span className="ribbon-group__label">H</span>
               <Input
                 type="number"
-                placeholder="1080"
+                placeholder="H"
                 value={maxHeight}
                 onChange={e => handleHeightChange(e.target.value)}
-                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
+                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
               />
-            </div>
-
-            {origWidth > 0 && (
-              <div className="ribbon-group">
-                {[25, 50, 75, 100].map(pct => (
-                  <button
-                    key={pct}
-                    type="button"
-                    onClick={() => {
+              {origWidth > 0 && (
+                <div className="w-24">
+                  <GlideSelect
+                    value={String(Math.round(((parseInt(maxWidth || String(origWidth), 10) || origWidth) / origWidth) * 100))}
+                    onChange={(val) => {
+                      const pct = parseInt(val || '100', 10);
                       updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
                       updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
                     }}
-                    className="h-7 px-2 text-[11px] font-mono border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
-                  >
-                    {pct}%
-                  </button>
-                ))}
-              </div>
-            )}
+                    options={[
+                      { value: '100', label: '100%' },
+                      { value: '75', label: '75%' },
+                      { value: '50', label: '50%' },
+                      { value: '25', label: '25%' },
+                    ]}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+              )}
+            </div>
 
             <span className="ribbon-divider" />
 
@@ -373,14 +383,14 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   <RotateCw className="w-3.5 h-3.5" />
                 </button>
               </WarmTooltip>
-              <div className="w-36">
+              <div className="w-28">
                 <GlideSelect
                   value={rotation.toString()}
                   onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
                   options={[
-                    { value: '0', label: '0° - None' },
+                    { value: '0', label: '0°' },
                     { value: '90', label: '90° CW' },
-                    { value: '180', label: '180° Flip' },
+                    { value: '180', label: '180°' },
                     { value: '270', label: '270° CCW' },
                   ]}
                   surfaceColor="#181918"
@@ -397,7 +407,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Mirror</span>
               <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                 <button
                   type="button"
@@ -421,170 +430,152 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 </button>
               </WarmTooltip>
             </div>
-          </div>
-        )}
 
-        {/* ── CROP TAB ── */}
-        {activeTab === 'crop' && (
-          <div className="ribbon-toolbar-row">
+            <span className="ribbon-divider" />
+
+            {/* 3-State Crop Tool: 1) Crop -> 2) Apply Crop -> 3) Revert Crop */}
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Aspect Ratio</span>
-              <div className="w-40">
-                <GlideSelect
-                  value={cropAspect}
-                  onChange={val => {
-                    const activeVal = val ?? 'none';
-                    updateSetting('cropAspect', activeVal);
-                    let ratio = 1;
-                    if (activeVal === '1:1') ratio = 1;
-                    else if (activeVal === '16:9') ratio = 16 / 9;
-                    else if (activeVal === '4:3') ratio = 4 / 3;
-                    else if (activeVal === '3:2') ratio = 3 / 2;
-                    else if (activeVal === '5:4') ratio = 5 / 4;
+              {cropApplied ? (
+                <button
+                  type="button"
+                  onClick={revertImmediateCrop}
+                  className="h-7 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Revert Crop</span>
+                </button>
+              ) : cropMode ? (
+                <>
+                  <div className="w-32">
+                    <GlideSelect
+                      value={cropAspect}
+                      onChange={val => {
+                        const activeVal = val ?? 'none';
+                        updateSetting('cropAspect', activeVal);
+                        let ratio = 1;
+                        if (activeVal === '1:1') ratio = 1;
+                        else if (activeVal === '16:9') ratio = 16 / 9;
+                        else if (activeVal === '4:3') ratio = 4 / 3;
+                        else if (activeVal === '3:2') ratio = 3 / 2;
+                        else if (activeVal === '5:4') ratio = 5 / 4;
 
-                    if (activeVal !== 'none' && activeVal !== 'full') {
-                      const currentImgW = activeSettings?.origWidth || origWidth || 100;
-                      const currentImgH = activeSettings?.origHeight || origHeight || 100;
-                      let newW = 100;
-                      let newH = 100;
-                      if (currentImgW / currentImgH > ratio) {
-                        newH = 80;
-                        newW = (ratio * currentImgH * 80) / currentImgW;
-                      } else {
-                        newW = 80;
-                        newH = (currentImgW * 80) / (ratio * currentImgH);
-                      }
-                      updateSetting('cropWidthPct', newW);
-                      updateSetting('cropHeightPct', newH);
-                      updateSetting('cropLeftPct', (100 - newW) / 2);
-                      updateSetting('cropTopPct', (100 - newH) / 2);
-                      setCropWidthPct(newW);
-                      setCropHeightPct(newH);
-                      setCropLeftPct((100 - newW) / 2);
-                      setCropTopPct((100 - newH) / 2);
-                    } else if (activeVal === 'full') {
-                      updateSetting('cropWidthPct', 100);
-                      updateSetting('cropHeightPct', 100);
-                      updateSetting('cropLeftPct', 0);
-                      updateSetting('cropTopPct', 0);
-                      setCropWidthPct(100);
-                      setCropHeightPct(100);
-                      setCropLeftPct(0);
-                      setCropTopPct(0);
-                    }
+                        if (activeVal !== 'none' && activeVal !== 'full') {
+                          const currentImgW = activeSettings?.origWidth || origWidth || 100;
+                          const currentImgH = activeSettings?.origHeight || origHeight || 100;
+                          let newW = 100;
+                          let newH = 100;
+                          if (currentImgW / currentImgH > ratio) {
+                            newH = 80;
+                            newW = (ratio * currentImgH * 80) / currentImgW;
+                          } else {
+                            newW = 80;
+                            newH = (currentImgW * 80) / (ratio * currentImgH);
+                          }
+                          updateSetting('cropWidthPct', newW);
+                          updateSetting('cropHeightPct', newH);
+                          updateSetting('cropLeftPct', (100 - newW) / 2);
+                          updateSetting('cropTopPct', (100 - newH) / 2);
+                          setCropWidthPct(newW);
+                          setCropHeightPct(newH);
+                          setCropLeftPct((100 - newW) / 2);
+                          setCropTopPct((100 - newH) / 2);
+                        } else if (activeVal === 'full') {
+                          updateSetting('cropWidthPct', 100);
+                          updateSetting('cropHeightPct', 100);
+                          updateSetting('cropLeftPct', 0);
+                          updateSetting('cropTopPct', 0);
+                          setCropWidthPct(100);
+                          setCropHeightPct(100);
+                          setCropLeftPct(0);
+                          setCropTopPct(0);
+                        }
+                      }}
+                      options={[
+                        { value: 'none', label: 'Free' },
+                        { value: 'full', label: 'Full' },
+                        { value: '1:1', label: '1:1' },
+                        { value: '16:9', label: '16:9' },
+                        { value: '4:3', label: '4:3' },
+                        { value: '3:2', label: '3:2' },
+                        { value: '5:4', label: '5:4' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                  <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => setDisplayGrid(!displayGrid)}
+                      className={`ribbon-icon-btn ${displayGrid ? 'is-active' : ''}`}
+                      aria-label="Display grid"
+                    >
+                      <Grid className="w-3.5 h-3.5" />
+                    </button>
+                  </WarmTooltip>
+                  <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (imageRef.current) {
+                          const bounds = detectDocumentContours(imageRef.current);
+                          if (bounds) {
+                            updateSetting('cropLeftPct', bounds.left);
+                            updateSetting('cropTopPct', bounds.top);
+                            updateSetting('cropWidthPct', bounds.width);
+                            updateSetting('cropHeightPct', bounds.height);
+                            setCropLeftPct(bounds.left);
+                            setCropTopPct(bounds.top);
+                            setCropWidthPct(bounds.width);
+                            setCropHeightPct(bounds.height);
+                            updateSetting('cropApplied', true);
+                            setCropApplied(true);
+                            setCropMode(false);
+                            setTimeout(measureImage, 80);
+                          }
+                        }
+                      }}
+                      className="ribbon-icon-btn"
+                      aria-label="Auto detect document borders"
+                    >
+                      <Scan className="w-3.5 h-3.5" />
+                    </button>
+                  </WarmTooltip>
+                  <button
+                    type="button"
+                    onClick={applyImmediateCrop}
+                    className="h-7 px-3 bg-white hover:bg-zinc-200 text-zinc-950 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Crop className="w-3.5 h-3.5" />
+                    <span>Apply Crop</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCropMode(false)}
+                    className="ribbon-action-btn"
+                  >
+                    <span>Cancel</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCropMode(true);
+                    setTimeout(measureImage, 60);
                   }}
-                  options={[
-                    { value: 'none', label: 'Custom (Free)' },
-                    { value: 'full', label: 'Full (Original)' },
-                    { value: '1:1', label: 'Square (1:1)' },
-                    { value: '16:9', label: '16:9 Widescreen' },
-                    { value: '4:3', label: '4:3 Standard' },
-                    { value: '3:2', label: '3:2 Photo' },
-                    { value: '5:4', label: '5:4 Print' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
+                  className="ribbon-action-btn"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Crop</span>
+                </button>
+              )}
             </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">W</span>
-              <Input
-                type="number"
-                value={Math.round((cropWidthPct / 100) * (activeSettings?.origWidth || origWidth))}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  const maxW = activeSettings?.origWidth || origWidth;
-                  if (!isNaN(val) && val > 0 && maxW > 0) {
-                    const pct = Math.min(100 - cropLeftPct, (val / maxW) * 100);
-                    updateSetting('cropWidthPct', pct);
-                  }
-                }}
-                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
-              />
-              <span className="ribbon-group__label">H</span>
-              <Input
-                type="number"
-                value={Math.round((cropHeightPct / 100) * (activeSettings?.origHeight || origHeight))}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  const maxH = activeSettings?.origHeight || origHeight;
-                  if (!isNaN(val) && val > 0 && maxH > 0) {
-                    const pct = Math.min(100 - cropTopPct, (val / maxH) * 100);
-                    updateSetting('cropHeightPct', pct);
-                  }
-                }}
-                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
-              />
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => setDisplayGrid(!displayGrid)}
-                className={`ribbon-icon-btn ${displayGrid ? 'is-active' : ''}`}
-                aria-label="Display grid"
-              >
-                <Grid className="w-3.5 h-3.5" />
-              </button>
-            </WarmTooltip>
-
-            <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (imageRef.current) {
-                    const bounds = detectDocumentContours(imageRef.current);
-                    if (bounds) {
-                      updateSetting('cropLeftPct', bounds.left);
-                      updateSetting('cropTopPct', bounds.top);
-                      updateSetting('cropWidthPct', bounds.width);
-                      updateSetting('cropHeightPct', bounds.height);
-                      setCropLeftPct(bounds.left);
-                      setCropTopPct(bounds.top);
-                      setCropWidthPct(bounds.width);
-                      setCropHeightPct(bounds.height);
-                      updateSetting('cropApplied', true);
-                      setCropApplied(true);
-                      setTimeout(measureImage, 80);
-                    }
-                  }
-                }}
-                className="ribbon-action-btn"
-              >
-                <Scan className="w-3.5 h-3.5" />
-                <span>Auto Detect</span>
-              </button>
-            </WarmTooltip>
-
-            {cropApplied ? (
-              <button
-                type="button"
-                onClick={revertImmediateCrop}
-                className="h-7 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-mono font-bold text-xs cursor-pointer"
-              >
-                Revert Crop
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={applyImmediateCrop}
-                className="h-7 px-3 bg-white hover:bg-zinc-200 text-zinc-950 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Crop className="w-3.5 h-3.5" />
-                <span>Apply Crop</span>
-              </button>
-            )}
           </div>
         )}
 

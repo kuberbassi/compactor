@@ -1,7 +1,6 @@
 import type { BlurRegion } from '../../utils/faceDetection';
 import { 
   Sliders,
-  Crop as CropIcon, 
   Expand as ResizeIcon, 
   Palette as FilterIcon, 
   FileText as PdfIcon,
@@ -46,17 +45,16 @@ export interface FileSettings {
 export const IMAGE_TABS = [
   { id: 'compress',    label: 'Compress & Convert', Icon: Sliders },
   { id: 'transform',   label: 'Transform',          Icon: ResizeIcon },
-  { id: 'crop',        label: 'Crop',               Icon: CropIcon },
   { id: 'filter',      label: 'Filters',            Icon: FilterIcon },
   { id: 'watermark',   label: 'Watermark',          Icon: WatermarkIcon },
   { id: 'image-to-pdf', label: 'To PDF',            Icon: PdfIcon },
 ] as const;
 
 export type ImageTabId = typeof IMAGE_TABS[number]['id'];
-export type LegacyImageTabId = ImageTabId | 'resize' | 'mirror' | 'rotate' | 'format';
+export type LegacyImageTabId = ImageTabId | 'resize' | 'crop' | 'mirror' | 'rotate' | 'format';
 
 export function normalizeImageTab(tab?: LegacyImageTabId): ImageTabId {
-  if (tab === 'resize' || tab === 'mirror' || tab === 'rotate') return 'transform';
+  if (tab === 'resize' || tab === 'crop' || tab === 'mirror' || tab === 'rotate') return 'transform';
   if (tab === 'format') return 'compress';
   return tab ?? 'compress';
 }
