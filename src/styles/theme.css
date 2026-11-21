@@ -631,12 +631,13 @@
 .dashboard-v2__grid .tool-card-v2 {
   border: 0 !important;
   border-radius: 0 !important;
-  background: #151615 !important;
+  background: rgba(21, 22, 21, 0.84) !important;
+  backdrop-filter: blur(2px);
   min-height: 16.5rem;
 }
 
 .dashboard-v2__grid .tool-card-v2:hover {
-  background: #1c1d1c !important;
+  background: rgba(28, 29, 28, 0.94) !important;
   box-shadow: none !important;
 }
 
@@ -1613,13 +1614,19 @@
 }
 
 /* Dimmed Interactive CursorGrid Background Stage (Non-Hero Sections) */
+.dashboard-v2__hero {
+  position: relative;
+  z-index: 2;
+  background: #151615 !important;
+}
+
 .dashboard-v2__nonhero-stage {
   position: relative;
-  overflow: hidden;
+  z-index: 1;
 }
 
 .dashboard-v2__cursor-bg {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
@@ -1628,6 +1635,20 @@
 .dashboard-v2__nonhero-stage > section {
   position: relative;
   z-index: 1;
+}
+
+.dashboard-v2__nonhero-stage .dashboard-v2__metrics {
+  background: rgba(27, 28, 27, 0.82) !important;
+  backdrop-filter: blur(2px);
+}
+
+.dashboard-v2__nonhero-stage .dashboard-v2__privacy {
+  background: rgba(27, 28, 27, 0.86) !important;
+  backdrop-filter: blur(2px);
+}
+
+.footer-v2--bench {
+  z-index: 2;
 }
 
 /* Guarantee embedded workspace command bar (title bar with undo/redo, mode switch, back) is ALWAYS visible */

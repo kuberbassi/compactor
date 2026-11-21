@@ -86,18 +86,18 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
     <div className="dashboard-v2__nonhero-stage">
       <div className="dashboard-v2__cursor-bg" aria-hidden="true">
         <CursorGrid
-          cellSize={56}
+          cellSize={52}
           color="#ff4d2e"
           gridColor="#ffffff"
-          radius={180}
+          radius={190}
           falloff="smooth"
           highlight="area"
           gridStyle="lines"
-          gridOpacity={0.045}
-          maxOpacity={0.22}
-          fillOpacity={0.03}
-          spotlight={0.2}
-          edgeFade={0.12}
+          gridOpacity={0.12}
+          maxOpacity={0.48}
+          fillOpacity={0.07}
+          spotlight={0.35}
+          edgeFade={0}
           intro={false}
         />
       </div>
