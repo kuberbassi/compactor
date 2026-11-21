@@ -57,16 +57,6 @@ const AUDIO_FORMAT_LABELS: Record<string, string> = {
   m4a: 'M4A Audio',
 };
 
-const AUDIO_BITRATE_LABELS: Record<string, string> = {
-  '64k': '64 kbps · Low',
-  '96k': '96 kbps · Medium',
-  '128k': '128 kbps · Standard',
-  '192k': '192 kbps · High quality',
-  '320k': '320 kbps · Maximum',
-};
-
-const formatFadeDuration = (seconds: number) => seconds === 0 ? 'None' : `${seconds}s`;
-
 function transposeKeyDisplay(baseKey: string | null, semitones: number): { root: string; mode: string } {
   if (!baseKey) {
     const pitchNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

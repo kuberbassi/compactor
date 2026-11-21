@@ -4,7 +4,6 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Switch } from '../../../components/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
 import GlideSelect from '../../../components/GlideSelect';
@@ -12,42 +11,6 @@ import JellyRadio from '../../../components/JellyRadio';
 import ScrubField from '../../../components/ScrubField';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
-
-const PRESET_LABELS: Record<string, string> = {
-  ultrafast: 'Ultra Fast (Lowest CPU)',
-  superfast: 'Super Fast',
-  veryfast: 'Very Fast',
-  faster: 'Faster',
-  fast: 'Fast (Standard)',
-  medium: 'Medium (Best Compression)',
-  slow: 'Slow (Max Quality)',
-};
-
-const SCALE_LABELS: Record<string, string> = {
-  'no-scale': 'Original Resolution (100%)',
-  'original': 'Original Resolution (100%)',
-  '1920:1080': '1080p Full HD (1920 × 1080)',
-  '1280:720': '720p HD (1280 × 720)',
-  '854:480': '480p SD (854 × 480)',
-  '640:360': '360p Low (640 × 360)',
-  'iw/2:ih/2': '50% Half Dimensions',
-};
-
-const GIF_SCALE_LABELS: Record<string, string> = {
-  'no-scale': '480 px wide (Recommended)',
-  'original': '480 px wide (Recommended)',
-  '1920:1080': '1920 px wide (Very large file)',
-  '1280:720': '1280 px wide',
-  '854:480': '854 px wide',
-  '640:360': '640 px wide',
-  'iw/2:ih/2': '50% width',
-};
-
-const AUDIO_BITRATE_LABELS: Record<string, string> = {
-  '320k': '320 kbps (High Fidelity)',
-  '192k': '192 kbps (Standard)',
-  '128k': '128 kbps (Compact)',
-};
 
 export interface VideoSettingsPanelProps {
   activeTab: VideoTabId;

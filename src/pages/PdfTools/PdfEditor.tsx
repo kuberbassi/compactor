@@ -19,7 +19,6 @@ import { ExportNotice } from '../../components/Common/ExportNotice';
 import { getAutoSignatureFontSize, getAutoStampFontSize, getClosestPageIndex, getTargetPageIndexes, getWatermarkPatternPositions, togglePageEffect, readPdfEditorPreferences, getCanvasCoords, drawWrappedText, PDF_EDITOR_PREFERENCES_KEY, type PdfEditorPreferences } from '../../utils/pdfEditor';
 import type { TextContent } from 'pdfjs-dist/types/src/display/api';
 import type { PageViewport } from 'pdfjs-dist/types/src/display/page_viewport';
-import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 

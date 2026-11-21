@@ -94,16 +94,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   const [detectingFaces, setDetectingFaces] = React.useState(false);
   const [faceDetectNote, setFaceDetectNote] = React.useState<string | null>(null);
 
-  const getFormatLabel = (fmt: string) => {
-    switch (fmt) {
-      case 'image/webp': return 'WebP (Modern, compact)';
-      case 'image/jpeg': return 'JPEG (Standard photo)';
-      case 'image/jpg': return 'JPG (Standard photo)';
-      case 'image/png': return 'PNG (Lossless, transparency)';
-      default: return 'Original Format';
-    }
-  };
-
   return (
     <div className="space-y-5">
       {activeTab === 'compress' && (
