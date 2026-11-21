@@ -4,7 +4,6 @@ import { ProgressBar } from '../../components/Common/ProgressBar';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { TrimTimeline } from '../../components/Common/TrimTimeline';
 import type { TrimSegment } from '../../components/Common/TrimTimeline';
-import { WorkspaceToolNav } from '../../components/Workspace/WorkspaceControls';
 import type { WorkspaceToolItem } from '../../components/Workspace/WorkspaceControls';
 import { compressVideo, getFFmpeg, terminateFFmpeg } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';
@@ -21,8 +20,6 @@ import {
   Scissors,
   Film,
   Music,
-  PanelLeft,
-  PanelLeftClose,
   Play,
   Pause,
   Camera,
@@ -32,7 +29,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { VideoSettingsPanel, type VideoTabId } from './components/VideoSettingsPanel';
 import { VideoResultCard } from './components/VideoResultCard';
 import SlideCommit from '../../components/SlideCommit';
-import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
 
@@ -79,7 +75,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [activeTab, setActiveTab] = useState<VideoTabId>(
     initialTab ?? (currentMode === 'gif' ? 'format' : currentMode === 'to-audio' || currentMode === 'mute' ? 'audio' : 'compress')
   );
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
   useEffect(() => {
     if (!file) {
@@ -479,270 +474,96 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
       {file && !result && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
           {!processing && (
-            <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Video ribbon tabs">
-              {VIDEO_TABS.map(tab => {
-                const isSelected = activeTab === tab.id;
-                const isDisabled = extractAudio
-                  ? tab.id === 'compress' || tab.id === 'format'
-                  : createsGif && (tab.id === 'compress' || tab.id === 'audio');
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    disabled={isDisabled}
-                    aria-selected={isSelected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div className={`image-workbench flex-1 flex h-full overflow-hidden bg-[#111216] ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${processing ? 'is-processing' : ''}`}>
-            {/* ═══ LEFT SIDEBAR ═══════════════════════════════════════════════════ */}
-            <aside className={`image-workbench__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
-              {sidebarCollapsed ? (
-                /* Collapsed Icon Rail */
-                <div className="h-full flex flex-col items-center py-3 bg-[#18191e] justify-between w-full select-none">
-                  <div className="flex flex-col items-center gap-1.5 w-full px-2">
+            <>
+              <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Video ribbon tabs">
+                {VIDEO_TABS.map(tab => {
+                  const isSelected = activeTab === tab.id;
+                  const isDisabled = extractAudio
+                    ? tab.id === 'compress' || tab.id === 'format'
+                    : createsGif && (tab.id === 'compress' || tab.id === 'audio');
+                  return (
                     <button
+                      key={tab.id}
                       type="button"
-                      onClick={() => setSidebarCollapsed(false)}
-                      className="w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer mb-1"
-                      title="Expand sidebar"
+                      role="tab"
+                      disabled={isDisabled}
+                      aria-selected={isSelected}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
                     >
-                      <PanelLeft className="w-4 h-4" />
+                      {tab.label}
                     </button>
-
-                    <div className="w-6 h-[1px] bg-white/10 mb-1" />
-
-                    <WarmTooltipGroup delay={150} warmWindow={400}>
-                    <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
-                      {VIDEO_TABS.map((tab) => {
-                        const Icon = tab.Icon;
-                        const isActive = activeTab === tab.id;
-                        const isDisabled = extractAudio
-                          ? tab.id === 'compress' || tab.id === 'format'
-                          : createsGif && (tab.id === 'compress' || tab.id === 'audio');
-                        return (
-                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab(tab.id);
-                              setSidebarCollapsed(false);
-                            }}
-                            disabled={isDisabled}
-                            title={isDisabled ? `${tab.label} is unavailable for ${extractAudio ? 'audio-only' : 'GIF'} export` : `${tab.label} Settings`}
-                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative group ${
-                              isActive
-                                ? 'bg-white text-zinc-950 font-bold shadow-md'
-                                : 'text-zinc-400 hover:text-white hover:bg-white/10'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </button>
-                          </WarmTooltip>
-                        );
-                      })}
-                    </div>
-                    </WarmTooltipGroup>
-                  </div>
-
-                  <div className="pt-2 border-t border-white/10 w-full flex justify-center px-2">
-                    <button
-                      type="button"
-                      onClick={startCompression}
-                      disabled={processing || exceedsBrowserProcessingLimit}
-                      title={getActionButtonText()}
-                      className="w-9 h-9 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 flex items-center justify-center shadow-md cursor-pointer transition-all hover:scale-105 active:scale-95 group relative font-bold disabled:opacity-50"
-                    >
-                      <span className="text-sm leading-none font-black">→</span>
-                      <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                        {getActionButtonText()}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Expanded Compact Sidebar */
-                <div className="h-full flex flex-col min-h-0 bg-[#18191e]">
-                  <div className="h-11 px-4 border-b border-white/10 flex items-center justify-between bg-transparent shrink-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-white">Video Controls</span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-lg bg-white/10 text-zinc-300 font-mono">
-                        {getFileFormatLabel(file)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSidebarCollapsed(true)}
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                      title="Collapse to icon rail"
-                    >
-                      <PanelLeftClose className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <WorkspaceToolNav
-                    items={VIDEO_TABS}
-                    activeId={activeTab}
-                    onChange={setActiveTab}
-                    label="Video settings"
-                    disabledIds={extractAudio ? ['compress', 'format'] : createsGif ? ['compress', 'audio'] : []}
-                  />
-
-                  <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-                    <VideoSettingsPanel
-                      activeTab={activeTab}
-                      file={file}
-                      mode={mode}
-                      currentMode={currentMode}
-                      sourceIsGif={sourceIsGif}
-                      createsGif={createsGif}
-                      videoDuration={videoDuration}
-                      enableTrim={enableTrim}
-                      setEnableTrim={setEnableTrim}
-                      compressionPreset={compressionPreset}
-                      applyCompressionPreset={applyCompressionPreset}
-                      removeMetadata={removeMetadata}
-                      setRemoveMetadata={setRemoveMetadata}
-                      audioFormat={audioFormat}
-                      setAudioFormat={setAudioFormat}
-                      audioBitrate={audioBitrate}
-                      setAudioBitrate={setAudioBitrate}
-                      gifFps={gifFps}
-                      setGifFps={setGifFps}
-                      scale={scale}
-                      setScale={setScale}
-                      format={format}
-                      setFormat={(value) => {
-                        setFormat(value);
-                        if (value === 'gif') setExtractAudio(false);
-                      }}
-                      targetPreset={targetPreset}
-                      setTargetPreset={setTargetPreset}
-                      crf={crf}
-                      setCrf={setCrf}
-                      showAdvanced={showAdvanced}
-                      setShowAdvanced={setShowAdvanced}
-                      preset={preset}
-                      setPreset={setPreset}
-                      removeAudio={removeAudio}
-                      setRemoveAudio={(value) => {
-                        setRemoveAudio(value);
-                        if (value) setExtractAudio(false);
-                      }}
-                      rotation={videoRotation}
-                      setRotation={setVideoRotation}
-                      flipH={videoFlipH}
-                      setFlipH={setVideoFlipH}
-                      flipV={videoFlipV}
-                      setFlipV={setVideoFlipV}
-                      extractAudio={extractAudio}
-                      setExtractAudio={(value) => {
-                        setExtractAudio(value);
-                        if (value) {
-                          setRemoveAudio(false);
-                          setActiveTab('audio');
-                        } else {
-                          setActiveTab('compress');
-                        }
-                      }}
-                      exceedsBrowserProcessingLimit={exceedsBrowserProcessingLimit}
-                      browserProcessingLimitLabel={formatBytes(browserProcessingLimit)}
-                    />
-                  </div>
-
-                  <div className="p-3.5 border-t border-white/10 bg-[#18191e] shrink-0">
-                    <SlideCommit
-                      label={exceedsBrowserProcessingLimit ? 'File exceeds browser limit' : getActionButtonText()}
-                      doneLabel="Processing Started"
-                      onConfirm={() => {
-                        if (!processing && !exceedsBrowserProcessingLimit) {
-                          startCompression();
-                        }
-                      }}
-                      disabled={processing || exceedsBrowserProcessingLimit}
-                      trackColor="#151615"
-                      handleColor="#ececed"
-                      successColor="#2ce583"
-                      radius={0}
-                      className="w-full font-mono text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-            </aside>
-
-            {/* ═══ MAIN VIDEO STAGE ══════════════════════════════════════════════ */}
-            <div className="image-workbench__main flex-1 flex flex-col h-full overflow-hidden bg-[#111216]">
-              {/* File info bar */}
-              <div className="image-filebar h-11 border-b border-white/10 bg-[#18191e] flex items-center px-4 gap-3 text-xs text-zinc-400 shrink-0 justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="font-bold text-white truncate max-w-[220px]">{file.name}</span>
-                  <span className="text-zinc-400 font-mono text-[11px]">{formatBytes(file.size)}</span>
-                  {videoDuration > 0 && (
-                    <span className="px-2 py-0.5 rounded-lg bg-white/10 text-[11px] font-mono font-semibold text-zinc-300">
-                      {Math.floor(videoDuration / 60)}:{Math.floor(videoDuration % 60).toString().padStart(2, '0')}
-                    </span>
-                  )}
-                </div>
-
-                {!sourceIsGif && !processing && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const v = videoRef.current;
-                        if (!v || !v.videoWidth || !v.videoHeight) return;
-                        const canvas = document.createElement('canvas');
-                        canvas.width = v.videoWidth;
-                        canvas.height = v.videoHeight;
-                        const ctx = canvas.getContext('2d');
-                        if (!ctx) return;
-                        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-                        let blob: Blob | null = null;
-                        try {
-                          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                          blob = await encodePngWithRust(imgData.data, canvas.width, canvas.height, { quality: 1.0, effort: 1, dither: false });
-                        } catch {
-                          // fallback below
-                        }
-                        if (!blob) {
-                          blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-                        }
-                        if (!blob) return;
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        const base = file.name.replace(/\.[^.]+$/, '');
-                        const sec = Math.floor(v.currentTime || 0);
-                        a.href = url;
-                        a.download = `${base}_frame_${sec}s.png`;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
-                      }}
-                      title="Save current frame as PNG"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Grab Frame</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={togglePlay}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      <span>{isPlaying ? 'Pause' : 'Play'}</span>
-                    </button>
-                  </div>
-                )}
+                  );
+                })}
               </div>
 
+              {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
+              <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Video ribbon controls">
+                <VideoSettingsPanel
+                  activeTab={activeTab}
+                  file={file}
+                  mode={mode}
+                  currentMode={currentMode}
+                  sourceIsGif={sourceIsGif}
+                  createsGif={createsGif}
+                  videoDuration={videoDuration}
+                  enableTrim={enableTrim}
+                  setEnableTrim={setEnableTrim}
+                  compressionPreset={compressionPreset}
+                  applyCompressionPreset={applyCompressionPreset}
+                  removeMetadata={removeMetadata}
+                  setRemoveMetadata={setRemoveMetadata}
+                  audioFormat={audioFormat}
+                  setAudioFormat={setAudioFormat}
+                  audioBitrate={audioBitrate}
+                  setAudioBitrate={setAudioBitrate}
+                  gifFps={gifFps}
+                  setGifFps={setGifFps}
+                  scale={scale}
+                  setScale={setScale}
+                  format={format}
+                  setFormat={(value) => {
+                    setFormat(value);
+                    if (value === 'gif') setExtractAudio(false);
+                  }}
+                  targetPreset={targetPreset}
+                  setTargetPreset={setTargetPreset}
+                  crf={crf}
+                  setCrf={setCrf}
+                  showAdvanced={showAdvanced}
+                  setShowAdvanced={setShowAdvanced}
+                  preset={preset}
+                  setPreset={setPreset}
+                  removeAudio={removeAudio}
+                  setRemoveAudio={(value) => {
+                    setRemoveAudio(value);
+                    if (value) setExtractAudio(false);
+                  }}
+                  rotation={videoRotation}
+                  setRotation={setVideoRotation}
+                  flipH={videoFlipH}
+                  setFlipH={setVideoFlipH}
+                  flipV={videoFlipV}
+                  setFlipV={setVideoFlipV}
+                  extractAudio={extractAudio}
+                  setExtractAudio={(value) => {
+                    setExtractAudio(value);
+                    if (value) {
+                      setRemoveAudio(false);
+                      setActiveTab('audio');
+                    } else {
+                      setActiveTab('compress');
+                    }
+                  }}
+                  exceedsBrowserProcessingLimit={exceedsBrowserProcessingLimit}
+                  browserProcessingLimitLabel={formatBytes(browserProcessingLimit)}
+                />
+              </div>
+            </>
+          )}
+          <div className={`image-workbench image-workbench--ribbon flex-1 flex flex-col h-full overflow-hidden bg-[#151615] ${processing ? 'is-processing' : ''}`}>
+            {/* ═══ FULL-WIDTH MAIN VIDEO STAGE ═════════════════════════════════ */}
+            <div className="image-workbench__main flex-1 flex flex-col h-full overflow-hidden bg-[#151615]">
               {/* Error banner if any */}
               {errorMessage && (
                 <div className="p-3 bg-rose-500/10 border-b border-rose-500/20 text-rose-300 text-xs flex items-center justify-between">
@@ -791,67 +612,152 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
               {/* Video Player Canvas & Trim Stage */}
               {!processing && (
-                <div className={`video-preview-workspace ${!sourceIsGif && enableTrim && videoDuration > 0 ? 'has-trim-timeline' : ''}`}>
-                  <div className="video-source-preview group">
-                    {sourceIsGif ? (
-                      <img
-                        src={previewUrl || undefined}
-                        alt={`Animated GIF preview for ${file.name}`}
-                        className="video-source-media"
-                      />
-                    ) : (
-                      <video
-                        ref={videoRef}
-                        src={previewUrl || undefined}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        onClick={togglePlay}
-                        onPlay={() => setIsPlaying(true)}
-                        onPause={() => setIsPlaying(false)}
-                        onLoadedMetadata={handleLoadedMetadata}
-                        onTimeUpdate={handleTimeUpdate}
-                        className="video-source-media cursor-pointer"
-                        style={{
-                          transform: [
-                            videoRotation ? `rotate(${videoRotation}deg)` : '',
-                            videoFlipH ? 'scaleX(-1)' : '',
-                            videoFlipV ? 'scaleY(-1)' : '',
-                          ].filter(Boolean).join(' ') || undefined,
+                <>
+                  <div className={`video-preview-workspace flex-1 min-h-0 ${!sourceIsGif && enableTrim && videoDuration > 0 ? 'has-trim-timeline' : ''}`}>
+                    <div className="video-source-preview group">
+                      {sourceIsGif ? (
+                        <img
+                          src={previewUrl || undefined}
+                          alt={`Animated GIF preview for ${file.name}`}
+                          className="video-source-media"
+                        />
+                      ) : (
+                        <video
+                          ref={videoRef}
+                          src={previewUrl || undefined}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          onClick={togglePlay}
+                          onPlay={() => setIsPlaying(true)}
+                          onPause={() => setIsPlaying(false)}
+                          onLoadedMetadata={handleLoadedMetadata}
+                          onTimeUpdate={handleTimeUpdate}
+                          className="video-source-media cursor-pointer"
+                          style={{
+                            transform: [
+                              videoRotation ? `rotate(${videoRotation}deg)` : '',
+                              videoFlipH ? 'scaleX(-1)' : '',
+                              videoFlipV ? 'scaleY(-1)' : '',
+                            ].filter(Boolean).join(' ') || undefined,
+                          }}
+                        />
+                      )}
+                      {!sourceIsGif && (
+                        <button
+                          type="button"
+                          onClick={togglePlay}
+                          className="video-preview-play"
+                          title={isPlaying ? 'Pause' : 'Play'}
+                          aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
+                        >
+                          {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Trim Timeline directly without redundant nested wrapper */}
+                    {!sourceIsGif && enableTrim && videoDuration > 0 && (
+                      <TrimTimeline
+                        className="video-trim-timeline"
+                        duration={videoDuration}
+                        currentTime={currentTime}
+                        isPlaying={isPlaying}
+                        onTogglePlay={togglePlay}
+                        onSeek={handleSeek}
+                        onChange={(segs, mode) => {
+                          setTrimSegments(segs);
+                          setTrimCompileMode(mode);
+                          setEnableTrim(true);
                         }}
                       />
                     )}
-                    {!sourceIsGif && (
-                      <button
-                        type="button"
-                        onClick={togglePlay}
-                        className="video-preview-play"
-                        title={isPlaying ? 'Pause' : 'Play'}
-                        aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
-                      >
-                        {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-                      </button>
-                    )}
                   </div>
 
-                  {/* Trim Timeline directly without redundant nested wrapper */}
-                  {!sourceIsGif && enableTrim && videoDuration > 0 && (
-                    <TrimTimeline
-                      className="video-trim-timeline"
-                      duration={videoDuration}
-                      currentTime={currentTime}
-                      isPlaying={isPlaying}
-                      onTogglePlay={togglePlay}
-                      onSeek={handleSeek}
-                      onChange={(segs, mode) => {
-                        setTrimSegments(segs);
-                        setTrimCompileMode(mode);
-                        setEnableTrim(true);
-                      }}
-                    />
-                  )}
-                </div>
+                  {/* Bottom Horizontal Strip with Playback / Frame Grab & Extreme-Right SlideCommit */}
+                  <footer className="workspace-bottom-strip">
+                    <div className="workspace-bottom-strip__queue">
+                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase">
+                        {getFileFormatLabel(file)}
+                      </span>
+                      {videoDuration > 0 && (
+                        <span className="px-2 py-0.5 bg-[#151615] border border-[var(--hw-border)] text-[11px] font-mono font-semibold text-zinc-300">
+                          {Math.floor(videoDuration / 60)}:{Math.floor(videoDuration % 60).toString().padStart(2, '0')}
+                        </span>
+                      )}
+                      {!sourceIsGif && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={togglePlay}
+                            className="ribbon-action-btn"
+                          >
+                            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const v = videoRef.current;
+                              if (!v || !v.videoWidth || !v.videoHeight) return;
+                              const canvas = document.createElement('canvas');
+                              canvas.width = v.videoWidth;
+                              canvas.height = v.videoHeight;
+                              const ctx = canvas.getContext('2d');
+                              if (!ctx) return;
+                              ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+                              let blob: Blob | null = null;
+                              try {
+                                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                                blob = await encodePngWithRust(imgData.data, canvas.width, canvas.height, { quality: 1.0, effort: 1, dither: false });
+                              } catch {
+                                // fallback below
+                              }
+                              if (!blob) {
+                                blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+                              }
+                              if (!blob) return;
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              const base = file.name.replace(/\.[^.]+$/, '');
+                              const sec = Math.floor(v.currentTime || 0);
+                              a.href = url;
+                              a.download = `${base}_frame_${sec}s.png`;
+                              a.click();
+                              setTimeout(() => URL.revokeObjectURL(url), 1000);
+                            }}
+                            title="Save current frame as PNG"
+                            className="ribbon-action-btn"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>Grab Frame</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="workspace-bottom-strip__actions">
+                      <SlideCommit
+                        label={exceedsBrowserProcessingLimit ? 'File exceeds browser limit' : getActionButtonText()}
+                        doneLabel="Processing Started"
+                        onConfirm={() => {
+                          if (!processing && !exceedsBrowserProcessingLimit) {
+                            startCompression();
+                          }
+                        }}
+                        disabled={processing || exceedsBrowserProcessingLimit}
+                        trackColor="#141514"
+                        handleColor="#ececed"
+                        successColor="#2ce583"
+                        width={220}
+                        height={36}
+                        radius={0}
+                        className="font-mono text-xs shrink-0"
+                      />
+                    </div>
+                  </footer>
+                </>
               )}
             </div>
           </div>

@@ -1,5 +1,4 @@
 import React, { useRef, useEffect } from 'react';
-import { Ruler as RulerIcon } from 'lucide-react';
 import { HALFTONE_CELL_SIZE, renderClassicHalftone, createTransformedImageCanvas } from '../../../utils/posterEngine';
 
 interface PosterSourcePreviewProps {
@@ -130,14 +129,14 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
   imageDims,
   columns,
   rows,
-  pageSize,
+  pageSize: _pageSize,
   orientation: _orientation,
   pageMMW,
   pageMMH,
-  posterMeterW,
-  posterMeterH,
-  posterInchW,
-  posterInchH,
+  posterMeterW: _posterMeterW,
+  posterMeterH: _posterMeterH,
+  posterInchW: _posterInchW,
+  posterInchH: _posterInchH,
   styleMode,
   posterZoom,
   rotation = 0,
@@ -234,18 +233,6 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Dimensions stay outside the zoomable, scrollable canvas. */}
-      <footer className="poster-preview-footer shrink-0 flex items-center justify-center border-t border-white/10 bg-[#18191e] px-4 py-2">
-        <div className="flex items-center gap-3 text-xs text-zinc-300 select-none">
-          <RulerIcon className="w-3.5 h-3.5 text-zinc-400" />
-          <span className="font-semibold text-zinc-400">Total Poster:</span>
-          <strong className="text-white font-bold">{posterMeterW}m × {posterMeterH}m</strong>
-          <span className="text-zinc-500 font-medium">({posterInchW}″ × {posterInchH}″)</span>
-          <span className="w-1 h-1 rounded-full bg-zinc-600" />
-          <span className="text-zinc-300 font-semibold">{columns * rows} {pageSize} Sheets</span>
-        </div>
-      </footer>
     </div>
   );
 };

@@ -8,7 +8,6 @@ import { CustomAudioPlayer } from '../../components/Common/CustomAudioPlayer';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
 import CallChip from '../../components/CallChip';
 import SlideCommit from '../../components/SlideCommit';
-import { EditorSidebar } from '../../components/Workspace/EditorChrome';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 
@@ -23,7 +22,7 @@ import { processPitchAndSpeed } from '../../utils/audioPitchSpeed';
 
 import { 
   Music, RefreshCw,
-  Disc, Sliders, Layers, PanelLeft, PanelLeftClose
+  Disc, Sliders, Layers
 } from 'lucide-react';
 import { Switch } from '../../components/ui/switch';
 import { Button } from '../../components/ui/button';
@@ -31,8 +30,6 @@ import GlideSelect from '../../components/GlideSelect';
 import { AudioJoinerPanel } from './components/AudioJoinerPanel';
 import { AudioBpmPanel } from './components/AudioBpmPanel';
 import { AudioPitchSpeedPanel } from './components/AudioPitchSpeedPanel';
-import { AudioWorkspaceBar } from './components/AudioWorkspaceBar';
-import { AudioModeNav } from './components/AudioModeNav';
 
 interface AudioToolsProps {
   mode?: string;
@@ -95,7 +92,6 @@ function transposeKeyDisplay(baseKey: string | null, semitones: number): { root:
 
 export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer', onGoHome, onUploadSuccess }) => {
   const [activeTool, setActiveTool] = useState<string>(mode);
-  const [audioSidebarCollapsed, setAudioSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (mode) setActiveTool(mode);
@@ -284,7 +280,6 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
       });
     }
     setActiveTool(toolId);
-    setAudioSidebarCollapsed(false);
     if ((toolId === 'audio-bpm-finder' || toolId === 'audio-pitch-speed') && file && !analysisResult) {
       void runBPMAnalysis(file);
     }
@@ -431,6 +426,8 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
         title="Audio"
         description={currentToolInfo.desc}
         icon={Music}
+        fileName={file?.name || (joinFiles.length > 0 ? `${joinFiles.length} tracks` : undefined)}
+        fileMeta={file ? `${sourceFormat} · ${formatBytes(file.size)}` : undefined}
         onGoHome={() => {
           if (hasActiveSession) {
             reset();
@@ -528,16 +525,174 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
       {/* ── MODE 1: COMPRESS AUDIO SETTINGS ── */}
       {activeTool === 'audio-optimizer' && file && !result && !processing && (
-        <div className="audio-optimizer-session w-full max-w-2xl mx-auto">
-          <div className={`audio-editor-panel audio-optimizer-stage ${audioSidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}>
-            <AudioWorkspaceBar
-              title={file.name}
-              meta={`${sourceFormat} source · ${formatBytes(file.size)} → ${AUDIO_FORMAT_LABELS[format]}`}
-              onRemove={reset}
-            />
+        <div className="audio-optimizer-session flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+          {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
+          <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Audio compression ribbon controls">
+            <div className="ribbon-toolbar-strip">
+              <div className="ribbon-toolbar-row">
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Preset</span>
+                  <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
+                </div>
 
+                <span className="ribbon-divider" />
+
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Format</span>
+                  <div className="w-36">
+                    <GlideSelect
+                      value={format}
+                      onChange={(val) => val && setFormat(val)}
+                      options={[
+                        { value: 'mp3', label: 'MP3 Audio' },
+                        { value: 'aac', label: 'AAC Audio' },
+                        { value: 'wav', label: 'WAV Lossless' },
+                        { value: 'ogg', label: 'OGG Vorbis' },
+                        { value: 'flac', label: 'FLAC Lossless' },
+                        { value: 'm4a', label: 'M4A Audio' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Bitrate</span>
+                  <div className="w-32">
+                    <GlideSelect
+                      value={bitrate}
+                      onChange={(val) => val && setBitrate(val)}
+                      options={[
+                        { value: '64k', label: '64 kbps', tag: 'Low' },
+                        { value: '96k', label: '96 kbps', tag: 'Med' },
+                        { value: '128k', label: '128 kbps', tag: 'Std' },
+                        { value: '192k', label: '192 kbps', tag: 'HQ' },
+                        { value: '320k', label: '320 kbps', tag: 'Max' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Channels</span>
+                  <div className="w-28">
+                    <GlideSelect
+                      value={audioChannels}
+                      onChange={(v) => v && setAudioChannels(v as 'original' | 'mono' | 'stereo')}
+                      options={[
+                        { value: 'original', label: 'Original' },
+                        { value: 'stereo', label: 'Stereo' },
+                        { value: 'mono', label: 'Mono' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <span className="ribbon-divider" />
+
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Fade In</span>
+                  <div className="w-20">
+                    <GlideSelect
+                      value={String(fadeInDuration)}
+                      onChange={(v) => v && setFadeInDuration(Number(v))}
+                      options={[
+                        { value: '0', label: 'None' },
+                        { value: '0.5', label: '0.5s' },
+                        { value: '1', label: '1s' },
+                        { value: '2', label: '2s' },
+                        { value: '3', label: '3s' },
+                        { value: '5', label: '5s' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                  <span className="ribbon-group__label">Out</span>
+                  <div className="w-20">
+                    <GlideSelect
+                      value={String(fadeOutDuration)}
+                      onChange={(v) => v && setFadeOutDuration(Number(v))}
+                      options={[
+                        { value: '0', label: 'None' },
+                        { value: '0.5', label: '0.5s' },
+                        { value: '1', label: '1s' },
+                        { value: '2', label: '2s' },
+                        { value: '3', label: '3s' },
+                        { value: '5', label: '5s' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <span className="ribbon-divider" />
+
+                <div className="ribbon-group">
+                  <label className="ribbon-toggle-chip" title="Remove embedded title, artist, album, comments, and other tags.">
+                    <Switch checked={removeMetadata} onCheckedChange={setRemoveMetadata} className="shrink-0" />
+                    <span>Strip Tags</span>
+                  </label>
+                  <label className="ribbon-toggle-chip" title="Level quiet passages and loud peaks to a consistent broadcast loudness.">
+                    <Switch checked={normalizeAudio} onCheckedChange={setNormalizeAudio} className="shrink-0" />
+                    <span>Normalize</span>
+                  </label>
+                  <label className="ribbon-toggle-chip" title="Trim long pauses from voice notes, podcasts, and recordings.">
+                    <Switch checked={removeSilence} onCheckedChange={setRemoveSilence} className="shrink-0" />
+                    <span>Trim Silence</span>
+                  </label>
+                  <label className="ribbon-toggle-chip" title="Filter low-end rumble and harsh high-frequency background hiss.">
+                    <Switch checked={noiseReduction} onCheckedChange={setNoiseReduction} className="shrink-0" />
+                    <span>Denoise</span>
+                  </label>
+                  <label className="ribbon-toggle-chip" title="Add low-end punch and warmth to flat recordings.">
+                    <Switch checked={bassBoost} onCheckedChange={setBassBoost} className="shrink-0" />
+                    <span>Bass +5dB</span>
+                  </label>
+                  <label className="ribbon-toggle-chip">
+                    <Switch checked={enableTrim} onCheckedChange={setEnableTrim} className="shrink-0" />
+                    <span>Trim Timeline</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Main Audio Player & Timeline Stage */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col items-center justify-center gap-6">
             {errorMessage && (
-              <div className="p-3">
+              <div className="w-full max-w-2xl">
                 <ErrorBanner 
                   message={errorMessage} 
                   onDismiss={() => setErrorMessage(null)} 
@@ -546,9 +701,8 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               </div>
             )}
 
-            {/* Useful source summary and real playback controls. */}
             {previewUrl && (
-              <div className="audio-preview-canvas audio-preview-canvas--player-only">
+              <div className="w-full max-w-2xl">
                 <CustomAudioPlayer 
                   src={previewUrl} 
                   title={file.name} 
@@ -560,251 +714,57 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               </div>
             )}
 
-            {/* Trim Timeline */}
-            <div className="audio-timeline-panel space-y-3">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                <div className="space-y-0.5 min-w-0 flex-1">
-                  <label className="text-xs font-bold text-[var(--text-primary)] block">Trim Timeline</label>
-                  <p className="text-[11px] text-zinc-400 truncate">Cut or keep specific timestamps</p>
-                </div>
-                <Switch 
-                  checked={enableTrim} 
-                  onCheckedChange={setEnableTrim} 
-                  className="shrink-0"
+            {enableTrim && audioDuration > 0 && (
+              <div className="w-full max-w-2xl p-4 border border-[var(--hw-border)] bg-[#181918]">
+                <TrimTimeline 
+                  duration={audioDuration}
+                  currentTime={audioCurrentTime}
+                  isPlaying={isAudioPlaying}
+                  onSeek={(time) => {
+                    setAudioCurrentTime(time);
+                    setSeekToTime(time);
+                  }}
+                  onChange={(segs, mode) => {
+                    setTrimSegments(segs);
+                    setTrimCompileMode(mode);
+                  }}
+                  showFadeControls={false}
                 />
-              </div>
-
-              {enableTrim && audioDuration > 0 && (
-                <div className="pt-1">
-                  <TrimTimeline 
-                    duration={audioDuration}
-                    currentTime={audioCurrentTime}
-                    isPlaying={isAudioPlaying}
-                    onSeek={(time) => {
-                      setAudioCurrentTime(time);
-                      setSeekToTime(time);
-                    }}
-                    onChange={(segs, mode) => {
-                      setTrimSegments(segs);
-                      setTrimCompileMode(mode);
-                    }}
-                    showFadeControls={false}
-                  />
-                </div>
-              )}
-            </div>
-
-            {!enableTrim && (
-              <div className="audio-local-note" role="note">
-                <Sliders aria-hidden="true" />
-                <strong>Ready to process</strong>
-                <span>Adjust settings or enable Trim Timeline.</span>
               </div>
             )}
+          </div>
 
-            {/* Config Selectors */}
-            <EditorSidebar className={`audio-optimizer-inspector ${audioSidebarCollapsed ? 'is-collapsed' : ''}`}>
-            {audioSidebarCollapsed ? (
-              <div className="audio-sidebar-rail">
-                <div className="flex flex-col items-center gap-1.5 w-full px-2">
-                  <button type="button" onClick={() => setAudioSidebarCollapsed(false)} title="Expand audio controls" aria-label="Expand audio controls"><PanelLeft /></button>
-                  <div className="w-6 h-px bg-white/10 my-1" />
-                  <div className="flex flex-col items-center gap-1 w-full">
-                    {AUDIO_TOOLS_CONFIG.map((tool) => {
-                      const Icon = tool.icon;
-                      const isActive = tool.id === activeTool;
-                      return (
-                        <button
-                          key={tool.id}
-                          type="button"
-                          onClick={() => selectAudioMode(tool.id)}
-                          title={tool.label}
-                          aria-label={tool.label}
-                          className={isActive ? 'audio-sidebar-rail__tool is-active' : 'audio-sidebar-rail__tool'}
-                        >
-                          <Icon />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <button type="button" className="audio-sidebar-rail__process" onClick={startAudioProcessing} title="Process audio" aria-label="Process audio">→</button>
-              </div>
-            ) : (
-            <>
-            <div className="audio-inspector-heading">
-              <div className="audio-inspector-heading__title">
-                <strong>Audio controls</strong>
-                <span>{sourceFormat}</span>
-              </div>
-              <button type="button" onClick={() => setAudioSidebarCollapsed(true)} title="Collapse audio controls" aria-label="Collapse audio controls"><PanelLeftClose /></button>
-            </div>
-            <AudioModeNav activeId={activeTool} onChange={selectAudioMode} />
-            <div className="audio-presets-panel workbench-section"><CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} /></div>
-
-            <div className="audio-enhancement-options space-y-0">
-              <div className="compression-privacy-toggle audio-privacy-panel" title="Remove embedded title, artist, album, comments, and other tags.">
-                <span className="text-xs font-bold text-[var(--text-primary)]">Remove private metadata</span>
-                <Switch checked={removeMetadata} onCheckedChange={setRemoveMetadata} className="shrink-0" />
-              </div>
-
-              <div className="compression-privacy-toggle audio-privacy-panel" title="Level quiet passages and loud peaks to a consistent broadcast loudness.">
-                <span className="text-xs font-bold text-[var(--text-primary)]">Normalize volume (EBU R128)</span>
-                <Switch checked={normalizeAudio} onCheckedChange={setNormalizeAudio} className="shrink-0" />
-              </div>
-
-              <div className="compression-privacy-toggle audio-privacy-panel" title="Trim long pauses from voice notes, podcasts, and recordings.">
-                <span className="text-xs font-bold text-[var(--text-primary)]">Remove dead silence</span>
-                <Switch checked={removeSilence} onCheckedChange={setRemoveSilence} className="shrink-0" />
-              </div>
-
-              <div className="compression-privacy-toggle audio-privacy-panel" title="Filter low-end rumble and harsh high-frequency background hiss.">
-                <span className="text-xs font-bold text-[var(--text-primary)]">Voice noise filter</span>
-                <Switch checked={noiseReduction} onCheckedChange={setNoiseReduction} className="shrink-0" />
-              </div>
-
-              <div className="compression-privacy-toggle audio-privacy-panel" title="Add low-end punch and warmth to flat recordings.">
-                <span className="text-xs font-bold text-[var(--text-primary)]">Bass boost (+5 dB)</span>
-                <Switch checked={bassBoost} onCheckedChange={setBassBoost} className="shrink-0" />
-              </div>
+          {/* Bottom Strip with Track Summary & Extreme-Right SlideCommit */}
+          <footer className="workspace-bottom-strip">
+            <div className="workspace-bottom-strip__queue">
+              <span className="text-xs font-mono font-bold text-white truncate max-w-[240px]">{file.name}</span>
+              <span className="text-[11px] font-mono text-zinc-400">
+                {sourceFormat} · {formatBytes(file.size)} → {AUDIO_FORMAT_LABELS[format]} ({bitrate})
+              </span>
+              <button
+                type="button"
+                onClick={reset}
+                className="ribbon-action-btn"
+              >
+                Change file
+              </button>
             </div>
 
-            <section className="audio-export-settings" aria-label="Export settings">
-              <div className="audio-advanced-settings__body">
-            {/* Fade In / Out */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Fade In (s)</label>
-                <GlideSelect
-                  value={String(fadeInDuration)}
-                  onChange={(v) => v && setFadeInDuration(Number(v))}
-                  options={[
-                    { value: '0', label: 'None' },
-                    { value: '0.5', label: '0.5s' },
-                    { value: '1', label: '1s' },
-                    { value: '2', label: '2s' },
-                    { value: '3', label: '3s' },
-                    { value: '5', label: '5s' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Fade Out (s)</label>
-                <GlideSelect
-                  value={String(fadeOutDuration)}
-                  onChange={(v) => v && setFadeOutDuration(Number(v))}
-                  options={[
-                    { value: '0', label: 'None' },
-                    { value: '0.5', label: '0.5s' },
-                    { value: '1', label: '1s' },
-                    { value: '2', label: '2s' },
-                    { value: '3', label: '3s' },
-                    { value: '5', label: '5s' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
-
-            {/* Channel Mode */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Channel Mode</label>
-              <div className="grid grid-cols-3 gap-2">
-                {(['original', 'stereo', 'mono'] as const).map((ch) => (
-                  <Button
-                    key={ch}
-                    type="button"
-                    onClick={() => setAudioChannels(ch)}
-                    variant={audioChannels === ch ? 'default' : 'outline'}
-                    size="sm"
-                    className={`h-9 text-xs ${
-                      audioChannels === ch ? 'text-zinc-950' : 'text-zinc-400'
-                    }`}
-                  >
-                    {ch.charAt(0).toUpperCase() + ch.slice(1)}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <div className="audio-output-panel grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Target Bitrate</label>
-                <GlideSelect
-                  value={bitrate}
-                  onChange={(val) => val && setBitrate(val)}
-                  options={[
-                    { value: '64k', label: '64 kbps', tag: 'Low' },
-                    { value: '96k', label: '96 kbps', tag: 'Med' },
-                    { value: '128k', label: '128 kbps', tag: 'Std' },
-                    { value: '192k', label: '192 kbps', tag: 'HQ' },
-                    { value: '320k', label: '320 kbps', tag: 'Max' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Output Format</label>
-                <GlideSelect
-                  value={format}
-                  onChange={(val) => val && setFormat(val)}
-                  options={[
-                    { value: 'mp3', label: 'MP3 Audio' },
-                    { value: 'aac', label: 'AAC Audio' },
-                    { value: 'wav', label: 'WAV Uncompressed' },
-                    { value: 'ogg', label: 'OGG Vorbis' },
-                    { value: 'flac', label: 'FLAC Lossless' },
-                    { value: 'm4a', label: 'M4A Audio' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
-
-              </div>
-            </section>
-            <div className="audio-inspector-action p-3 border-t border-[var(--hw-border)] bg-[#171817]">
+            <div className="workspace-bottom-strip__actions">
               <SlideCommit
                 label="Process audio"
                 doneLabel="Encoding..."
                 onConfirm={startAudioProcessing}
-                trackColor="#151615"
+                trackColor="#141514"
                 handleColor="#ececed"
                 successColor="#2ce583"
+                width={210}
+                height={36}
                 radius={0}
-                className="w-full font-mono text-xs"
+                className="font-mono text-xs shrink-0"
               />
             </div>
-            </>
-            )}
-            </EditorSidebar>
-          </div>
+          </footer>
         </div>
       )}
 

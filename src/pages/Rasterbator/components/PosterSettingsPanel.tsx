@@ -12,6 +12,7 @@ import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
 import ScrubField from '../../../components/ScrubField';
 import JellyRadio from '../../../components/JellyRadio';
 import GlideSelect from '../../../components/GlideSelect';
+import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export type PosterTabId = 'grid' | 'style';
 
@@ -87,39 +88,40 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
     const p = PAGE_SIZES[key];
     const mmW = orient === 'Portrait' ? p.mmW : p.mmH;
     const mmH = orient === 'Portrait' ? p.mmH : p.mmW;
-    return `${key} (${mmW} × ${mmH} mm)`;
+    return `${key} (${mmW}×${mmH}mm)`;
   };
 
   return (
-    <div className="poster-settings-stack space-y-4">
-      {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
-      {activeTab === 'grid' && (
-        <div className="poster-settings-stack space-y-4">
-          {/* Tile Dimensions */}
-          <div className="poster-setting-card space-y-3 p-3 bg-white/5 border border-white/10 rounded-xl">
-            <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Tile Dimensions</span>
-            
-            <div className="space-y-2">
-              <span className="text-[10px] text-zinc-400 uppercase font-semibold">Page Size</span>
-              <GlideSelect
-                value={pageSize}
-                onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
-                options={Object.keys(PAGE_SIZES).map((key) => ({
-                  value: key,
-                  label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
-                }))}
-                surfaceColor="#181918"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="md"
-                radius={0}
-                className="w-full font-mono text-xs"
-              />
+    <WarmTooltipGroup delay={120} warmWindow={400}>
+      <div className="ribbon-toolbar-strip">
+        {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
+        {activeTab === 'grid' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Page Size</span>
+              <div className="w-44">
+                <GlideSelect
+                  value={pageSize}
+                  onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
+                  options={Object.keys(PAGE_SIZES).map((key) => ({
+                    value: key,
+                    label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
+                  }))}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <span className="text-[10px] text-zinc-400 uppercase font-semibold">Orientation</span>
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Orientation</span>
               <JellyRadio
                 items={[
                   { value: 'Portrait', label: 'Portrait' },
@@ -133,27 +135,15 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 activeTextColor="#151615"
                 size="sm"
                 radius={0}
-                className="font-mono text-xs w-full"
+                className="font-mono text-xs"
               />
             </div>
-          </div>
 
-          {/* Tile Count (Grid) */}
-          <div className="poster-setting-card poster-tile-count space-y-3 p-3 bg-white/5 border border-white/10 rounded-xl">
-            <div className="poster-setting-card__header flex items-center justify-between">
-              <span className="text-[11px] font-bold text-white uppercase tracking-wider">Tile Count</span>
-              <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
-                <Switch
-                  checked={lockAspect}
-                  onCheckedChange={setLockAspect}
-                />
-                <span className="font-medium">Auto Ratio</span>
-              </label>
-            </div>
+            <span className="ribbon-divider" />
 
-            <div className="poster-count-grid grid grid-cols-2 gap-3">
-              <div className="poster-count-field space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase font-semibold">Columns</span>
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Grid</span>
+              <div className="w-28">
                 <ScrubField
                   label="Cols"
                   value={columns}
@@ -167,9 +157,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-
-              <div className="poster-count-field space-y-1">
-                <span className="text-[10px] text-zinc-400 uppercase font-semibold">Rows</span>
+              <div className="w-28">
                 <ScrubField
                   label="Rows"
                   value={rows}
@@ -184,156 +172,152 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
+
+              <WarmTooltip content="Swap Columns & Rows" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={onSwapGrid}
+                  className="ribbon-icon-btn"
+                  aria-label="Swap grid"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+
+              <label className="ribbon-toggle-chip">
+                <Switch checked={lockAspect} onCheckedChange={setLockAspect} />
+                <span>Auto Ratio</span>
+              </label>
             </div>
 
-            <button
-              type="button"
-              onClick={onSwapGrid}
-              className="poster-swap-grid w-full h-8 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Swap</span>
-            </button>
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Print Guides</span>
+              <label className="ribbon-toggle-chip">
+                <Switch checked={showCropMarks} onCheckedChange={setShowCropMarks} />
+                <span>Crop Marks</span>
+              </label>
+              <label className="ribbon-toggle-chip">
+                <Switch checked={showSheetNumbers} onCheckedChange={setShowSheetNumbers} />
+                <span>Sheet Numbers</span>
+              </label>
+            </div>
           </div>
+        )}
 
-          {/* Print Guides */}
-          <div className="poster-setting-card poster-print-guides space-y-2 p-3 bg-white/5 border border-white/10 rounded-xl">
-            <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Print Guides</span>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-300">Corner Crop Marks</span>
-              <Switch checked={showCropMarks} onCheckedChange={setShowCropMarks} />
+        {/* ═══ 2. STYLE & ROTATE TAB ════════════════════════════════════════════ */}
+        {activeTab === 'style' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Raster Style</span>
+              <div className="w-48">
+                <GlideSelect
+                  value={styleMode}
+                  onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
+                  options={[
+                    { value: 'color', label: 'Full Color Photo', tag: 'Original' },
+                    { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
+                    { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
-              <span className="text-xs text-zinc-300">Sheet Page Numbers</span>
-              <Switch checked={showSheetNumbers} onCheckedChange={setShowSheetNumbers} />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ═══ 2. STYLE & ROTATE TAB ════════════════════════════════════════════ */}
-      {activeTab === 'style' && (
-        <div className="space-y-4">
-          <div className="space-y-2 p-3 bg-white/5 border border-white/10 rounded-xl">
-            <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Color & Raster Style</span>
-            <GlideSelect
-              value={styleMode}
-              onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
-              options={[
-                { value: 'color', label: 'Full Color Photo', tag: 'Original' },
-                { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
-                { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
-              ]}
-              surfaceColor="#181918"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="md"
-              radius={0}
-              className="w-full font-mono text-xs"
-            />
 
             {styleMode === 'halftone' && (
-              <div className="space-y-3 pt-3 border-t border-white/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-zinc-200">Dot Size ({dotSize}px)</span>
-                  <span className="text-[10px] text-zinc-400 font-semibold">
-                    {dotSize <= 8 ? 'Fine' : dotSize <= 16 ? 'Standard' : dotSize <= 24 ? 'Bold' : 'Coarse'}
-                  </span>
+              <>
+                <span className="ribbon-divider" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Dot Size ({dotSize}px)</span>
+                  <div className="w-28">
+                    <Slider
+                      min={6}
+                      max={32}
+                      step={2}
+                      value={[dotSize]}
+                      onValueChange={v => setDotSize(Array.isArray(v) ? v[0] : v)}
+                    />
+                  </div>
+                  <label className="ribbon-toggle-chip">
+                    <Switch checked={invertHalftone} onCheckedChange={setInvertHalftone} />
+                    <span>Invert Dots</span>
+                  </label>
                 </div>
-
-                <Slider
-                  min={6}
-                  max={32}
-                  step={2}
-                  value={[dotSize]}
-                  onValueChange={v => setDotSize(Array.isArray(v) ? v[0] : v)}
-                />
-
-                <label className="halftone-invert-row flex items-center justify-between cursor-pointer">
-                  <span className="text-xs font-semibold text-zinc-200">Invert Dots</span>
-                  <Switch checked={invertHalftone} onCheckedChange={setInvertHalftone} />
-                </label>
-              </div>
+              </>
             )}
-          </div>
 
-          <div className="space-y-3 p-3 bg-white/5 border border-white/10 rounded-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Rotate & Mirror</span>
-              {rotation !== 0 && (
-                <span className="text-[10px] font-mono font-bold text-zinc-400 bg-white/5 px-2 py-0.5 rounded-md border border-white/10">
-                  {rotation}°
-                </span>
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Transform</span>
+              <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={onRotateCCW}
+                  className="ribbon-action-btn"
+                  aria-label="Rotate left"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Rotate Left</span>
+                </button>
+              </WarmTooltip>
+
+              <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={onRotateCW}
+                  className="ribbon-action-btn"
+                  aria-label="Rotate right"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Rotate Right</span>
+                </button>
+              </WarmTooltip>
+
+              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={onToggleFlipH}
+                  className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
+                  aria-label="Flip horizontally"
+                >
+                  <FlipHorizontal className="w-3.5 h-3.5" />
+                  <span>Flip Horiz</span>
+                </button>
+              </WarmTooltip>
+
+              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={onToggleFlipV}
+                  className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
+                  aria-label="Flip vertically"
+                >
+                  <FlipVertical className="w-3.5 h-3.5" />
+                  <span>Flip Vert</span>
+                </button>
+              </WarmTooltip>
+
+              {(rotation !== 0 || flipH || flipV) && (
+                <button
+                  type="button"
+                  onClick={onResetTransforms}
+                  className="h-7 px-2.5 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-mono font-semibold cursor-pointer"
+                >
+                  Reset ({rotation}°)
+                </button>
               )}
             </div>
-
-            <div className="poster-transform-actions grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onRotateCCW}
-                className="poster-transform-action h-10 rounded-xl bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-all active:scale-[0.98]"
-                aria-label="Rotate left"
-                title="Rotate left"
-              >
-                <RotateCcw className="w-4 h-4 text-zinc-400" />
-                <span>Rotate Left</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onRotateCW}
-                className="poster-transform-action h-10 rounded-xl bg-zinc-900/60 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-all active:scale-[0.98]"
-                aria-label="Rotate right"
-                title="Rotate right"
-              >
-                <RotateCw className="w-4 h-4 text-zinc-400" />
-                <span>Rotate Right</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleFlipH}
-                className={`poster-transform-action h-10 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-all active:scale-[0.98] ${
-                  flipH
-                    ? '!bg-white !text-zinc-950 !border-white font-bold shadow-md'
-                    : 'bg-zinc-900/60 border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800'
-                }`}
-                aria-label="Flip horizontally"
-                title="Flip horizontally"
-              >
-                <FlipHorizontal className={`w-4 h-4 ${flipH ? '!text-zinc-950' : 'text-zinc-400'}`} />
-                <span>Flip Horiz</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleFlipV}
-                className={`poster-transform-action h-10 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-all active:scale-[0.98] ${
-                  flipV
-                    ? '!bg-white !text-zinc-950 !border-white font-bold shadow-md'
-                    : 'bg-zinc-900/60 border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800'
-                }`}
-                aria-label="Flip vertically"
-                title="Flip vertically"
-              >
-                <FlipVertical className={`w-4 h-4 ${flipV ? '!text-zinc-950' : 'text-zinc-400'}`} />
-                <span>Flip Vert</span>
-              </button>
-            </div>
-
-            {(rotation !== 0 || flipH || flipV) && (
-              <button
-                type="button"
-                onClick={onResetTransforms}
-                className="w-full h-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 text-xs font-semibold cursor-pointer transition-colors mt-2"
-              >
-                Reset Orientation (0°)
-              </button>
-            )}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </WarmTooltipGroup>
   );
 };

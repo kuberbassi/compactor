@@ -35,7 +35,7 @@ type Grip = { id: number; grab: number | null; moved: boolean; hist: Sample[] };
 type MoveEvent = { pointerId: number; clientX: number; timeStamp: number };
 type UpEvent = { pointerId: number };
 
-const PAD = 4;
+const PAD = 3;
 const SQUASH_MAX = 0.08;
 const SQUASH_DIV = 110;
 const SWELL = 1.03;
@@ -85,13 +85,13 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
   onConfirm,
   onDone,
   onError,
-  trackColor = '#262626',
-  handleColor = '#f5f5f5',
-  successColor = '#22c55e',
+  trackColor = '#141514',
+  handleColor = '#ececed',
+  successColor = '#2ce583',
   dangerColor = '#e5484d',
-  width = 280,
-  height = 56,
-  radius = 28,
+  width = 216,
+  height = 36,
+  radius = 0,
   speed = 50,
   returnBounce = 0.38,
   landingDip = 0.026,
@@ -323,8 +323,8 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
     }
   };
 
-  const fontSize = clamp(Math.round(height * 0.25), 13, 17);
-  const iconSize = Math.round(GRIP * 0.42);
+  const fontSize = clamp(Math.round(height * 0.31), 11, 14);
+  const iconSize = Math.round(GRIP * 0.48);
   const done = phase === 'done';
 
   return (
@@ -354,16 +354,16 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
       <style>{STYLE}</style>
       <motion.div
         ref={trackRef}
-        className="relative h-full w-full cursor-grab touch-none select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] rounded-[var(--sc-radius)] [background:var(--sc-track)] group-data-[held]:cursor-grabbing group-data-[phase=pending]:cursor-default group-data-[phase=done]:cursor-default"
+        className="relative h-full w-full cursor-grab touch-none select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] rounded-[var(--sc-radius)] border border-[rgba(255,255,255,0.22)] hover:border-[rgba(255,255,255,0.38)] [background:var(--sc-track)] group-data-[held]:cursor-grabbing group-data-[phase=pending]:cursor-default group-data-[phase=done]:cursor-default transition-colors"
         style={{ transform: trackTransform }}
         onPointerDown={down}
       >
         <motion.span
-          className="pointer-events-none absolute inset-0 grid place-items-center whitespace-nowrap font-medium leading-none tracking-[-0.006em] [font-size:var(--sc-font)]"
+          className="pointer-events-none absolute inset-0 grid place-items-center pl-7 pr-2 whitespace-nowrap font-semibold uppercase tracking-[0.05em] leading-none [font-size:var(--sc-font)]"
           style={{ opacity: say }}
           aria-hidden="true"
         >
-          <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:color-mix(in_srgb,var(--sc-ink)_45%,transparent)] group-data-[phase=error]:opacity-0 group-data-[phase=error]:blur-[2px]">
+          <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:color-mix(in_srgb,var(--sc-ink)_82%,transparent)] group-data-[phase=error]:opacity-0 group-data-[phase=error]:blur-[2px]">
             {label}
           </span>
           <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:var(--sc-no)] opacity-0 blur-[2px] group-data-[phase=error]:opacity-100 group-data-[phase=error]:blur-none">

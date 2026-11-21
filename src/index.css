@@ -4670,15 +4670,14 @@ body { background: var(--product-bg); background-image: radial-gradient(circle a
     height:auto!important;
     min-height:0!important;
   }
-  .image-tool-layout.has-active-session .workspace-shell--embedded>.workspace-command-bar,
   .image-tool-layout.has-active-session .workspace-shell--embedded>.workspace-guidance{
     display:none!important;
   }
   .image-tool-layout.has-active-session .workspace-command-bar{
-    min-height:3.35rem!important;
-    padding:.4rem .75rem!important;
-    border-color:rgba(255,255,255,.09)!important;
-    background:#15161a!important;
+    min-height:28px!important;
+    padding:0 .5rem!important;
+    border-color:rgba(255,255,255,.11)!important;
+    background:#121312!important;
   }
   .image-tool-layout.has-active-session .workspace-shell__content{
     flex:1!important;

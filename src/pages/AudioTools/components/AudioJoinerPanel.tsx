@@ -39,17 +39,21 @@ export const AudioJoinerPanel: React.FC<AudioJoinerPanelProps> = ({
       onChangeFile={onReset}
       className="audio-join-editor"
       controls={
-        <section className="audio-join-controls">
-          <div className="audio-join-controls__heading"><span className="audio-section-label">Track queue</span><strong>{joinFiles.length}</strong></div>
-          <div className="audio-join-controls__list">
+        <section className="ribbon-toolbar-row audio-join-controls">
+          <div className="ribbon-group audio-join-controls__heading">
+            <span className="ribbon-group__label audio-section-label">Track queue</span>
+            <strong className="text-xs font-mono text-white">{joinFiles.length}</strong>
+          </div>
+          <span className="ribbon-divider" />
+          <div className="audio-join-controls__list flex items-center gap-2 overflow-x-auto py-0.5">
             {joinFiles.map((track, index) => (
-              <article key={`${track.name}:${track.size}:${track.lastModified}:${index}`}>
-                <span className="audio-queue-index">{index + 1}</span>
-                <div><strong title={track.name}>{track.name}</strong><small>{formatBytes(track.size)}</small></div>
-                <nav aria-label={`Reorder ${track.name}`}>
-                  <button type="button" disabled={index === 0} onClick={() => moveTrack(index, -1)} aria-label="Move up"><ArrowUp /></button>
-                  <button type="button" disabled={index === joinFiles.length - 1} onClick={() => moveTrack(index, 1)} aria-label="Move down"><ArrowDown /></button>
-                  <button type="button" onClick={() => setJoinFiles(current => current.filter((_, itemIndex) => itemIndex !== index))} aria-label="Remove track"><Trash2 /></button>
+              <article key={`${track.name}:${track.size}:${track.lastModified}:${index}`} className="flex items-center gap-2 px-2.5 py-1 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono shrink-0">
+                <span className="audio-queue-index text-[10px] font-bold px-1.5 py-0.5 bg-white/10 text-white">{index + 1}</span>
+                <div className="flex items-center gap-1.5"><strong className="truncate max-w-[140px] text-zinc-200" title={track.name}>{track.name}</strong><small className="text-zinc-500">{formatBytes(track.size)}</small></div>
+                <nav className="flex items-center gap-0.5" aria-label={`Reorder ${track.name}`}>
+                  <button type="button" className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer" disabled={index === 0} onClick={() => moveTrack(index, -1)} aria-label="Move up"><ArrowUp className="w-3 h-3" /></button>
+                  <button type="button" className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer" disabled={index === joinFiles.length - 1} onClick={() => moveTrack(index, 1)} aria-label="Move down"><ArrowDown className="w-3 h-3" /></button>
+                  <button type="button" className="p-1 text-zinc-400 hover:text-rose-400 cursor-pointer" onClick={() => setJoinFiles(current => current.filter((_, itemIndex) => itemIndex !== index))} aria-label="Remove track"><Trash2 className="w-3 h-3" /></button>
                 </nav>
               </article>
             ))}
@@ -62,11 +66,13 @@ export const AudioJoinerPanel: React.FC<AudioJoinerPanelProps> = ({
           doneLabel="Merging..."
           disabled={joinFiles.length < 2}
           onConfirm={onRunJoin}
-          trackColor="#151615"
+          trackColor="#141514"
           handleColor="#ececed"
           successColor="#2ce583"
+          width={210}
+          height={36}
           radius={0}
-          className="w-full font-mono text-xs"
+          className="font-mono text-xs shrink-0"
         />
       }
     >

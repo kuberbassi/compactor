@@ -3,14 +3,13 @@ import { FileUploader } from '../../components/Common/FileUploader';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { ProgressBar } from '../../components/Common/ProgressBar';
-import { WorkspaceToolNav, WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
+import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import type { WorkspaceToolItem } from '../../components/Workspace/WorkspaceControls';
 import {
   Printer as PrinterIcon,
   LayoutGrid,
   Palette,
-  PanelLeft,
-  PanelLeftClose,
+  Ruler as RulerIcon,
 } from 'lucide-react';
 import { PAGE_SIZES, HALFTONE_CELL_SIZE, generatePosterPdfBlob } from '../../utils/posterEngine';
 import { PosterSettingsPanel, type PosterTabId } from './components/PosterSettingsPanel';
@@ -18,7 +17,6 @@ import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
 import { formatBytes } from '../../utils/image';
 import SlideCommit from '../../components/SlideCommit';
-import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 interface RasterbatorProps {
   onGoHome: () => void;
@@ -38,7 +36,6 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
   // Workbench layout states
   const [activeTab, setActiveTab] = useState<PosterTabId>('grid');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
   // Page & Print settings
   const [pageSize, setPageSize] = useState<keyof typeof PAGE_SIZES>('A4');
@@ -386,206 +383,115 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
               );
             })}
           </div>
-          <div className={`image-workbench ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} flex-1 flex h-full overflow-hidden`}>
-          {/* ═══ LEFT SIDEBAR ═══════════════════════════════════════════════════ */}
-          <aside className={`image-workbench__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
-              {sidebarCollapsed ? (
-                /* Collapsed Icon Rail */
-                <div className="h-full flex flex-col items-center py-3 bg-[#18191e] justify-between w-full select-none">
-                  <div className="flex flex-col items-center gap-1.5 w-full px-2">
-                    {/* Expand button */}
-                    <button
-                      type="button"
-                      onClick={() => setSidebarCollapsed(false)}
-                      className="w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer mb-1"
-                      title="Expand sidebar"
-                    >
-                      <PanelLeft className="w-4 h-4" />
-                    </button>
 
-                    <div className="w-6 h-[1px] bg-white/10 mb-1" />
+          {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
+          <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Poster ribbon controls">
+            <PosterSettingsPanel
+              activeTab={activeTab}
+              pageSize={pageSize}
+              orientation={orientation}
+              columns={columns}
+              rows={rows}
+              styleMode={styleMode}
+              lockAspect={lockAspect}
+              showCropMarks={showCropMarks}
+              showSheetNumbers={showSheetNumbers}
+              rotation={rotation}
+              flipH={flipH}
+              flipV={flipV}
+              dotSize={dotSize}
+              invertHalftone={invertHalftone}
+              onPageSizeChange={handlePageSizeChange}
+              onOrientationChange={handleOrientationChange}
+              onColumnsChange={handleColumnsChange}
+              onRowsChange={(r) => setRows(r)}
+              onSwapGrid={handleSwapGrid}
+              onApplyPhysicalWidthPreset={handleApplyPhysicalWidthPreset}
+              setStyleMode={setStyleMode}
+              setLockAspect={(val) => {
+                setLockAspect(val);
+                const eff = getEffectiveImageDims();
+                if (val && eff) recalcRows(columns, eff.width, eff.height, pageSize, orientation);
+              }}
+              setShowCropMarks={setShowCropMarks}
+              setShowSheetNumbers={setShowSheetNumbers}
+              onRotateCW={handleRotateCW}
+              onRotateCCW={handleRotateCCW}
+              onRotate180={handleRotate180}
+              onToggleFlipH={handleToggleFlipH}
+              onToggleFlipV={handleToggleFlipV}
+              onResetTransforms={handleResetTransforms}
+              setDotSize={setDotSize}
+              setInvertHalftone={setInvertHalftone}
+            />
+          </div>
 
-                    {/* Tool icons with tooltip */}
-                    <WarmTooltipGroup delay={150} warmWindow={400}>
-                    <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
-                      {POSTER_TABS.map((tab) => {
-                        const Icon = tab.Icon;
-                        const isActive = activeTab === tab.id;
-                        return (
-                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab(tab.id);
-                              setSidebarCollapsed(false);
-                            }}
-                            title={`${tab.label} Settings`}
-                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative group ${
-                              isActive
-                                ? 'bg-white text-zinc-950 font-bold shadow-md'
-                                : 'text-zinc-400 hover:text-white hover:bg-white/10'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </button>
-                          </WarmTooltip>
-                        );
-                      })}
-                    </div>
-                    </WarmTooltipGroup>
-                  </div>
+          <div className="image-workbench image-workbench--ribbon flex-1 flex flex-col h-full overflow-hidden">
+            {/* ═══ FULL-WIDTH MAIN PREVIEW STAGE ═════════════════════════════════ */}
+            <div className="image-workbench__main relative flex-1 flex flex-col min-h-0">
+              <PosterPreviewStage
+                file={file}
+                previewUrl={previewUrl!}
+                imageDims={imageDims}
+                columns={columns}
+                rows={rows}
+                pageSize={pageSize}
+                orientation={orientation}
+                pageMMW={pageMMW}
+                pageMMH={pageMMH}
+                posterMeterW={posterMeterW}
+                posterMeterH={posterMeterH}
+                posterInchW={posterInchW}
+                posterInchH={posterInchH}
+                styleMode={styleMode}
+                posterZoom={posterZoom}
+                rotation={rotation}
+                flipH={flipH}
+                flipV={flipV}
+                dotSize={dotSize}
+                invertHalftone={invertHalftone}
+                posterViewportRef={posterViewportRef}
+              />
 
-                  {/* Collapsed CTA button */}
-                  <div className="pt-2 border-t border-white/10 w-full flex justify-center px-2">
-                    <button
-                      type="button"
-                      onClick={generatePoster}
-                      disabled={processing}
-                      title="Generate Poster PDF"
-                      className="w-9 h-9 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 flex items-center justify-center shadow-md cursor-pointer transition-all hover:scale-105 active:scale-95 group relative font-bold disabled:opacity-50"
-                    >
-                      <span className="text-sm leading-none font-black">→</span>
-                      <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                        Generate PDF
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Expanded Compact Sidebar */
-                <div className="h-full flex flex-col min-h-0 bg-[#18191e]">
-                  {/* Compact Header with Collapse button */}
-                  <div className="h-10 px-3.5 border-b border-white/10 flex items-center justify-between bg-transparent shrink-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Poster Setup</span>
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-semibold text-zinc-400">
-                        {columns * rows} sheets
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSidebarCollapsed(true)}
-                      className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                      title="Collapse to icon rail"
-                    >
-                      <PanelLeftClose className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Tool navigation tabs */}
-                  <WorkspaceToolNav items={POSTER_TABS} activeId={activeTab} onChange={setActiveTab} label="Poster settings" />
-
-                  {/* Scrollable settings content */}
-                  <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-                    <PosterSettingsPanel
-                      activeTab={activeTab}
-                      pageSize={pageSize}
-                      orientation={orientation}
-                      columns={columns}
-                      rows={rows}
-                      styleMode={styleMode}
-                      lockAspect={lockAspect}
-                      showCropMarks={showCropMarks}
-                      showSheetNumbers={showSheetNumbers}
-                      rotation={rotation}
-                      flipH={flipH}
-                      flipV={flipV}
-                      dotSize={dotSize}
-                      invertHalftone={invertHalftone}
-                      onPageSizeChange={handlePageSizeChange}
-                      onOrientationChange={handleOrientationChange}
-                      onColumnsChange={handleColumnsChange}
-                      onRowsChange={(r) => setRows(r)}
-                      onSwapGrid={handleSwapGrid}
-                      onApplyPhysicalWidthPreset={handleApplyPhysicalWidthPreset}
-                      setStyleMode={setStyleMode}
-                      setLockAspect={(val) => {
-                        setLockAspect(val);
-                        const eff = getEffectiveImageDims();
-                        if (val && eff) recalcRows(columns, eff.width, eff.height, pageSize, orientation);
-                      }}
-                      setShowCropMarks={setShowCropMarks}
-                      setShowSheetNumbers={setShowSheetNumbers}
-                      onRotateCW={handleRotateCW}
-                      onRotateCCW={handleRotateCCW}
-                      onRotate180={handleRotate180}
-                      onToggleFlipH={handleToggleFlipH}
-                      onToggleFlipV={handleToggleFlipV}
-                      onResetTransforms={handleResetTransforms}
-                      setDotSize={setDotSize}
-                      setInvertHalftone={setInvertHalftone}
-                    />
-                  </div>
-
-                  {/* Sticky Footer CTA */}
-                  <div className="p-3 border-t border-white/10 bg-[#18191e] shrink-0">
-                    <SlideCommit
-                      label={processing ? 'Generating Poster…' : `Generate (${columns * rows} Pages)`}
-                      doneLabel="Poster Compiled"
-                      onConfirm={() => {
-                        if (!processing) {
-                          generatePoster();
-                        }
-                      }}
-                      disabled={processing}
-                      trackColor="#151615"
-                      handleColor="#ececed"
-                      successColor="#2ce583"
-                      radius={0}
-                      className="w-full font-mono text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-            </aside>
-
-            {/* ═══ MAIN AREA ══════════════════════════════════════════════════════ */}
-            <div className="image-workbench__main">
-              {/* File info bar & Zoom controls */}
-              <div className="image-filebar h-10 border-b border-[var(--border-color)] bg-[var(--surface-color)] flex items-center px-4 gap-3 text-xs text-[var(--text-secondary)] shrink-0 justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-semibold text-[var(--text-primary)] truncate max-w-[200px]">{file.name}</span>
-                      <span className="text-zinc-500">{formatBytes(file.size)}</span>
-                      {effDims && (
-                        <span className="text-zinc-500 hidden sm:inline">{effDims.width} × {effDims.height}px</span>
-                      )}
-                      {rotation !== 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-semibold text-zinc-300">
-                          {rotation}°
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} min={40} max={200} />
-                    </div>
-                  </div>
-
-                  {/* Main Preview Stage */}
-                  <PosterPreviewStage
-                    file={file}
-                    previewUrl={previewUrl!}
-                    imageDims={imageDims}
-                    columns={columns}
-                    rows={rows}
-                    pageSize={pageSize}
-                    orientation={orientation}
-                    pageMMW={pageMMW}
-                    pageMMH={pageMMH}
-                    posterMeterW={posterMeterW}
-                    posterMeterH={posterMeterH}
-                    posterInchW={posterInchW}
-                    posterInchH={posterInchH}
-                    styleMode={styleMode}
-                    posterZoom={posterZoom}
-                    rotation={rotation}
-                    flipH={flipH}
-                    flipV={flipV}
-                    dotSize={dotSize}
-                    invertHalftone={invertHalftone}
-                    posterViewportRef={posterViewportRef}
-                  />
+              {/* Floating Zoom Capsule at Bottom-Right of Canvas */}
+              <div className="workspace-floating-zoom">
+                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} min={40} max={200} />
+              </div>
             </div>
+
+            {/* Bottom Strip with Physical Dimensions & Extreme-Right SlideCommit Export */}
+            <footer className="workspace-bottom-strip">
+              <div className="workspace-bottom-strip__queue">
+                <div className="flex items-center gap-3 text-xs text-zinc-300 select-none font-mono">
+                  <RulerIcon className="w-3.5 h-3.5 text-zinc-400" />
+                  <span className="text-zinc-400">TOTAL POSTER:</span>
+                  <strong className="text-white font-bold">{posterMeterW}m × {posterMeterH}m</strong>
+                  <span className="text-zinc-500">({posterInchW}″ × {posterInchH}″)</span>
+                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-300 font-semibold">{columns * rows} {pageSize} Sheets</span>
+                </div>
+              </div>
+
+              <div className="workspace-bottom-strip__actions">
+                <SlideCommit
+                  label={processing ? 'Generating Poster…' : `Generate (${columns * rows} Pages)`}
+                  doneLabel="Poster Compiled"
+                  onConfirm={() => {
+                    if (!processing) {
+                      generatePoster();
+                    }
+                  }}
+                  disabled={processing}
+                  trackColor="#141514"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  width={236}
+                  height={36}
+                  radius={0}
+                  className="font-mono text-xs shrink-0"
+                />
+              </div>
+            </footer>
           </div>
         </div>
       )}

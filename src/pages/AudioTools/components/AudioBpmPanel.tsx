@@ -25,12 +25,13 @@ export const AudioBpmPanel: React.FC<AudioBpmPanelProps> = ({
     onChangeFile={onReset}
     className="audio-analysis-editor"
     controls={
-      <section className="audio-analysis-controls" aria-label="Analysis status">
-        <div className="audio-analysis-status">
-          <span className="audio-section-label">Track analysis</span>
-          <strong aria-live="polite">{analyzingBpm ? 'Analyzing…' : analysisResult ? 'Ready' : 'Waiting'}</strong>
+      <section className="ribbon-toolbar-row audio-analysis-controls" aria-label="Analysis status">
+        <div className="ribbon-group audio-analysis-status">
+          <span className="ribbon-group__label audio-section-label">Track analysis</span>
+          <strong className="text-xs font-mono text-[#2ce583]" aria-live="polite">{analyzingBpm ? 'Analyzing…' : analysisResult ? 'Ready' : 'Waiting'}</strong>
         </div>
-        <p>Tempo, key and Camelot code appear in the preview.</p>
+        <span className="ribbon-divider" />
+        <p className="text-xs font-mono text-zinc-400">Tempo, key and Camelot code appear in the preview.</p>
       </section>
     }
   >

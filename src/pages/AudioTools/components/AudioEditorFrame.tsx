@@ -1,9 +1,6 @@
-import React, { useState } from 'react';
-import { PanelLeft, PanelLeftClose } from 'lucide-react';
-import { EditorSidebar } from '../../../components/Workspace/EditorChrome';
+import React from 'react';
 import { formatBytes } from '../../../utils/image';
-import { AudioWorkspaceBar } from './AudioWorkspaceBar';
-import { AudioModeNav, AudioModeRail } from './AudioModeNav';
+import { AudioModeNav } from './AudioModeNav';
 
 interface AudioEditorFrameProps {
   file: File;
@@ -17,9 +14,9 @@ interface AudioEditorFrameProps {
 }
 
 /**
- * Shared editor chrome for all single-track Audio modes.  The mode changes the
- * controls and main content, while the navigation, source strip, and spacing
- * remain identical to the Video editor.
+ * Shared ribbon-based editor chrome for single-track Audio modes.
+ * Renders controls inside the horizontal ribbon shelf and places the primary
+ * action on the extreme right of the bottom strip.
  */
 export function AudioEditorFrame({
   file,
@@ -32,40 +29,41 @@ export function AudioEditorFrame({
   className = '',
 }: AudioEditorFrameProps) {
   const fileFormat = file.name.split('.').pop()?.toUpperCase() || 'AUDIO';
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <div className={`audio-editor-frame ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${className}`}>
-      <EditorSidebar className={`audio-editor-frame__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
-        {sidebarCollapsed ? (
-          <div className="audio-sidebar-rail">
-            <div className="flex flex-col items-center gap-1.5 w-full px-2">
-              <button type="button" onClick={() => setSidebarCollapsed(false)} title="Expand audio controls" aria-label="Expand audio controls"><PanelLeft /></button>
-              <div className="w-6 h-px bg-white/10 my-1" />
-              <AudioModeRail activeId={activeTool} onChange={(id) => { onSelectTool(id); setSidebarCollapsed(false); }} />
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="audio-mode-sidebar-heading">
-              <div className="audio-mode-sidebar-heading__title"><strong>Audio controls</strong><span>{fileFormat}</span></div>
-              <button type="button" onClick={() => setSidebarCollapsed(true)} title="Collapse audio controls" aria-label="Collapse audio controls"><PanelLeftClose /></button>
-            </div>
-            <AudioModeNav activeId={activeTool} onChange={onSelectTool} />
-            <div className="audio-editor-frame__controls">{controls}</div>
-            {action ? <div className="audio-editor-frame__action">{action}</div> : null}
-          </>
-        )}
-      </EditorSidebar>
+    <div className={`audio-editor-frame audio-editor-frame--ribbon flex flex-col flex-1 min-h-0 h-full overflow-hidden ${className}`}>
+      {/* Hidden accessible mode nav for tests/keyboard while visual tabs sit in parent ribbon */}
+      <div className="sr-only">
+        <AudioModeNav activeId={activeTool} onChange={onSelectTool} />
+      </div>
 
-      <main className="audio-editor-frame__main">
-        <AudioWorkspaceBar
-          title={file.name}
-          meta={`${fileFormat} source · ${formatBytes(file.size)}`}
-          onRemove={onChangeFile}
-        />
-        <div className="audio-editor-frame__preview">{children}</div>
+      {/* Horizontal Ribbon Controls Shelf */}
+      <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Audio ribbon controls">
+        <div className="audio-editor-frame__controls w-full">{controls}</div>
+      </div>
+
+      <main className="audio-editor-frame__main flex-1 min-h-0 flex flex-col overflow-y-auto p-6">
+        <div className="audio-editor-frame__preview max-w-3xl w-full mx-auto">{children}</div>
       </main>
+
+      <footer className="workspace-bottom-strip">
+        <div className="workspace-bottom-strip__queue">
+          <span className="text-xs font-mono font-bold text-white truncate max-w-[240px]" title={file.name}>{file.name}</span>
+          <span className="text-[11px] font-mono text-zinc-400">{fileFormat} · {formatBytes(file.size)}</span>
+          <button
+            type="button"
+            onClick={onChangeFile}
+            className="ribbon-action-btn"
+          >
+            Change file
+          </button>
+        </div>
+        {action ? (
+          <div className="workspace-bottom-strip__actions">
+            {action}
+          </div>
+        ) : null}
+      </footer>
     </div>
   );
 }

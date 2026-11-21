@@ -4,16 +4,13 @@ import { ProgressBar } from '../../components/Common/ProgressBar';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell } from '../../components/Workspace/WorkspaceShell';
-import { WorkspaceToolNav, WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
+import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import { processImage, formatBytes, loadImage, watermarkImage } from '../../utils/image';
 import type { ImageProcessResult } from '../../utils/image';
 import { appendUniqueFiles, downloadAll, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
 import { 
   Image as ImageIcon,
-  CheckCircle,
-  PanelLeftClose,
-  PanelLeft,
   Plus,
   X,
   Download,
@@ -28,7 +25,6 @@ import { IMAGE_TABS as TABS } from './imageToolsConfig';
 import type { FileSettings, ImageTabId as TabId } from './imageToolsConfig';
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
 import SlideCommit from '../../components/SlideCommit';
-import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 
 const HalftoneImagePreview: React.FC<{
   src: string;
@@ -154,7 +150,6 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const [fileSettingsList, setFileSettingsList] = useState<FileSettings[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [sameForAll, setSameForAll] = useState(true);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [compressionPreset, setCompressionPreset] = useState<CompressionPreset>(() =>
     loadSetting('compactor_image_compression_preset', 'balanced')
   );
@@ -925,11 +920,17 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           fileMeta={activeFile ? `${formatBytes(activeFile.size)}${activeSettings?.origWidth ? ` · ${activeSettings.origWidth} × ${activeSettings.origHeight}px` : ''}` : `${files.length} files in queue`}
           status={processing ? 'Processing' : results.length > 0 ? 'Export ready' : 'Ready to edit'}
           statusDetail={processing ? `${Math.round(progress)}% · file ${currentFileIndex + 1} of ${files.length}` : activeTab ? `${TABS.find(tab => tab.id === activeTab)?.label || 'Edit'} controls active` : undefined}
-          onExit={results.length > 0 ? clearQueue : onGoHome}
-          onUndo={undefined}
-          onRedo={undefined}
-          canUndo={false}
-          canRedo={false}
+          onExit={() => {
+            if (files.length > 0 || results.length > 0 || processing) {
+              clearQueue();
+            } else {
+              onGoHome();
+            }
+          }}
+          onUndo={() => updateSetting('rotation', (rotation + 270) % 360)}
+          onRedo={() => updateSetting('rotation', (rotation + 90) % 360)}
+          canUndo={files.length > 0 && !processing && results.length === 0}
+          canRedo={files.length > 0 && !processing && results.length === 0}
           modeSwitcher={!processing && results.length === 0 ? (
             <ToolModeSwitcher
               label="Image tools"
@@ -944,322 +945,56 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           ribbonTabs={files.length > 0 && !processing && results.length === 0 ? TABS.map(t => ({
             id: t.id,
             label: t.label,
+            content: (
+              <ImageSidebarControls
+                activeTab={activeTab}
+                activeFile={activeFile}
+                activeSettings={activeSettings}
+                compressionPreset={compressionPreset}
+                applyCompressionPreset={applyCompressionPreset}
+                removeMetadata={removeMetadata}
+                setRemoveMetadata={setRemoveMetadata}
+                updateSetting={updateSetting}
+                handleWidthChange={handleWidthChange}
+                handleHeightChange={handleHeightChange}
+                imageRef={imageRef}
+                setCropLeftPct={setCropLeftPct}
+                setCropTopPct={setCropTopPct}
+                setCropWidthPct={setCropWidthPct}
+                setCropHeightPct={setCropHeightPct}
+                setCropApplied={setCropApplied}
+                setCropAspect={setCropAspect}
+                measureImage={measureImage}
+                displayGrid={displayGrid}
+                setDisplayGrid={setDisplayGrid}
+                applyImmediateCrop={applyImmediateCrop}
+                revertImmediateCrop={revertImmediateCrop}
+                pdfFilter={pdfFilter}
+                setPdfFilter={setPdfFilter}
+                pdfOrientation={pdfOrientation}
+                setPdfOrientation={setPdfOrientation}
+                pdfPageSize={pdfPageSize}
+                setPdfPageSize={setPdfPageSize}
+                pdfMargin={pdfMargin}
+                setPdfMargin={setPdfMargin}
+              />
+            ),
           })) : undefined}
           activeRibbonTab={activeTab}
           onRibbonTabChange={(id) => setActiveTab(id as TabId)}
-          actions={files.length > 0 && !processing && results.length === 0 ? (
-            <button
-              type="button"
-              onClick={handlePrimaryAction}
-              className="image-queue-action-btn"
-            >
-              <span>{getActionLabel()}</span>
-              <span className="font-black text-sm">→</span>
-            </button>
-          ) : undefined}
         >
-        <div className={`image-workbench ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${results.length > 0 && !processing ? 'is-results' : ''}`}>
+        <div className={`image-workbench image-workbench--ribbon ${results.length > 0 && !processing ? 'is-results' : ''}`}>
 
-          {/* ═══ LEFT SIDEBAR ═══════════════════════════════════════════════════ */}
-          <aside className={`image-workbench__sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
-            {files.length > 0 && !processing && results.length === 0 && (
-              sidebarCollapsed ? (
-                /* Collapsed Icon Rail with Tooltips */
-                <div className="h-full flex flex-col items-center py-3 bg-[#18191e] justify-between w-full select-none">
-                  <div className="flex flex-col items-center gap-1.5 w-full px-2">
-                    {/* Expand button */}
-                    <button
-                      type="button"
-                      onClick={() => setSidebarCollapsed(false)}
-                      className="w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer mb-1"
-                      title="Expand sidebar"
-                    >
-                      <PanelLeft className="w-4 h-4" />
-                    </button>
-
-                    <div className="w-6 h-[1px] bg-white/10 mb-1" />
-
-                    {/* Tool icons with tooltip */}
-                    <WarmTooltipGroup delay={150} warmWindow={400}>
-                    <div className="flex flex-col items-center gap-1 w-full overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
-                      {TABS.map((tab) => {
-                        const Icon = tab.Icon;
-                        const isActive = activeTab === tab.id;
-                        return (
-                          <WarmTooltip key={tab.id} content={tab.label} side="right" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab(tab.id);
-                              setSidebarCollapsed(false);
-                            }}
-                            title={`${tab.label} (Click to open)`}
-                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative group ${
-                              isActive
-                                ? 'bg-white text-zinc-950 font-bold shadow-md'
-                                : 'text-zinc-400 hover:text-white hover:bg-white/10'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </button>
-                          </WarmTooltip>
-                        );
-                      })}
-                    </div>
-                    </WarmTooltipGroup>
-                  </div>
-
-                  {/* Collapsed CTA button */}
-                  <div className="pt-2 border-t border-white/10 w-full flex justify-center px-2">
-                    <button
-                      type="button"
-                      onClick={handlePrimaryAction}
-                      title={getActionLabel()}
-                      className="w-9 h-9 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 flex items-center justify-center shadow-md cursor-pointer transition-all hover:scale-105 active:scale-95 group relative font-bold"
-                    >
-                      <span className="text-sm leading-none font-black">→</span>
-                      <div className="absolute left-full ml-3 px-2.5 py-1 bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs font-semibold rounded-md shadow-xl whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                        {getActionLabel()}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Expanded Compact Sidebar */
-                <div className="h-full flex flex-col min-h-0 bg-[#18191e]">
-                  {/* Compact Header with Collapse button */}
-                  <div className="h-10 px-3.5 border-b border-white/10 flex items-center justify-between bg-transparent shrink-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tools</span>
-                      {files.length > 1 && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-semibold text-zinc-400">
-                          {files.length} files
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSidebarCollapsed(true)}
-                      className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                      title="Collapse to icon rail"
-                    >
-                      <PanelLeftClose className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Tool tabs */}
-                  <WorkspaceToolNav items={TABS} activeId={activeTab} onChange={setActiveTab} label="Image editing tools" />
-
-                  {/* Scrollable settings content */}
-                  <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-                    <ImageSidebarControls
-                      activeTab={activeTab}
-                      activeFile={activeFile}
-                      activeSettings={activeSettings}
-                      compressionPreset={compressionPreset}
-                      applyCompressionPreset={applyCompressionPreset}
-                      removeMetadata={removeMetadata}
-                      setRemoveMetadata={setRemoveMetadata}
-                      updateSetting={updateSetting}
-                      handleWidthChange={handleWidthChange}
-                      handleHeightChange={handleHeightChange}
-                      imageRef={imageRef}
-                      setCropLeftPct={setCropLeftPct}
-                      setCropTopPct={setCropTopPct}
-                      setCropWidthPct={setCropWidthPct}
-                      setCropHeightPct={setCropHeightPct}
-                      setCropApplied={setCropApplied}
-                      setCropAspect={setCropAspect}
-                      measureImage={measureImage}
-                      displayGrid={displayGrid}
-                      setDisplayGrid={setDisplayGrid}
-                      applyImmediateCrop={applyImmediateCrop}
-                      revertImmediateCrop={revertImmediateCrop}
-                      pdfFilter={pdfFilter}
-                      setPdfFilter={setPdfFilter}
-                      pdfOrientation={pdfOrientation}
-                      setPdfOrientation={setPdfOrientation}
-                      pdfPageSize={pdfPageSize}
-                      setPdfPageSize={setPdfPageSize}
-                      pdfMargin={pdfMargin}
-                      setPdfMargin={setPdfMargin}
-                    />
-                  </div>
-
-                  {/* Sidebar Footer with primary action */}
-                  <div className="p-3.5 border-t border-white/10 bg-zinc-900/50 backdrop-blur-sm shrink-0 space-y-2.5">
-                    {files.length > 1 && (
-                      <label className="flex items-center justify-between text-xs text-zinc-400 px-1 cursor-pointer select-none">
-                        <span>Apply to all ({files.length})</span>
-                        <input
-                          type="checkbox"
-                          checked={sameForAll}
-                          onChange={e => toggleSameForAll(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-white rounded"
-                        />
-                      </label>
-                    )}
-                    <SlideCommit
-                      label={getActionLabel()}
-                      doneLabel="Processing..."
-                      onConfirm={handlePrimaryAction}
-                      trackColor="#151615"
-                      handleColor="#ececed"
-                      successColor="#2ce583"
-                      radius={0}
-                      className="w-full font-mono text-xs"
-                    />
-                  </div>
-                </div>
-              )
-            )}
-
-            {/* Processing state in sidebar */}
-            {processing && (
-              <div className="flex-1 min-h-0 p-4 flex flex-col select-none">
-                <div className="min-h-0 flex-1 space-y-4 flex flex-col">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Status</span>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      {activeTab === 'image-to-pdf' ? 'Creating PDF…' : 'Optimizing Files…'}
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      File {currentFileIndex + 1} of {files.length}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-zinc-400">Batch Progress</span>
-                      <span className="text-white font-mono">{Math.round(batchProgress)}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-zinc-950 border border-white/10 overflow-hidden">
-                      <div
-                        className="h-full bg-white transition-all duration-200"
-                        style={{ width: `${Math.round(batchProgress)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Queued files status */}
-                  <div className="min-h-0 flex-1 flex flex-col space-y-1 pt-2 border-t border-white/10">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-2">Queue Status</span>
-                    <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1">
-                      {files.map((file, idx) => {
-                        const isDone = idx < currentFileIndex;
-                        const isCurrent = idx === currentFileIndex;
-                        return (
-                          <div
-                            key={`${file.name}-${idx}`}
-                            className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-                              isCurrent
-                                ? 'border-white/30 bg-white/5 text-white font-semibold'
-                                : isDone
-                                ? 'border-white/5 bg-zinc-950/30 text-zinc-400'
-                                : 'border-transparent text-zinc-500'
-                            }`}
-                          >
-                            <span className="truncate max-w-[150px]">{file.name}</span>
-                            <span className="text-[10px] shrink-0 font-mono">
-                              {isDone ? '✓ Done' : isCurrent ? `${Math.round(progress)}%` : 'Waiting'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-            )}
-
-            {/* Results sidebar info */}
-            {results.length > 0 && !processing && (
-              <div className="flex-1 p-4 space-y-5 flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                    <CheckCircle className="w-5 h-5 shrink-0" />
-                    <div>
-                      <p className="text-xs font-bold text-white">{activeTab === 'image-to-pdf' ? 'PDF Ready' : 'Batch Complete'}</p>
-                      <p className="text-[11px] text-emerald-400/90">{activeTab === 'image-to-pdf' ? `${files.length} ${files.length === 1 ? 'page' : 'pages'} assembled` : `${results.length} ${results.length === 1 ? 'image' : 'images'} processed`}</p>
-                    </div>
-                  </div>
-
-                  {activeTab === 'image-to-pdf' ? (
-                    <div className="p-3.5 rounded-xl border border-white/10 bg-zinc-900/60 space-y-2.5">
-                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Document</span>
-                      <div className="flex justify-between text-xs text-zinc-400"><span>Pages</span><span className="font-mono text-zinc-200">{files.length}</span></div>
-                      <div className="flex justify-between text-xs text-zinc-400"><span>PDF size</span><span className="font-mono text-zinc-200">{formatBytes(results[0]?.newSize ?? 0)}</span></div>
-                    </div>
-                  ) : <div className="p-3.5 rounded-xl border border-white/10 bg-zinc-900/60 space-y-2.5">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Summary Stats</span>
-                    <div className="space-y-1.5 text-xs">
-                      <div className="flex justify-between text-zinc-400">
-                        <span>Original Size</span>
-                        <span className="font-mono text-zinc-200">
-                          {formatBytes(results.reduce((a, r) => a + r.originalSize, 0))}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-zinc-400">
-                        <span>Optimized Size</span>
-                        <span className="font-mono text-zinc-200">
-                          {formatBytes(results.reduce((a, r) => a + r.newSize, 0))}
-                        </span>
-                      </div>
-                      <div className="flex justify-between font-bold pt-1.5 border-t border-white/10 text-white">
-                        <span>Total Saved</span>
-                        <span className="font-mono text-emerald-400">
-                          {(() => {
-                            const o = results.reduce((a, r) => a + r.originalSize, 0);
-                            const n = results.reduce((a, r) => a + r.newSize, 0);
-                            const s = Math.max(0, o - n);
-                            const p = o > 0 ? Math.round((s / o) * 100) : 0;
-                            return `${formatBytes(s)} (${p}%)`;
-                          })()}
-                        </span>
-                      </div>
-                    </div>
-                  </div>}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={clearQueue}
-                  className="w-full bg-white hover:bg-zinc-200 text-zinc-950 font-bold py-2.5 rounded-xl text-xs transition-all shadow-md cursor-pointer"
-                >
-                  {activeTab === 'image-to-pdf' ? 'Create Another PDF' : 'Process More Images'}
-                </button>
-              </div>
-            )}
-          </aside>
-
-          {/* ═══ MAIN AREA ══════════════════════════════════════════════════════ */}
+          {/* ═══ FULL-WIDTH MAIN CANVAS AREA ═══════════════════════════════════════════ */}
           <div className="image-workbench__main">
 
             {/* ── Editing state ── */}
             {files.length > 0 && !processing && results.length === 0 && (
           <>
-            {/* File info bar */}
-            {activeFile && (
-              <div className="image-filebar h-10 border-b border-[var(--border-color)] bg-[var(--surface-color)] flex items-center px-4 gap-3 text-xs text-[var(--text-secondary)] shrink-0 justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="font-semibold text-[var(--text-primary)] truncate max-w-[200px]">{activeFile.name}</span>
-                  <span className="text-zinc-500">{formatBytes(activeFile.size)}</span>
-                  {activeSettings && activeSettings.origWidth > 0 && (
-                    <span className="text-zinc-500 hidden sm:inline">{activeSettings.origWidth} × {activeSettings.origHeight}px</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} />
-                </div>
-              </div>
-            )}
             <input ref={addMoreRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { handleFilesSelected(Array.from(e.target.files || [])); e.target.value = ''; }} />
 
-            {/* Image preview and asset queue */}
-            <div className="image-editor-stage">
+            {/* Image preview and bottom horizontal queue strip */}
+            <div className="image-editor-stage image-editor-stage--ribbon">
             <div ref={previewViewportRef} className="image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative">
                {activeIndex !== null && previewUrls[activeIndex] ? (
                 <div
@@ -1434,68 +1169,103 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                   <p className="text-sm">Select an image from the queue</p>
                 </div>
               )}
-            </div>
-            <aside className="image-queue-rail" aria-label={`${files.length} image${files.length === 1 ? '' : 's'} in queue`}>
-              <div className="image-queue-rail__header">Queue <b>{files.length}</b></div>
-              <button
-                type="button"
-                onClick={() => addMoreRef.current?.click()}
-                title="Add images to queue"
-                aria-label="Add images to queue"
-                className="image-queue-strip__add"
-              >
-                <Plus aria-hidden="true" />
-              </button>
-              <div className="image-queue-strip" role="list">
-                {files.map((queuedFile, idx) => (
-                  <div
-                    key={`${queuedFile.name}-${idx}`}
-                    className={`image-queue-strip__item ${draggedQueueIndex === idx ? 'is-dragging' : ''}`}
-                    role="listitem"
-                    draggable={activeTab === 'image-to-pdf'}
-                    onDragStart={(event) => {
-                      if (activeTab !== 'image-to-pdf') return;
-                      setDraggedQueueIndex(idx);
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', String(idx));
-                    }}
-                    onDragOver={(event) => {
-                      if (activeTab === 'image-to-pdf') event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      if (activeTab !== 'image-to-pdf') return;
-                      event.preventDefault();
-                      const from = draggedQueueIndex ?? Number(event.dataTransfer.getData('text/plain'));
-                      reorderQueue(from, idx);
-                      setDraggedQueueIndex(null);
-                    }}
-                    onDragEnd={() => setDraggedQueueIndex(null)}
-                    title={activeTab === 'image-to-pdf' ? 'Drag to change PDF page order' : undefined}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectActiveFile(idx)}
-                      title={`Image ${idx + 1}: ${queuedFile.name}`}
-                      aria-label={`Select image ${idx + 1}: ${queuedFile.name}`}
-                      aria-current={activeIndex === idx ? 'true' : undefined}
-                      className={`image-queue-strip__thumb ${activeIndex === idx ? 'is-active' : ''}`}
-                    >
-                      {previewUrls[idx] ? <img src={previewUrls[idx]} alt="" /> : <ImageIcon aria-hidden="true" />}
-                      <span className="image-queue-strip__index" aria-hidden="true">{idx + 1}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(idx)}
-                      title={`Remove ${queuedFile.name}`}
-                      aria-label={`Remove ${queuedFile.name} from queue`}
-                      className="image-queue-strip__remove"
-                    >
-                      <X aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
+
+              {/* Floating Zoom Capsule at Bottom-Right of Workspace Canvas */}
+              <div className="workspace-floating-zoom">
+                <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} />
               </div>
-            </aside>
+            </div>
+
+            {/* Bottom Horizontal Queue & Export Commit Strip */}
+            <footer className="workspace-bottom-strip" aria-label={`${files.length} image${files.length === 1 ? '' : 's'} in queue`}>
+              <div className="workspace-bottom-strip__queue">
+                <div className="image-queue-rail__header">Queue <b>{files.length}</b></div>
+                <button
+                  type="button"
+                  onClick={() => addMoreRef.current?.click()}
+                  title="Add images to queue"
+                  aria-label="Add images to queue"
+                  className="image-queue-strip__add"
+                >
+                  <Plus aria-hidden="true" />
+                </button>
+                <div className="image-queue-strip image-queue-strip--horizontal" role="list">
+                  {files.map((queuedFile, idx) => (
+                    <div
+                      key={`${queuedFile.name}-${idx}`}
+                      className={`image-queue-strip__item ${draggedQueueIndex === idx ? 'is-dragging' : ''}`}
+                      role="listitem"
+                      draggable={activeTab === 'image-to-pdf'}
+                      onDragStart={(event) => {
+                        if (activeTab !== 'image-to-pdf') return;
+                        setDraggedQueueIndex(idx);
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', String(idx));
+                      }}
+                      onDragOver={(event) => {
+                        if (activeTab === 'image-to-pdf') event.preventDefault();
+                      }}
+                      onDrop={(event) => {
+                        if (activeTab !== 'image-to-pdf') return;
+                        event.preventDefault();
+                        const from = draggedQueueIndex ?? Number(event.dataTransfer.getData('text/plain'));
+                        reorderQueue(from, idx);
+                        setDraggedQueueIndex(null);
+                      }}
+                      onDragEnd={() => setDraggedQueueIndex(null)}
+                      title={activeTab === 'image-to-pdf' ? 'Drag to change PDF page order' : undefined}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectActiveFile(idx)}
+                        title={`Image ${idx + 1}: ${queuedFile.name}`}
+                        aria-label={`Select image ${idx + 1}: ${queuedFile.name}`}
+                        aria-current={activeIndex === idx ? 'true' : undefined}
+                        className={`image-queue-strip__thumb ${activeIndex === idx ? 'is-active' : ''}`}
+                      >
+                        {previewUrls[idx] ? <img src={previewUrls[idx]} alt="" /> : <ImageIcon aria-hidden="true" />}
+                        <span className="image-queue-strip__index" aria-hidden="true">{idx + 1}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFile(idx)}
+                        title={`Remove ${queuedFile.name}`}
+                        aria-label={`Remove ${queuedFile.name} from queue`}
+                        className="image-queue-strip__remove"
+                      >
+                        <X aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="workspace-bottom-strip__actions">
+                {files.length > 1 && (
+                  <label className="ribbon-toggle-chip">
+                    <input
+                      type="checkbox"
+                      checked={sameForAll}
+                      onChange={e => toggleSameForAll(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-white cursor-pointer"
+                    />
+                    <span>Apply to all ({files.length})</span>
+                  </label>
+                )}
+                <SlideCommit
+                  label={getActionLabel()}
+                  doneLabel="Processing..."
+                  onConfirm={handlePrimaryAction}
+                  trackColor="#141514"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  width={216}
+                  height={36}
+                  radius={0}
+                  className="font-mono text-xs shrink-0"
+                />
+              </div>
+            </footer>
             </div>
           </>
         )}

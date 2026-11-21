@@ -10,8 +10,20 @@ const SECTIONS = [
 export function ScrollRuler() {
   const [activeId, setActiveId] = useState<string>('home-hero');
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [sectionPositions, setSectionPositions] = useState<number[]>([0, 0.32, 0.58, 0.85]);
 
   useEffect(() => {
+    const computePositions = () => {
+      const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const positions = SECTIONS.map((sec, idx) => {
+        if (idx === 0) return 0;
+        const el = document.getElementById(sec.id);
+        if (!el) return idx / SECTIONS.length;
+        return Math.min(0.98, Math.max(0.05, (el.offsetTop - window.innerHeight * 0.25) / docHeight));
+      });
+      setSectionPositions(positions);
+    };
+
     const onScroll = () => {
       const scrollY = window.scrollY;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
@@ -29,53 +41,70 @@ export function ScrollRuler() {
       setActiveId(current);
     };
 
+    computePositions();
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', computePositions, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', computePositions);
+    };
   }, []);
 
-  const activeIndex = SECTIONS.findIndex((s) => s.id === activeId);
-  const activeLabel = SECTIONS[activeIndex]?.label || 'COMPACTOR';
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <aside className="artcraft-ruler" aria-label="Page sections">
-      {/* Dynamic Full Height Frame Ticks */}
-      <div className="artcraft-ruler__ticks" aria-hidden="true">
-        {Array.from({ length: 32 }).map((_, i) => {
-          const tickPct = i / 31;
-          const isPassed = tickPct <= scrollProgress;
-          return (
-            <span
-              key={i}
-              className={`${i % 8 === 0 ? 'is-major' : ''} ${isPassed ? 'is-passed' : ''}`}
-            />
-          );
-        })}
-      </div>
+      <div className="artcraft-ruler__rail">
+        {/* Vertical track + active progress fill */}
+        <div className="artcraft-ruler__track" aria-hidden="true">
+          <div
+            className="artcraft-ruler__progress"
+            style={{ height: `${Math.round(scrollProgress * 100)}%` }}
+          />
+          <div
+            className="artcraft-ruler__needle"
+            style={{ top: `${Math.round(scrollProgress * 100)}%` }}
+          />
+        </div>
 
-      {/* Right Fixed Frame Section Labels */}
-      <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
-        {SECTIONS.map((sec, idx) => {
-          const active = activeId === sec.id;
-          return (
-            <button
-              key={sec.id}
-              type="button"
-              onClick={() => document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth' })}
-              className={active ? 'is-active' : ''}
-              aria-current={active ? 'true' : undefined}
-            >
-              <span className="artcraft-ruler__nav-num">0{idx + 1}</span>
-              <span className="artcraft-ruler__nav-text">{sec.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+        {/* Precision graduated ticks */}
+        <div className="artcraft-ruler__ticks" aria-hidden="true">
+          {Array.from({ length: 29 }).map((_, i) => {
+            const tickPct = i / 28;
+            const isMajor = i % 7 === 0;
+            const isPassed = scrollProgress > 0.01 && tickPct <= scrollProgress;
+            return (
+              <span
+                key={i}
+                className={`${isMajor ? 'is-major' : ''} ${isPassed ? 'is-passed' : ''}`}
+              />
+            );
+          })}
+        </div>
 
-      {/* Floating Active Section Indicator */}
-      <div className="artcraft-ruler__active-indicator" aria-hidden="true">
-        <span className="artcraft-ruler__active-index">0{activeIndex + 1}</span>
-        <span className="artcraft-ruler__active-label">{activeLabel}</span>
+        {/* Section markers aligned to actual scroll positions */}
+        <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
+          {SECTIONS.map((sec, idx) => {
+            const active = activeId === sec.id;
+            const posPct = Math.round((sectionPositions[idx] ?? idx / SECTIONS.length) * 100);
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => scrollToSection(sec.id)}
+                className={active ? 'is-active' : ''}
+                style={{ top: `${posPct}%` }}
+                aria-current={active ? 'true' : undefined}
+              >
+                <span className="artcraft-ruler__nav-text">{sec.label}</span>
+                <span className="artcraft-ruler__nav-num">0{idx + 1}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
     </aside>
   );

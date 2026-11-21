@@ -1,6 +1,5 @@
 import React from 'react';
 import { Slider } from '../../../components/ui/slider';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '../../../components/ui/select';
 import { Input } from '../../../components/ui/input';
 import { Switch } from '../../../components/ui/switch';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
@@ -9,6 +8,20 @@ import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToo
 import { detectDocumentContours } from '../../../utils/imageContours';
 import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetection';
 import GlideSelect from '../../../components/GlideSelect';
+import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import {
+  FlipHorizontal,
+  FlipVertical,
+  RotateCcw,
+  RotateCw,
+  Crop,
+  Scan,
+  Grid,
+  Lock,
+  Unlock,
+  ShieldAlert,
+  Plus,
+} from 'lucide-react';
 
 export interface ImageSidebarControlsProps {
   activeTab: ImageTabId;
@@ -45,7 +58,7 @@ export interface ImageSidebarControlsProps {
 
 export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   activeTab,
-  activeFile,
+  activeFile: _activeFile,
   activeSettings,
   compressionPreset,
   applyCompressionPreset,
@@ -92,115 +105,139 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   const grayscale = activeSettings?.grayscale ?? false;
   const blurRegions = activeSettings?.blurRegions ?? [];
   const [detectingFaces, setDetectingFaces] = React.useState(false);
-  const [faceDetectNote, setFaceDetectNote] = React.useState<string | null>(null);
 
   return (
-    <div className="space-y-5">
-      {activeTab === 'compress' && (
-        <div className="space-y-4">
-          <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} />
-          <label className="flex items-center justify-between p-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700 cursor-pointer select-none transition-colors">
-            <span className="text-xs font-medium text-zinc-300">Remove EXIF metadata</span>
-            <input
-              type="checkbox"
-              checked={removeMetadata}
-              onChange={event => setRemoveMetadata(event.target.checked)}
-              className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-zinc-100 accent-white cursor-pointer"
-            />
-          </label>
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-zinc-400">Method</label>
-            <GlideSelect
-              value={compressMethod}
-              onChange={(v) => updateSetting('compressMethod', v as 'auto' | 'dpi' | 'target')}
-              options={[
-                { value: 'auto', label: 'Auto Quality', tag: 'Smart balance' },
-                { value: 'dpi', label: 'DPI Based', tag: 'Govt / Print' },
-                { value: 'target', label: 'Target Size', tag: 'Exact KB/MB' },
-              ]}
-              surfaceColor="#181918"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="md"
-              radius={0}
-              className="w-full font-mono text-xs"
-            />
-          </div>
+    <WarmTooltipGroup delay={120} warmWindow={400}>
+      <div className="ribbon-toolbar-strip">
+        {/* ── COMPRESS TAB ── */}
+        {activeTab === 'compress' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Strength</span>
+              <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
+            </div>
 
-          {compressMethod === 'auto' ? (
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <label className="text-xs font-semibold text-zinc-400">Quality</label>
-                <div className="flex items-center gap-1">
-                  <Input type="number" min={10} max={100} value={quality}
-                    onChange={e => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v >= 10 && v <= 100) updateSetting('quality', v); }}
-                    className="w-14 h-7 text-center text-sm p-1 font-bold bg-zinc-900 border-zinc-800 focus-visible:ring-1 focus-visible:ring-zinc-400"
-                  />
-                  <span className="text-xs text-zinc-500">%</span>
-                </div>
-              </div>
-              <Slider min={10} max={100} step={5} value={[quality]} onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)} className="py-1" />
-              <div className="flex justify-between text-[11px] text-zinc-600">
-                <span>Max compress</span><span>Best quality</span>
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Method</span>
+              <div className="w-40">
+                <GlideSelect
+                  value={compressMethod}
+                  onChange={(v) => updateSetting('compressMethod', v as 'auto' | 'dpi' | 'target')}
+                  options={[
+                    { value: 'auto', label: 'Auto Quality', tag: 'Smart' },
+                    { value: 'dpi', label: 'DPI Based', tag: 'Print' },
+                    { value: 'target', label: 'Target Size', tag: 'KB/MB' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
-          ) : compressMethod === 'dpi' ? (
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400">Target DPI</label>
-                <div className="grid grid-cols-5 gap-1.5">
+
+            <span className="ribbon-divider" />
+
+            {compressMethod === 'auto' ? (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Quality</span>
+                <div className="w-28">
+                  <Slider
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={[quality]}
+                    onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)}
+                  />
+                </div>
+                <Input
+                  type="number"
+                  min={10}
+                  max={100}
+                  value={quality}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10);
+                    if (!isNaN(v) && v >= 10 && v <= 100) updateSetting('quality', v);
+                  }}
+                  className="w-12 h-7 text-center text-xs p-1 font-mono font-bold bg-[#151615] border-[var(--hw-border)]"
+                />
+                <span className="text-[11px] font-mono text-zinc-500">%</span>
+              </div>
+            ) : compressMethod === 'dpi' ? (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">DPI</span>
+                <div className="flex items-center gap-1">
                   {[72, 96, 150, 200, 300].map(presetDpi => (
                     <button
                       key={presetDpi}
                       type="button"
                       onClick={() => updateSetting('dpi', presetDpi)}
-                      className={`h-8 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      className={`h-7 px-2 text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
                         dpi === presetDpi
-                          ? 'bg-white text-zinc-950 border-white shadow-sm'
-                          : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                          ? 'bg-white text-zinc-950 border-white'
+                          : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:text-white'
                       }`}
                     >
                       {presetDpi}
                     </button>
                   ))}
                 </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <label className="text-xs font-semibold text-zinc-400">Quality</label>
-                  <span className="text-xs font-mono font-bold text-zinc-300">{quality}%</span>
+                <span className="ribbon-divider" />
+                <span className="ribbon-group__label">Quality</span>
+                <div className="w-24">
+                  <Slider
+                    min={30}
+                    max={100}
+                    step={5}
+                    value={[quality]}
+                    onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)}
+                  />
                 </div>
-                <Slider min={30} max={100} step={5} value={[quality]} onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)} className="py-1" />
+                <span className="text-xs font-mono font-bold text-zinc-300">{quality}%</span>
               </div>
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                Downsamples oversized scans to {dpi} DPI and embeds {dpi} DPI metadata (JFIF / PNG pHYs) for portal validation.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-400">Target Size</label>
-              <div className="flex gap-2">
-                <Input type="number" placeholder="e.g. 150" value={targetSize}
+            ) : (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Target</span>
+                <Input
+                  type="number"
+                  placeholder="150"
+                  value={targetSize}
                   onChange={(e) => updateSetting('targetSize', e.target.value)}
-                  className="h-9 flex-1 text-sm"
+                  className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
                 />
-                <Select value={targetUnit} onValueChange={v => updateSetting('targetUnit', v as 'KB' | 'MB')}>
-                  <SelectTrigger className="w-20 h-9"><span>{targetUnit}</span></SelectTrigger>
-                  <SelectContent><SelectItem value="KB">KB</SelectItem><SelectItem value="MB">MB</SelectItem></SelectContent>
-                </Select>
-              </div>
-              <p className="text-[11px] text-zinc-600">Quality & dimensions auto-adjust to hit target.</p>
-              <div className="pt-2 border-t border-white/10 space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Passport &amp; Govt Form Presets
-                </label>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {GOVT_ID_PRESETS.map(preset => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
+                <div className="w-20">
+                  <GlideSelect
+                    value={targetUnit}
+                    onChange={v => updateSetting('targetUnit', (v || 'KB') as 'KB' | 'MB')}
+                    options={[
+                      { value: 'KB', label: 'KB' },
+                      { value: 'MB', label: 'MB' },
+                    ]}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+                <div className="w-44">
+                  <GlideSelect
+                    placeholder="Govt / ID Preset..."
+                    options={GOVT_ID_PRESETS.map(p => ({
+                      value: p.id,
+                      label: p.label,
+                      tag: `${p.targetKB}KB`,
+                    }))}
+                    onChange={(presetId) => {
+                      const preset = GOVT_ID_PRESETS.find(p => p.id === presetId);
+                      if (preset) {
                         updateSetting('compressMethod', 'target');
                         updateSetting('targetSize', String(preset.targetKB));
                         updateSetting('targetUnit', 'KB');
@@ -209,51 +246,172 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                         updateSetting('maxHeight', String(preset.height));
                         updateSetting('format', 'image/jpeg');
                         updateSetting('quality', 90);
+                      }
+                    }}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            <span className="ribbon-divider" />
+
+            <label className="ribbon-toggle-chip">
+              <input
+                type="checkbox"
+                checked={removeMetadata}
+                onChange={event => setRemoveMetadata(event.target.checked)}
+                className="w-3.5 h-3.5 accent-white cursor-pointer"
+              />
+              <span>Strip EXIF</span>
+            </label>
+          </div>
+        )}
+
+        {/* ── RESIZE TAB ── */}
+        {activeTab === 'resize' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Width</span>
+              <Input
+                type="number"
+                placeholder="1920"
+                value={maxWidth}
+                onChange={e => handleWidthChange(e.target.value)}
+                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
+              />
+              <span className="text-[11px] font-mono text-zinc-500">px</span>
+            </div>
+
+            <WarmTooltip content={aspectRatioLocked ? 'Lock aspect ratio (On)' : 'Unlock aspect ratio'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
+                className={`ribbon-icon-btn ${aspectRatioLocked ? 'is-active' : ''}`}
+                aria-label="Lock aspect ratio"
+              >
+                {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+              </button>
+            </WarmTooltip>
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Height</span>
+              <Input
+                type="number"
+                placeholder="1080"
+                value={maxHeight}
+                onChange={e => handleHeightChange(e.target.value)}
+                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
+              />
+              <span className="text-[11px] font-mono text-zinc-500">px</span>
+            </div>
+
+            {origWidth > 0 && (
+              <>
+                <span className="ribbon-divider" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Scale</span>
+                  {[25, 50, 75, 100].map(pct => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => {
+                        updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
+                        updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
                       }}
-                      className="flex flex-col items-start p-2 rounded-lg border border-zinc-800 bg-zinc-900/50 hover:border-zinc-600 hover:bg-zinc-800/70 text-left transition-all cursor-pointer"
+                      className="h-7 px-2 text-[11px] font-mono border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer"
                     >
-                      <span className="text-[11px] font-bold text-zinc-200">{preset.label}</span>
-                      <span className="text-[10px] text-zinc-500">{preset.spec}</span>
+                      {pct}%
                     </button>
                   ))}
                 </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ── CROP TAB ── */}
+        {activeTab === 'crop' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Aspect Ratio</span>
+              <div className="w-40">
+                <GlideSelect
+                  value={cropAspect}
+                  onChange={val => {
+                    const activeVal = val ?? 'none';
+                    updateSetting('cropAspect', activeVal);
+                    let ratio = 1;
+                    if (activeVal === '1:1') ratio = 1;
+                    else if (activeVal === '16:9') ratio = 16 / 9;
+                    else if (activeVal === '4:3') ratio = 4 / 3;
+                    else if (activeVal === '3:2') ratio = 3 / 2;
+                    else if (activeVal === '5:4') ratio = 5 / 4;
+
+                    if (activeVal !== 'none' && activeVal !== 'full') {
+                      const currentImgW = activeSettings?.origWidth || origWidth || 100;
+                      const currentImgH = activeSettings?.origHeight || origHeight || 100;
+                      let newW = 100;
+                      let newH = 100;
+                      if (currentImgW / currentImgH > ratio) {
+                        newH = 80;
+                        newW = (ratio * currentImgH * 80) / currentImgW;
+                      } else {
+                        newW = 80;
+                        newH = (currentImgW * 80) / (ratio * currentImgH);
+                      }
+                      updateSetting('cropWidthPct', newW);
+                      updateSetting('cropHeightPct', newH);
+                      updateSetting('cropLeftPct', (100 - newW) / 2);
+                      updateSetting('cropTopPct', (100 - newH) / 2);
+                      setCropWidthPct(newW);
+                      setCropHeightPct(newH);
+                      setCropLeftPct((100 - newW) / 2);
+                      setCropTopPct((100 - newH) / 2);
+                    } else if (activeVal === 'full') {
+                      updateSetting('cropWidthPct', 100);
+                      updateSetting('cropHeightPct', 100);
+                      updateSetting('cropLeftPct', 0);
+                      updateSetting('cropTopPct', 0);
+                      setCropWidthPct(100);
+                      setCropHeightPct(100);
+                      setCropLeftPct(0);
+                      setCropTopPct(0);
+                    }
+                  }}
+                  options={[
+                    { value: 'none', label: 'Custom (Free)' },
+                    { value: 'full', label: 'Full (Original)' },
+                    { value: '1:1', label: 'Square (1:1)' },
+                    { value: '16:9', label: '16:9 Widescreen' },
+                    { value: '4:3', label: '4:3 Standard' },
+                    { value: '3:2', label: '3:2 Photo' },
+                    { value: '5:4', label: '5:4 Print' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {activeTab === 'resize' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-zinc-400">Fixed Ratio</label>
-            <input type="checkbox" checked={aspectRatioLocked} onChange={e => updateSetting('aspectRatioLocked', e.target.checked)}
-              className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-zinc-100 cursor-pointer" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs text-zinc-500">Width (px)</label>
-              <Input type="number" placeholder="1920" value={maxWidth} onChange={e => handleWidthChange(e.target.value)} className="h-9 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs text-zinc-500">Height (px)</label>
-              <Input type="number" placeholder="1080" value={maxHeight} onChange={e => handleHeightChange(e.target.value)} className="h-9 text-sm" />
-            </div>
-          </div>
-          {activeFile && activeSettings && (
-            <p className="text-[11px] text-zinc-600">Original: {activeSettings.origWidth} × {activeSettings.origHeight}px</p>
-          )}
-        </div>
-      )}
+            <span className="ribbon-divider" />
 
-      {activeTab === 'crop' && (
-        <div className="space-y-4 text-left">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Width</label>
-              <Input 
-                type="number" 
-                value={Math.round((cropWidthPct / 100) * (activeSettings?.origWidth || origWidth))} 
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">W</span>
+              <Input
+                type="number"
+                value={Math.round((cropWidthPct / 100) * (activeSettings?.origWidth || origWidth))}
                 onChange={(e) => {
                   const val = parseInt(e.target.value, 10);
                   const maxW = activeSettings?.origWidth || origWidth;
@@ -262,14 +420,12 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     updateSetting('cropWidthPct', pct);
                   }
                 }}
-                className="h-9 text-sm bg-zinc-950 border-zinc-850"
+                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
               />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Height</label>
-              <Input 
-                type="number" 
-                value={Math.round((cropHeightPct / 100) * (activeSettings?.origHeight || origHeight))} 
+              <span className="ribbon-group__label">H</span>
+              <Input
+                type="number"
+                value={Math.round((cropHeightPct / 100) * (activeSettings?.origHeight || origHeight))}
                 onChange={(e) => {
                   const val = parseInt(e.target.value, 10);
                   const maxH = activeSettings?.origHeight || origHeight;
@@ -278,610 +434,533 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     updateSetting('cropHeightPct', pct);
                   }
                 }}
-                className="h-9 text-sm bg-zinc-950 border-zinc-850"
+                className="w-20 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
               />
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <label className="text-xs text-zinc-400">Aspect Ratio</label>
-            <div className="flex gap-2 items-center">
-              <Select value={cropAspect} onValueChange={val => {
-                const activeVal = val ?? 'none';
-                updateSetting('cropAspect', activeVal);
-                
-                let ratio = 1;
-                if (activeVal === '1:1') ratio = 1;
-                else if (activeVal === '16:9') ratio = 16/9;
-                else if (activeVal === '4:3') ratio = 4/3;
-                else if (activeVal === '3:2') ratio = 3/2;
-                else if (activeVal === '5:4') ratio = 5/4;
-                
-                if (activeVal !== 'none' && activeVal !== 'full') {
-                  const currentImgW = activeSettings?.origWidth || origWidth || 100;
-                  const currentImgH = activeSettings?.origHeight || origHeight || 100;
-                  
-                  let newW = 100;
-                  let newH = 100;
-                  
-                  if (currentImgW / currentImgH > ratio) {
-                    newH = 80;
-                    newW = (ratio * currentImgH * 80) / currentImgW;
-                  } else {
-                    newW = 80;
-                    newH = (currentImgW * 80) / (ratio * currentImgH);
-                  }
-                  
-                  updateSetting('cropWidthPct', newW);
-                  updateSetting('cropHeightPct', newH);
-                  updateSetting('cropLeftPct', (100 - newW) / 2);
-                  updateSetting('cropTopPct', (100 - newH) / 2);
-                  
-                  setCropWidthPct(newW);
-                  setCropHeightPct(newH);
-                  setCropLeftPct((100 - newW) / 2);
-                  setCropTopPct((100 - newH) / 2);
-                } else if (activeVal === 'full') {
-                  updateSetting('cropWidthPct', 100);
-                  updateSetting('cropHeightPct', 100);
-                  updateSetting('cropLeftPct', 0);
-                  updateSetting('cropTopPct', 0);
-                  setCropWidthPct(100);
-                  setCropHeightPct(100);
-                  setCropLeftPct(0);
-                  setCropTopPct(0);
-                }
-              }}>
-                <SelectTrigger className="h-9 flex-1 bg-zinc-950 border-zinc-850">
-                  <span>
-                    {cropAspect === 'none'
-                      ? 'Custom (Free)'
-                      : cropAspect === 'full'
-                      ? 'Full (Original)'
-                      : cropAspect === '1:1'
-                      ? 'Square (1:1)'
-                      : cropAspect}
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Custom (Free)</SelectItem>
-                  <SelectItem value="full">Full (Original)</SelectItem>
-                  <SelectItem value="1:1">Square (1:1)</SelectItem>
-                  <SelectItem value="16:9">16:9</SelectItem>
-                  <SelectItem value="4:3">4:3</SelectItem>
-                  <SelectItem value="3:2">3:2</SelectItem>
-                  <SelectItem value="5:4">5:4</SelectItem>
-                </SelectContent>
-              </Select>
+            <span className="ribbon-divider" />
 
-              <button 
-                onClick={() => {
-                  let nextAspect = cropAspect;
-                  if (cropAspect === '16:9') nextAspect = '9:16';
-                  else if (cropAspect === '9:16') nextAspect = '16:9';
-                  else if (cropAspect === '4:3') nextAspect = '3:4';
-                  else if (cropAspect === '3:4') nextAspect = '4:3';
-                  else if (cropAspect === '3:2') nextAspect = '2:3';
-                  else if (cropAspect === '2:3') nextAspect = '3:2';
-                  else if (cropAspect === '5:4') nextAspect = '4:5';
-                  else if (cropAspect === '4:5') nextAspect = '5:4';
-
-                  const currentImgW = activeSettings?.origWidth || origWidth || 100;
-                  const currentImgH = activeSettings?.origHeight || origHeight || 100;
-
-                  let r = 1;
-                  if (nextAspect === '16:9') r = 16 / 9;
-                  else if (nextAspect === '9:16') r = 9 / 16;
-                  else if (nextAspect === '4:3') r = 4 / 3;
-                  else if (nextAspect === '3:4') r = 3 / 4;
-                  else if (nextAspect === '3:2') r = 3 / 2;
-                  else if (nextAspect === '2:3') r = 2 / 3;
-                  else if (nextAspect === '5:4') r = 5 / 4;
-                  else if (nextAspect === '4:5') r = 4 / 5;
-
-                  let nextW = 90;
-                  let nextH = 90;
-
-                  if (nextAspect !== 'none') {
-                    if (currentImgW / currentImgH > r) {
-                      nextH = 90;
-                      nextW = ((r * currentImgH * 90) / currentImgW);
-                    } else {
-                      nextW = 90;
-                      nextH = ((currentImgW * 90) / (r * currentImgH));
-                    }
-                  } else {
-                    const w = cropWidthPct;
-                    const h = cropHeightPct;
-                    const pxW = (h / 100) * currentImgH;
-                    const pxH = (w / 100) * currentImgW;
-                    nextW = Math.min(100, (pxW / currentImgW) * 100);
-                    nextH = Math.min(100, (pxH / currentImgH) * 100);
-                  }
-
-                  if (nextW > 100) { nextW = 100; nextH = (currentImgW / (r * currentImgH)) * 100; }
-                  if (nextH > 100) { nextH = 100; nextW = ((r * currentImgH) / currentImgW) * 100; }
-
-                  const nextLeft = (100 - nextW) / 2;
-                  const nextTop = (100 - nextH) / 2;
-
-                  updateSetting('cropAspect', nextAspect);
-                  updateSetting('cropWidthPct', nextW);
-                  updateSetting('cropHeightPct', nextH);
-                  updateSetting('cropLeftPct', nextLeft);
-                  updateSetting('cropTopPct', nextTop);
-
-                  setCropAspect(nextAspect);
-                  setCropWidthPct(nextW);
-                  setCropHeightPct(nextH);
-                  setCropLeftPct(nextLeft);
-                  setCropTopPct(nextTop);
-                  
-                  setTimeout(measureImage, 100);
-                }}
-                className="h-9 w-9 bg-zinc-950 border border-zinc-850 hover:bg-zinc-900 rounded-lg flex items-center justify-center text-zinc-400 shrink-0 cursor-pointer"
-                title="Swap orientation"
+            <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => setDisplayGrid(!displayGrid)}
+                className={`ribbon-icon-btn ${displayGrid ? 'is-active' : ''}`}
+                aria-label="Display grid"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 12V4h8m8 8v8h-8" />
-                  <path d="M14 2L22 10M10 22L2 14" />
-                </svg>
+                <Grid className="w-3.5 h-3.5" />
               </button>
-            </div>
-          </div>
+            </WarmTooltip>
 
-          <div className="flex items-center justify-between py-1">
-            <span className="text-xs text-zinc-400">Display grid</span>
-            <input 
-              type="checkbox" 
-              checked={displayGrid} 
-              onChange={(e) => setDisplayGrid(e.target.checked)}
-              className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-zinc-100 cursor-pointer" 
-            />
-          </div>
-
-          <div className="flex gap-2">
-            {cropApplied ? (
-              <button 
-                onClick={revertImmediateCrop}
-                className="flex-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-bold h-9 rounded-lg text-sm transition-all cursor-pointer"
+            <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (imageRef.current) {
+                    const bounds = detectDocumentContours(imageRef.current);
+                    if (bounds) {
+                      updateSetting('cropLeftPct', bounds.left);
+                      updateSetting('cropTopPct', bounds.top);
+                      updateSetting('cropWidthPct', bounds.width);
+                      updateSetting('cropHeightPct', bounds.height);
+                      setCropLeftPct(bounds.left);
+                      setCropTopPct(bounds.top);
+                      setCropWidthPct(bounds.width);
+                      setCropHeightPct(bounds.height);
+                      updateSetting('cropApplied', true);
+                      setCropApplied(true);
+                      setTimeout(measureImage, 80);
+                    }
+                  }
+                }}
+                className="ribbon-action-btn"
               >
-                Revert
+                <Scan className="w-3.5 h-3.5" />
+                <span>Auto Detect</span>
+              </button>
+            </WarmTooltip>
+
+            {cropApplied ? (
+              <button
+                type="button"
+                onClick={revertImmediateCrop}
+                className="h-7 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-mono font-bold text-xs cursor-pointer"
+              >
+                Revert Crop
               </button>
             ) : (
-              <button 
+              <button
+                type="button"
                 onClick={applyImmediateCrop}
-                className="flex-1 bg-zinc-50 hover:bg-zinc-200 text-zinc-950 font-bold h-9 rounded-lg text-sm transition-all cursor-pointer"
+                className="h-7 px-3 bg-white hover:bg-zinc-200 text-zinc-950 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
-                Crop
+                <Crop className="w-3.5 h-3.5" />
+                <span>Apply Crop</span>
               </button>
             )}
           </div>
-          
-          <button
-            onClick={() => {
-              if (imageRef.current) {
-                const bounds = detectDocumentContours(imageRef.current);
-                if (bounds) {
-                  updateSetting('cropLeftPct', bounds.left);
-                  updateSetting('cropTopPct', bounds.top);
-                  updateSetting('cropWidthPct', bounds.width);
-                  updateSetting('cropHeightPct', bounds.height);
-                  setCropLeftPct(bounds.left);
-                  setCropTopPct(bounds.top);
-                  setCropWidthPct(bounds.width);
-                  setCropHeightPct(bounds.height);
-                  updateSetting('cropApplied', true);
-                  setCropApplied(true);
-                  setTimeout(measureImage, 80);
-                }
-              }
-            }}
-            className="w-full bg-zinc-900/40 hover:bg-zinc-900 border border-zinc-800 text-zinc-200 font-bold h-9 rounded-lg text-[10px] uppercase tracking-wide transition-all cursor-pointer"
-          >
-            Auto Detect Document Borders
-          </button>
-        </div>
-      )}
+        )}
 
-      {activeTab === 'mirror' && (
-        <div className="space-y-2">
-          {[{ label: 'Flip Horizontal', key: 'flipH' as const, val: flipH }, { label: 'Flip Vertical', key: 'flipV' as const, val: flipV }].map(item => (
-            <label key={item.key} className="flex items-center justify-between py-2.5 px-3 rounded-lg border border-zinc-900 hover:border-zinc-800 cursor-pointer transition-colors">
-              <span className="text-sm text-zinc-300">{item.label}</span>
-              <input type="checkbox" checked={item.val} onChange={e => updateSetting(item.key, e.target.checked)}
-                className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-zinc-100" />
-            </label>
-          ))}
-        </div>
-      )}
+        {/* ── MIRROR TAB ── */}
+        {activeTab === 'mirror' && (
+          <div className="ribbon-toolbar-row">
+            <span className="ribbon-group__label">Flip Axis</span>
+            <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => updateSetting('flipH', !flipH)}
+                aria-pressed={flipH}
+                className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
+              >
+                <FlipHorizontal className="w-3.5 h-3.5" />
+                <span>Flip Horizontal</span>
+              </button>
+            </WarmTooltip>
 
-      {activeTab === 'rotate' && (
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-zinc-400">Angle</label>
-          <GlideSelect
-            value={rotation.toString()}
-            onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
-            options={[
-              { value: '0', label: '0° - None' },
-              { value: '90', label: '90° Clockwise' },
-              { value: '180', label: '180° Half Turn' },
-              { value: '270', label: '270° Counter-CW' },
-            ]}
-            surfaceColor="#181918"
-            highlightColor="#242624"
-            accentColor="#ececed"
-            textColor="#ececed"
-            size="md"
-            radius={0}
-            className="w-full font-mono text-xs"
-          />
-        </div>
-      )}
-
-      {activeTab === 'format' && (
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-zinc-400">Output Format</label>
-          <GlideSelect
-            value={format}
-            onChange={(v) => updateSetting('format', v ?? 'preserve')}
-            options={[
-              { value: 'preserve', label: 'Original Format', tag: 'Keep container' },
-              { value: 'image/webp', label: 'WebP', tag: 'Modern compact' },
-              { value: 'image/jpeg', label: 'JPEG', tag: 'Standard photo' },
-              { value: 'image/jpg', label: 'JPG', tag: 'Legacy photo' },
-              { value: 'image/png', label: 'PNG', tag: 'Lossless alpha' },
-            ]}
-            surfaceColor="#181918"
-            highlightColor="#242624"
-            accentColor="#ececed"
-            textColor="#ececed"
-            size="md"
-            radius={0}
-            className="w-full font-mono text-xs"
-          />
-        </div>
-      )}
-
-      {activeTab === 'filter' && (
-        <div className="space-y-4">
-          <div className="image-filter-preview-note">
-            <span aria-hidden="true" /> Changes appear on the image instantly
+            <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => updateSetting('flipV', !flipV)}
+                aria-pressed={flipV}
+                className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
+              >
+                <FlipVertical className="w-3.5 h-3.5" />
+                <span>Flip Vertical</span>
+              </button>
+            </WarmTooltip>
           </div>
+        )}
 
-          <div className="space-y-2">
-            <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Color Filters</span>
-            <label className="flex items-center justify-between py-2.5 px-3 rounded-xl border border-white/10 bg-zinc-900/60 hover:bg-zinc-800/80 cursor-pointer transition-colors">
-              <span className="text-xs font-semibold text-zinc-200">Grayscale (B&W)</span>
+        {/* ── ROTATE TAB ── */}
+        {activeTab === 'rotate' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Quick Turn</span>
+              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
+                  className="ribbon-action-btn"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>90° Left</span>
+                </button>
+              </WarmTooltip>
+              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
+                  className="ribbon-action-btn"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>90° Right</span>
+                </button>
+              </WarmTooltip>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Angle</span>
+              <div className="w-44">
+                <GlideSelect
+                  value={rotation.toString()}
+                  onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
+                  options={[
+                    { value: '0', label: '0° - None' },
+                    { value: '90', label: '90° Clockwise' },
+                    { value: '180', label: '180° Half Turn' },
+                    { value: '270', label: '270° Counter-CW' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── CONVERT / FORMAT TAB ── */}
+        {activeTab === 'format' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Output Format</span>
+              <div className="w-56">
+                <GlideSelect
+                  value={format}
+                  onChange={(v) => updateSetting('format', v ?? 'preserve')}
+                  options={[
+                    { value: 'preserve', label: 'Original Format', tag: 'Keep' },
+                    { value: 'image/webp', label: 'WebP', tag: 'Compact' },
+                    { value: 'image/jpeg', label: 'JPEG', tag: 'Photo' },
+                    { value: 'image/jpg', label: 'JPG', tag: 'Legacy' },
+                    { value: 'image/png', label: 'PNG', tag: 'Lossless' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── FILTERS TAB ── */}
+        {activeTab === 'filter' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Filter Mode</span>
+              <div className="w-52">
+                <GlideSelect
+                  value={activeSettings?.scanEnhanceMode ?? 'none'}
+                  onChange={(val) => updateSetting('scanEnhanceMode', val as FileSettings['scanEnhanceMode'])}
+                  options={[
+                    { value: 'none', label: 'Standard', tag: 'Original' },
+                    { value: 'smart-contrast', label: 'High Contrast', tag: 'Text boost' },
+                    { value: 'crisp-bw', label: 'B&W Document', tag: 'Receipts' },
+                    { value: 'halftone', label: 'Classic Halftone', tag: 'Dot art' },
+                  ]}
+                  showTags={true}
+                  surfaceColor="#181918"
+                  accentColor="#ececed"
+                  highlightColor="#242624"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <label className="ribbon-toggle-chip">
               <input
                 type="checkbox"
                 checked={grayscale}
                 onChange={e => updateSetting('grayscale', e.target.checked)}
-                className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-zinc-100 cursor-pointer"
+                className="w-3.5 h-3.5 accent-white cursor-pointer"
               />
+              <span>Grayscale (B&amp;W)</span>
             </label>
-          </div>
-
-          <div className="space-y-2 pt-2 border-t border-white/10">
-            <span className="text-[11px] font-bold text-white uppercase tracking-wider block">Document & Art Filters</span>
-            
-            {/* Elegant Top-Ribbon Dropdown Style using GlideSelect */}
-            <div className="w-full">
-              <GlideSelect
-                value={activeSettings?.scanEnhanceMode ?? 'none'}
-                onChange={(val) => updateSetting('scanEnhanceMode', val as any)}
-                options={[
-                  { value: 'none', label: 'Standard', tag: 'Original tones' },
-                  { value: 'smart-contrast', label: 'High Contrast', tag: 'Text boost' },
-                  { value: 'crisp-bw', label: 'B&W Document', tag: 'Clean receipts' },
-                  { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix art' },
-                ]}
-                showTags={true}
-                surfaceColor="#181918"
-                accentColor="#ffffff"
-                highlightColor="#232423"
-                textColor="#ffffff"
-                size="md"
-                radius={8}
-                className="w-full"
-              />
-            </div>
 
             {activeSettings?.scanEnhanceMode === 'halftone' && (
-              <div className="space-y-3 pt-3 mt-2 border-t border-white/10">
-                <div>
-                  <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                    Dot Raster Size - {activeSettings?.halftoneDotSize ?? 10}px
+              <>
+                <span className="ribbon-divider" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Dot Size ({activeSettings?.halftoneDotSize ?? 10}px)</span>
+                  <div className="w-24">
+                    <Slider
+                      min={4}
+                      max={40}
+                      step={1}
+                      value={[activeSettings?.halftoneDotSize ?? 10]}
+                      onValueChange={(v) => {
+                        const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
+                        updateSetting('halftoneDotSize', n ?? 10);
+                      }}
+                    />
+                  </div>
+                  <label className="ribbon-toggle-chip">
+                    <Switch
+                      checked={activeSettings?.halftoneInvert ?? false}
+                      onCheckedChange={checked => updateSetting('halftoneInvert', checked)}
+                    />
+                    <span>Invert</span>
                   </label>
-                  <Slider
-                    min={4}
-                    max={40}
-                    step={1}
-                    value={[activeSettings?.halftoneDotSize ?? 10]}
-                    onValueChange={(v) => {
-                      const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                      updateSetting('halftoneDotSize', n ?? 10);
-                    }}
-                    className="w-full"
-                  />
                 </div>
-
-                <label className="halftone-invert-row flex items-center justify-between cursor-pointer">
-                  <span className="text-xs font-semibold text-zinc-200">Invert Dots</span>
-                  <Switch
-                    checked={activeSettings?.halftoneInvert ?? false}
-                    onCheckedChange={checked => updateSetting('halftoneInvert', checked)}
-                  />
-                </label>
-              </div>
+              </>
             )}
-          </div>
 
-          <div className="space-y-2 pt-3 border-t border-white/10">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-white uppercase tracking-wider">Privacy &amp; Face Blur</span>
-              {blurRegions.length > 0 && (
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Privacy Blur</span>
+              <WarmTooltip content="Auto-Detect Faces in Image" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  disabled={detectingFaces || !imageRef.current}
+                  onClick={async () => {
+                    const img = imageRef.current;
+                    if (!img) return;
+                    setDetectingFaces(true);
+                    try {
+                      const detected = await detectFacesInImage(img, {
+                        style: blurRegions[0]?.style ?? 'pixelate',
+                        strength: blurRegions[0]?.strength ?? 14,
+                      });
+                      if (detected.length > 0) {
+                        updateSetting('blurRegions', detected);
+                      }
+                    } finally {
+                      setDetectingFaces(false);
+                    }
+                  }}
+                  className="ribbon-action-btn"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>{detectingFaces ? 'Scanning...' : 'Detect Faces'}</span>
+                </button>
+              </WarmTooltip>
+
+              <WarmTooltip content="Add Manual Blur Box" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => {
-                    updateSetting('blurRegions', []);
-                    setFaceDetectNote(null);
-                  }}
-                  className="text-[10px] text-zinc-400 hover:text-white transition-colors"
-                >
-                  Clear ({blurRegions.length})
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                disabled={detectingFaces || !imageRef.current}
-                onClick={async () => {
-                  const img = imageRef.current;
-                  if (!img) return;
-                  setDetectingFaces(true);
-                  setFaceDetectNote(null);
-                  try {
-                    const detected = await detectFacesInImage(img, {
+                    const nextRegion: BlurRegion = {
+                      id: `manual-${Date.now().toString(36)}`,
+                      leftPct: 35,
+                      topPct: 35,
+                      widthPct: 30,
+                      heightPct: 25,
                       style: blurRegions[0]?.style ?? 'pixelate',
                       strength: blurRegions[0]?.strength ?? 14,
-                    });
-                    if (detected.length > 0) {
-                      updateSetting('blurRegions', detected);
-                      setFaceDetectNote(`Detected ${detected.length} face region${detected.length === 1 ? '' : 's'}.`);
-                    } else {
-                      setFaceDetectNote('No faces auto-detected — add a manual box below.');
-                    }
-                  } finally {
-                    setDetectingFaces(false);
-                  }
-                }}
-                className="py-2 px-2.5 rounded-lg border border-white/15 bg-zinc-900/70 hover:bg-zinc-800 text-[11px] font-semibold text-zinc-100 disabled:opacity-50 transition-colors"
-              >
-                {detectingFaces ? 'Scanning...' : 'Auto-Detect Faces'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextRegion: BlurRegion = {
-                    id: `manual-${Date.now().toString(36)}`,
-                    leftPct: 35,
-                    topPct: 35,
-                    widthPct: 30,
-                    heightPct: 25,
-                    style: blurRegions[0]?.style ?? 'pixelate',
-                    strength: blurRegions[0]?.strength ?? 14,
-                  };
-                  updateSetting('blurRegions', [...blurRegions, nextRegion]);
-                  setFaceDetectNote(null);
-                }}
-                className="py-2 px-2.5 rounded-lg border border-white/10 bg-zinc-900/50 hover:bg-zinc-800 text-[11px] font-semibold text-zinc-200 transition-colors"
-              >
-                + Manual Blur Box
-              </button>
+                    };
+                    updateSetting('blurRegions', [...blurRegions, nextRegion]);
+                  }}
+                  className="ribbon-action-btn"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Blur Box</span>
+                </button>
+              </WarmTooltip>
+
+              {blurRegions.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => updateSetting('blurRegions', [])}
+                    className="h-7 px-2 text-[11px] font-mono text-rose-300 border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 cursor-pointer"
+                  >
+                    Clear ({blurRegions.length})
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── WATERMARK TAB ── */}
+        {activeTab === 'watermark' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Text</span>
+              <input
+                type="text"
+                value={activeSettings?.watermarkText ?? ''}
+                onChange={e => updateSetting('watermarkText', e.target.value)}
+                placeholder="CONFIDENTIAL"
+                className="w-40 h-7 px-2 border border-[var(--hw-border)] bg-[#151615] text-xs font-mono text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-500"
+              />
             </div>
 
-            {faceDetectNote && (
-              <p className="text-[10px] text-zinc-400">{faceDetectNote}</p>
-            )}
+            <span className="ribbon-divider" />
 
-            {blurRegions.length > 0 && (
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center gap-1.5">
-                  {(['pixelate', 'blur'] as const).map(styleOption => {
-                    const active = (blurRegions[0]?.style ?? 'pixelate') === styleOption;
-                    return (
-                      <button
-                        key={styleOption}
-                        type="button"
-                        onClick={() => {
-                          updateSetting(
-                            'blurRegions',
-                            blurRegions.map(r => ({ ...r, style: styleOption })),
-                          );
-                        }}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
-                          active
-                            ? 'bg-zinc-100 text-zinc-900 border-zinc-100'
-                            : 'bg-zinc-900/50 text-zinc-300 border-white/10 hover:bg-zinc-800'
-                        }`}
-                      >
-                        {styleOption === 'pixelate' ? 'Pixelate' : 'Smooth Blur'}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-zinc-400 flex justify-between mb-1">
-                    <span>Strength</span>
-                    <span className="text-zinc-200 font-mono">{blurRegions[0]?.strength ?? 14}px</span>
-                  </label>
-                  <Slider
-                    min={6}
-                    max={32}
-                    step={2}
-                    value={[blurRegions[0]?.strength ?? 14]}
-                    onValueChange={(v) => {
-                      const nextStrength = (Array.isArray(v) ? (v as number[])[0] : (v as number)) ?? 14;
-                      updateSetting(
-                        'blurRegions',
-                        blurRegions.map(r => ({ ...r, strength: nextStrength })),
-                      );
-                    }}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
-                  {blurRegions.map((region, idx) => (
-                    <div
-                      key={region.id}
-                      className="p-2 rounded-lg border border-white/10 bg-zinc-950/50 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-zinc-300 font-semibold">
-                        <span>Region #{idx + 1}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateSetting(
-                              'blurRegions',
-                              blurRegions.filter(r => r.id !== region.id),
-                            )
-                          }
-                          className="text-zinc-500 hover:text-red-400"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1 text-[10px]">
-                        {(
-                          [
-                            ['X%', 'leftPct'],
-                            ['Y%', 'topPct'],
-                            ['W%', 'widthPct'],
-                            ['H%', 'heightPct'],
-                          ] as const
-                        ).map(([label, field]) => (
-                          <label key={field} className="block text-zinc-400">
-                            {label}
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={Math.round(region[field])}
-                              onChange={e => {
-                                const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-                                updateSetting(
-                                  'blurRegions',
-                                  blurRegions.map(r =>
-                                    r.id === region.id ? { ...r, [field]: val } : r,
-                                  ),
-                                );
-                              }}
-                              className="mt-0.5 w-full rounded border border-white/10 bg-zinc-900 px-1 py-0.5 text-[10px] text-zinc-200"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Position</span>
+              <div className="w-44">
+                <GlideSelect
+                  value={activeSettings?.watermarkPosition ?? 'center'}
+                  onChange={(v) => updateSetting('watermarkPosition', v as FileSettings['watermarkPosition'])}
+                  options={[
+                    { value: 'center', label: 'Center' },
+                    { value: 'pattern', label: 'Tiled Pattern' },
+                    { value: 'top-left', label: 'Top Left' },
+                    { value: 'top-right', label: 'Top Right' },
+                    { value: 'bottom-left', label: 'Bottom Left' },
+                    { value: 'bottom-right', label: 'Bottom Right' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </div>
 
-      {activeTab === 'watermark' && (
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-semibold text-zinc-400 block mb-1">Watermark Text</label>
-            <input
-              type="text"
-              value={activeSettings?.watermarkText ?? ''}
-              onChange={e => updateSetting('watermarkText', e.target.value)}
-              placeholder="e.g. CONFIDENTIAL"
-              className="w-full h-9 px-3 rounded-lg border border-zinc-800 bg-zinc-950 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-600"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-zinc-400 block mb-1">Position / Layout</label>
-            <GlideSelect
-              value={activeSettings?.watermarkPosition ?? 'center'}
-              onChange={(v) => updateSetting('watermarkPosition', v as FileSettings['watermarkPosition'])}
-              options={[
-                { value: 'center', label: 'Center' },
-                { value: 'pattern', label: 'Pattern (Diagonal Grid)' },
-                { value: 'top-left', label: 'Top Left' },
-                { value: 'top-right', label: 'Top Right' },
-                { value: 'bottom-left', label: 'Bottom Left' },
-                { value: 'bottom-right', label: 'Bottom Right' },
-              ]}
-              surfaceColor="#181918"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="md"
-              radius={0}
-              className="w-full font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-zinc-400 block mb-1">
-              Opacity - {Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}%
-            </label>
-            <Slider
-              min={5} max={100}
-              value={[Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)]}
-              onValueChange={(v) => {
-                const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                updateSetting('watermarkOpacity', (n ?? 40) / 100);
-              }}
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-zinc-400 block mb-1">
-              Font Size - {activeSettings?.watermarkFontSize ?? 48}px
-            </label>
-            <Slider
-              min={12} max={200}
-              value={[activeSettings?.watermarkFontSize ?? 48]}
-              onValueChange={(v) => {
-                const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                updateSetting('watermarkFontSize', n ?? 48);
-              }}
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-zinc-400 block mb-1">Color</label>
-            <div className="flex items-center gap-2">
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Opacity ({Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}%)</span>
+              <div className="w-24">
+                <Slider
+                  min={5}
+                  max={100}
+                  value={[Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)]}
+                  onValueChange={(v) => {
+                    const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
+                    updateSetting('watermarkOpacity', (n ?? 40) / 100);
+                  }}
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Size ({activeSettings?.watermarkFontSize ?? 48}px)</span>
+              <div className="w-24">
+                <Slider
+                  min={12}
+                  max={200}
+                  value={[activeSettings?.watermarkFontSize ?? 48]}
+                  onValueChange={(v) => {
+                    const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
+                    updateSetting('watermarkFontSize', n ?? 48);
+                  }}
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Color</span>
               <input
                 type="color"
                 value={activeSettings?.watermarkColor ?? '#ffffff'}
                 onChange={e => updateSetting('watermarkColor', e.target.value)}
-                className="w-9 h-9 rounded-lg border border-zinc-700 bg-zinc-900 cursor-pointer p-0.5"
+                className="w-7 h-7 border border-[var(--hw-border)] bg-[#151615] cursor-pointer p-0.5"
               />
-              <span className="text-xs text-zinc-400">{activeSettings?.watermarkColor ?? '#ffffff'}</span>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {activeTab === 'image-to-pdf' && (
-        <div className="image-pdf-controls">
-          <div className="image-pdf-controls__intro"><strong>PDF setup</strong><span>Settings apply to every page.</span></div>
-          <label>Document filter<Select value={pdfFilter} onValueChange={value => setPdfFilter(value as typeof pdfFilter)}><SelectTrigger><span>{pdfFilter === 'smart-scan' ? 'Magic color' : pdfFilter === 'bw' ? 'Black & white' : pdfFilter === 'whiteboard' ? 'Whiteboard clean' : pdfFilter === 'vibrant' ? 'Vibrant' : 'Original'}</span></SelectTrigger><SelectContent><SelectItem value="smart-scan">Magic color</SelectItem><SelectItem value="whiteboard">Whiteboard clean</SelectItem><SelectItem value="bw">Black &amp; white</SelectItem><SelectItem value="vibrant">Vibrant</SelectItem><SelectItem value="original">Original</SelectItem></SelectContent></Select></label>
-          <fieldset><legend>Orientation</legend><div className="image-pdf-controls__segments">{(['auto','portrait','landscape'] as const).map(value => <button type="button" key={value} className={pdfOrientation === value ? 'is-active' : ''} onClick={() => setPdfOrientation(value)}>{value}</button>)}</div></fieldset>
-          <label>Page size<Select value={pdfPageSize} onValueChange={value => setPdfPageSize(value as typeof pdfPageSize)}><SelectTrigger><span>{pdfPageSize === 'fit' ? 'Fit image' : pdfPageSize === 'a4' ? 'A4' : 'US Letter'}</span></SelectTrigger><SelectContent><SelectItem value="fit">Fit image</SelectItem><SelectItem value="a4">A4</SelectItem><SelectItem value="letter">US Letter</SelectItem></SelectContent></Select></label>
-          <label>Page margin<Select value={pdfMargin} onValueChange={value => setPdfMargin(value as typeof pdfMargin)}><SelectTrigger><span>{pdfMargin === 'none' ? 'None' : pdfMargin === 'small' ? 'Small' : 'Large'}</span></SelectTrigger><SelectContent><SelectItem value="none">None</SelectItem><SelectItem value="small">Small</SelectItem><SelectItem value="big">Large</SelectItem></SelectContent></Select></label>
-          <fieldset><legend>Rotate selected image</legend><div className="image-pdf-controls__segments is-two"><button type="button" onClick={() => updateSetting('rotation', (rotation + 270) % 360)}>↶ Left</button><button type="button" onClick={() => updateSetting('rotation', (rotation + 90) % 360)}>Right ↷</button></div><small>{rotation}° rotation</small></fieldset>
-        </div>
-      )}
-    </div>
+        {/* ── IMAGE TO PDF TAB ── */}
+        {activeTab === 'image-to-pdf' && (
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Scan Filter</span>
+              <div className="w-40">
+                <GlideSelect
+                  value={pdfFilter}
+                  onChange={value => setPdfFilter((value || 'smart-scan') as typeof pdfFilter)}
+                  options={[
+                    { value: 'smart-scan', label: 'Magic Color' },
+                    { value: 'whiteboard', label: 'Whiteboard' },
+                    { value: 'bw', label: 'Black & White' },
+                    { value: 'vibrant', label: 'Vibrant' },
+                    { value: 'original', label: 'Original' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Page Size</span>
+              <div className="w-32">
+                <GlideSelect
+                  value={pdfPageSize}
+                  onChange={value => setPdfPageSize((value || 'fit') as typeof pdfPageSize)}
+                  options={[
+                    { value: 'fit', label: 'Fit Image' },
+                    { value: 'a4', label: 'A4' },
+                    { value: 'letter', label: 'US Letter' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Orientation</span>
+              <div className="w-32">
+                <GlideSelect
+                  value={pdfOrientation}
+                  onChange={value => setPdfOrientation((value || 'auto') as typeof pdfOrientation)}
+                  options={[
+                    { value: 'auto', label: 'Auto' },
+                    { value: 'portrait', label: 'Portrait' },
+                    { value: 'landscape', label: 'Landscape' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Margin</span>
+              <div className="w-28">
+                <GlideSelect
+                  value={pdfMargin}
+                  onChange={value => setPdfMargin((value || 'none') as typeof pdfMargin)}
+                  options={[
+                    { value: 'none', label: 'None' },
+                    { value: 'small', label: 'Small' },
+                    { value: 'big', label: 'Large' },
+                  ]}
+                  surfaceColor="#181918"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  className="w-full font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
+              <WarmTooltip content="Rotate Selected Page Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
+                  className="ribbon-icon-btn"
+                  aria-label="Rotate left"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+              <WarmTooltip content="Rotate Selected Page Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
+                  className="ribbon-icon-btn"
+                  aria-label="Rotate right"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+            </div>
+          </div>
+        )}
+      </div>
+    </WarmTooltipGroup>
   );
 };
