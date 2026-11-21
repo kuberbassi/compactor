@@ -15,7 +15,6 @@ import { PAGE_SIZES, HALFTONE_CELL_SIZE, generatePosterPdfBlob } from '../../uti
 import { PosterSettingsPanel, type PosterTabId } from './components/PosterSettingsPanel';
 import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
-import { formatBytes } from '../../utils/image';
 import SlideCommit from '../../components/SlideCommit';
 
 interface RasterbatorProps {

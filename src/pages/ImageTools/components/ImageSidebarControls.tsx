@@ -73,7 +73,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   setCropWidthPct,
   setCropHeightPct,
   setCropApplied,
-  setCropAspect,
+  setCropAspect: _setCropAspect,
   measureImage,
   displayGrid,
   setDisplayGrid,
