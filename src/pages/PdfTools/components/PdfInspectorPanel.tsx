@@ -9,6 +9,7 @@ import {
   EyeOff as EyeSlashIcon,
 } from 'lucide-react';
 import { Input } from '../../../components/ui/input';
+import ScrubField from '../../../components/ScrubField';
 import {
   Select,
   SelectContent,
@@ -263,18 +264,7 @@ export const PdfInspectorPanel: React.FC<PdfInspectorPanelProps> = ({
 
       {activeTool === 'pdf-crop-tool' && (
         <div className="space-y-3 pt-1">
-          <div className="flex justify-between items-center">
-            <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block">Trim Margin Percentage</label>
-            <span className="text-xs font-mono font-bold text-white bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">{cropMarginsPct}%</span>
-          </div>
-          <input
-            type="range"
-            min={5}
-            max={30}
-            value={cropMarginsPct}
-            onChange={e => setCropMarginsPct(parseInt(e.target.value, 10))}
-            className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-white"
-          />
+          <ScrubField label="Trim Margin" value={cropMarginsPct} min={5} max={30} step={1} suffix="%" size="sm" accent="#ececed" chipColor="#151615" onChange={v => setCropMarginsPct(Math.round(v))} />
         </div>
       )}
 
@@ -634,19 +624,7 @@ export const PdfInspectorPanel: React.FC<PdfInspectorPanelProps> = ({
           </div>
 
           <div className="space-y-1 pt-1">
-            <div className="flex justify-between items-center">
-              <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block">Watermark Opacity</label>
-              <span className="text-xs font-mono font-bold text-white bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">{Math.round(watermarkOpacity * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={90}
-              step={5}
-              value={Math.round(watermarkOpacity * 100)}
-              onChange={e => setWatermarkOpacity(parseFloat(e.target.value) / 100)}
-              className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-white"
-            />
+            <ScrubField label="Opacity" value={Math.round(watermarkOpacity * 100)} min={10} max={90} step={5} suffix="%" size="sm" accent="#ececed" chipColor="#151615" onChange={v => setWatermarkOpacity(Math.round(v) / 100)} />
           </div>
         </div>
       )}

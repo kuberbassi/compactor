@@ -16,6 +16,7 @@ import { formatBytes } from '../../../utils/image';
 import type { CompressionPreset } from '../../../utils/batch';
 import type { PdfFileInfo } from './LivePdfPreview';
 import SlideCommit from '../../../components/SlideCommit';
+import SquishSwitch from '../../../components/SquishSwitch';
 
 export interface PdfCompressPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -362,15 +363,21 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                   </div>
                 )}
 
-                <label className="flex items-center justify-between text-xs text-zinc-300 hover:text-white cursor-pointer select-none py-1">
+                <div className="flex items-center justify-between text-xs text-zinc-300 py-1">
                   <span>Strip metadata</span>
-                  <input
-                    type="checkbox"
+                  <SquishSwitch
                     checked={removeCompressionMetadata}
-                    onChange={event => setRemoveCompressionMetadata(event.target.checked)}
-                    className="w-4 h-4 accent-white rounded shrink-0 cursor-pointer"
+                    onChange={setRemoveCompressionMetadata}
+                    ariaLabel="Strip metadata"
+                    width={36}
+                    height={18}
+                    radius={9}
+                    trackColor="#27272a"
+                    trackOnColor="#f5f5f5"
+                    thumbColor="#71717a"
+                    thumbOnColor="#151615"
                   />
-                </label>
+                </div>
               </div>
               <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
                 <SlideCommit

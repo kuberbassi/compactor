@@ -539,7 +539,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
                 <div className="ribbon-group">
                   <span className="ribbon-group__label">Format</span>
-                  <div className="w-36">
+                  <div className="w-32">
                     <GlideSelect
                       value={format}
                       onChange={(val) => val && setFormat(val)}
@@ -564,7 +564,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
                 <div className="ribbon-group">
                   <span className="ribbon-group__label">Bitrate</span>
-                  <div className="w-32">
+                  <div className="w-28">
                     <GlideSelect
                       value={bitrate}
                       onChange={(val) => val && setBitrate(val)}
@@ -588,7 +588,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
                 <div className="ribbon-group">
                   <span className="ribbon-group__label">Channels</span>
-                  <div className="w-28">
+                  <div className="w-24">
                     <GlideSelect
                       value={audioChannels}
                       onChange={(v) => v && setAudioChannels(v as 'original' | 'mono' | 'stereo')}
@@ -657,9 +657,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                   </div>
                 </div>
 
-                <span className="ribbon-divider" />
-
-                <div className="ribbon-group">
+                <div className="ribbon-group basis-full pt-1.5 mt-1 border-t border-[var(--hw-border)]">
                   <div className="ribbon-toggle-chip" title="Remove embedded title, artist, album, comments, and other tags.">
                     <SquishSwitch checked={removeMetadata} onChange={setRemoveMetadata} ariaLabel="Strip Tags" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Strip Tags</span>
@@ -702,7 +700,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
             )}
 
             {previewUrl && (
-              <div className="w-full max-w-2xl">
+              <div className="w-full max-w-2xl space-y-3">
                 <CustomAudioPlayer 
                   src={previewUrl} 
                   title={file.name} 
@@ -711,6 +709,26 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                   onPlayStateChange={(p: boolean) => setIsAudioPlaying(p)}
                   seekToTime={seekToTime}
                 />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]">
+                  <div className="bg-[#181918] px-3 py-2">
+                    <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Target Format</span>
+                    <strong className="font-mono text-xs text-zinc-100 uppercase">{format}</strong>
+                  </div>
+                  <div className="bg-[#181918] px-3 py-2">
+                    <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Bitrate</span>
+                    <strong className="font-mono text-xs text-zinc-100">{bitrate}</strong>
+                  </div>
+                  <div className="bg-[#181918] px-3 py-2">
+                    <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Channels</span>
+                    <strong className="font-mono text-xs text-zinc-100 capitalize">{audioChannels}</strong>
+                  </div>
+                  <div className="bg-[#181918] px-3 py-2">
+                    <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Filters</span>
+                    <strong className="font-mono text-xs text-zinc-100">
+                      {[removeMetadata && 'Strip', normalizeAudio && 'Norm', removeSilence && 'Trim', noiseReduction && 'Denoise', bassBoost && 'Bass'].filter(Boolean).join(' · ') || 'None'}
+                    </strong>
+                  </div>
+                </div>
               </div>
             )}
 

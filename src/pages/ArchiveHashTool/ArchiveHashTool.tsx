@@ -24,6 +24,7 @@ import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { formatBytes } from '../../utils/image';
 import HoldButton from '../../components/HoldButton';
+import GlideSelect from '../../components/GlideSelect';
 import {
   computeFileHashes,
   createZipArchive,
@@ -438,18 +439,25 @@ export function ArchiveHashTool({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium">Compression level</label>
-                  <select
-                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                    value={compressionLevel}
-                    onChange={(e) =>
-                      setCompressionLevel(Number(e.target.value) as ZipCompressionLevel)
+                  <GlideSelect
+                    value={String(compressionLevel)}
+                    onChange={(val) =>
+                      setCompressionLevel(Number(val || 6) as ZipCompressionLevel)
                     }
-                  >
-                    <option value={0}>Store (0 - Fastest, no compression)</option>
-                    <option value={1}>Fast (1)</option>
-                    <option value={6}>Balanced (6 - Recommended)</option>
-                    <option value={9}>Maximum (9 - Smallest size)</option>
-                  </select>
+                    options={[
+                      { value: '0', label: 'Store (0 - Fastest)' },
+                      { value: '1', label: 'Fast (1)' },
+                      { value: '6', label: 'Balanced (6 - Recommended)' },
+                      { value: '9', label: 'Maximum (9 - Smallest)' },
+                    ]}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
                 </div>
               </div>
 
