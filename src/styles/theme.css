@@ -1612,6 +1612,24 @@
   opacity: 0.9;
 }
 
+/* Dimmed Interactive CursorGrid Background Stage (Non-Hero Sections) */
+.dashboard-v2__nonhero-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-v2__cursor-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.dashboard-v2__nonhero-stage > section {
+  position: relative;
+  z-index: 1;
+}
+
 /* Guarantee embedded workspace command bar (title bar with undo/redo, mode switch, back) is ALWAYS visible */
 .workspace-shell--embedded > .workspace-command-bar {
   display: grid !important;

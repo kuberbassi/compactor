@@ -10,6 +10,7 @@ import type { ToolItem } from './Dashboard/types';
 import { animateToolCardsIn, mountDashboardMotion } from '../utils/motion';
 import { isTauriDesktop } from '../utils/desktopBridge';
 import HoloMosaic from '../components/HoloMosaic';
+import CursorGrid from '../components/CursorGrid';
 import { HeroCompressionBench } from '../components/Common/HeroCompressionBench';
 import { ScrollRuler } from '../components/Common/ScrollRuler';
 
@@ -82,16 +83,35 @@ export function Dashboard({ onSelectTool, processedCount, recentToolIds = [], on
       </div>
       <HeroCompressionBench onSelectTool={onSelectTool} />
     </section>
-    <section className="dashboard-v2__metrics" aria-label="Compactor statistics"><div><strong>{processedCount.count.toLocaleString()}</strong><span>{processedCount.scope === 'global' ? 'anonymous activity estimate' : 'files finished on this device'}</span></div><div><strong>{ALL_TOOLS.length}</strong><span>focused file tools</span></div><div><strong>{isDesktop ? 'Native' : 'Local'}</strong><span>{isDesktop ? 'desktop processing' : 'browser processing'}</span></div><div><strong>{isDesktop ? 'No limit' : '0'}</strong><span>{isDesktop ? 'file size cap' : 'accounts required'}</span></div></section>
-    <section id="quick-finder" className="dashboard-v2__finder" aria-labelledby="finder-title"><div><span><em className="hw-index">/ 01</em> <Command /> QUICK FINDER</span><h2 id="finder-title">What do you need to do?</h2><p>Search by action, file type, or outcome. Natural phrases work too.</p></div><label className="dashboard-v2__search"><Search /><span className="sr-only">Search all tools</span><input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && visibleTools[0]) onSelectTool(visibleTools[0].id); if (event.key === 'Escape') setSearchQuery(''); }} placeholder="Try “add text to PDF” or “remove photo location”" />{searchQuery ? <button type="button" onClick={() => setSearchQuery('')}>Clear</button> : <kbd>Ctrl K</kbd>}</label></section>
-    {recentTools.length > 0 && !searchQuery && selectedCat === 'ALL' ? <section className="dashboard-v2__recent" aria-label="Recently used tools"><span><Clock3 /> Recent</span>{recentTools.map(tool => <button key={tool.id} type="button" onClick={() => onSelectTool(tool.id)}>{tool.title}</button>)}</section> : null}
-    <section id="tool-library" className="dashboard-v2__library" aria-labelledby="library-title">
-      <div className="dashboard-v2__section-heading"><div><span><em className="hw-index">/ 02</em> THE TOOLKIT</span><h2 id="library-title">{searchQuery ? `${visibleTools.length} results` : isLibraryOpen ? 'All tools' : 'Start with the essentials'}</h2><p>{isLibraryOpen ? 'Everything you need, organized by the job.' : 'The tools people reach for most.'}</p></div><button type="button" onClick={() => { setSelectedCat('ALL'); setShowAllTools(value => !value); }}>{showAllTools ? 'Show essentials' : `View all ${ALL_TOOLS.length}`} <ArrowRight /></button></div>
-      {isLibraryOpen ? <div className="dashboard-v2__filters" role="group" aria-label="Filter tools by category">{CATEGORIES.map(cat => <button key={cat} type="button" aria-pressed={selectedCat === cat} onClick={() => setSelectedCat(cat)}>{cat === 'AUDIO & CONVERT' ? 'AUDIO' : cat}<span>{cat === 'ALL' ? ALL_TOOLS.length : ALL_TOOLS.filter(tool => tool.category === cat).length}</span></button>)}</div> : null}
-      {smartMatch ? <p className="dashboard-v2__smart-match" role="status">Closest match: <strong>{visibleTools[0].title}</strong></p> : null}
-      <div ref={gridRef} className="dashboard-v2__grid">{visibleTools.map((tool, index) => <ToolCard key={tool.id} tool={tool} index={index} onSelectTool={onSelectTool} />)}</div>
-      {visibleTools.length === 0 ? <div className="dashboard-v2__empty"><Search /><h3>No tool found</h3><p>Try a shorter task like “PDF”, “audio”, or “compress”.</p></div> : null}
-    </section>
-    <section id="privacy-principles" className="dashboard-v2__privacy"><div className="dashboard-v2__privacy-mark"><LockKeyhole /></div><div><span><em className="hw-index">/ 03</em> PRIVACY, BUILT IN</span><h2>Your files stay on your device.</h2><p>Supported processing runs locally in your browser. There is no upload queue, account requirement, or server-side file history.</p></div><div className="dashboard-v2__privacy-list"><span><Check /> Browser processing</span><span><Check /> No file retention</span><span><Check /> Download when ready</span></div></section>
+    <div className="dashboard-v2__nonhero-stage">
+      <div className="dashboard-v2__cursor-bg" aria-hidden="true">
+        <CursorGrid
+          cellSize={56}
+          color="#ff4d2e"
+          gridColor="#ffffff"
+          radius={180}
+          falloff="smooth"
+          highlight="area"
+          gridStyle="lines"
+          gridOpacity={0.045}
+          maxOpacity={0.22}
+          fillOpacity={0.03}
+          spotlight={0.2}
+          edgeFade={0.12}
+          intro={false}
+        />
+      </div>
+      <section className="dashboard-v2__metrics" aria-label="Compactor statistics"><div><strong>{processedCount.count.toLocaleString()}</strong><span>{processedCount.scope === 'global' ? 'anonymous activity estimate' : 'files finished on this device'}</span></div><div><strong>{ALL_TOOLS.length}</strong><span>focused file tools</span></div><div><strong>{isDesktop ? 'Native' : 'Local'}</strong><span>{isDesktop ? 'desktop processing' : 'browser processing'}</span></div><div><strong>{isDesktop ? 'No limit' : '0'}</strong><span>{isDesktop ? 'file size cap' : 'accounts required'}</span></div></section>
+      <section id="quick-finder" className="dashboard-v2__finder" aria-labelledby="finder-title"><div><span><em className="hw-index">/ 01</em> <Command /> QUICK FINDER</span><h2 id="finder-title">What do you need to do?</h2><p>Search by action, file type, or outcome. Natural phrases work too.</p></div><label className="dashboard-v2__search"><Search /><span className="sr-only">Search all tools</span><input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && visibleTools[0]) onSelectTool(visibleTools[0].id); if (event.key === 'Escape') setSearchQuery(''); }} placeholder="Try “add text to PDF” or “remove photo location”" />{searchQuery ? <button type="button" onClick={() => setSearchQuery('')}>Clear</button> : <kbd>Ctrl K</kbd>}</label></section>
+      {recentTools.length > 0 && !searchQuery && selectedCat === 'ALL' ? <section className="dashboard-v2__recent" aria-label="Recently used tools"><span><Clock3 /> Recent</span>{recentTools.map(tool => <button key={tool.id} type="button" onClick={() => onSelectTool(tool.id)}>{tool.title}</button>)}</section> : null}
+      <section id="tool-library" className="dashboard-v2__library" aria-labelledby="library-title">
+        <div className="dashboard-v2__section-heading"><div><span><em className="hw-index">/ 02</em> THE TOOLKIT</span><h2 id="library-title">{searchQuery ? `${visibleTools.length} results` : isLibraryOpen ? 'All tools' : 'Start with the essentials'}</h2><p>{isLibraryOpen ? 'Everything you need, organized by the job.' : 'The tools people reach for most.'}</p></div><button type="button" onClick={() => { setSelectedCat('ALL'); setShowAllTools(value => !value); }}>{showAllTools ? 'Show essentials' : `View all ${ALL_TOOLS.length}`} <ArrowRight /></button></div>
+        {isLibraryOpen ? <div className="dashboard-v2__filters" role="group" aria-label="Filter tools by category">{CATEGORIES.map(cat => <button key={cat} type="button" aria-pressed={selectedCat === cat} onClick={() => setSelectedCat(cat)}>{cat === 'AUDIO & CONVERT' ? 'AUDIO' : cat}<span>{cat === 'ALL' ? ALL_TOOLS.length : ALL_TOOLS.filter(tool => tool.category === cat).length}</span></button>)}</div> : null}
+        {smartMatch ? <p className="dashboard-v2__smart-match" role="status">Closest match: <strong>{visibleTools[0].title}</strong></p> : null}
+        <div ref={gridRef} className="dashboard-v2__grid">{visibleTools.map((tool, index) => <ToolCard key={tool.id} tool={tool} index={index} onSelectTool={onSelectTool} />)}</div>
+        {visibleTools.length === 0 ? <div className="dashboard-v2__empty"><Search /><h3>No tool found</h3><p>Try a shorter task like “PDF”, “audio”, or “compress”.</p></div> : null}
+      </section>
+      <section id="privacy-principles" className="dashboard-v2__privacy"><div className="dashboard-v2__privacy-mark"><LockKeyhole /></div><div><span><em className="hw-index">/ 03</em> PRIVACY, BUILT IN</span><h2>Your files stay on your device.</h2><p>Supported processing runs locally in your browser. There is no upload queue, account requirement, or server-side file history.</p></div><div className="dashboard-v2__privacy-list"><span><Check /> Browser processing</span><span><Check /> No file retention</span><span><Check /> Download when ready</span></div></section>
+    </div>
   </div>;
 }

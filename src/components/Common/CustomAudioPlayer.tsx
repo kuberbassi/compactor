@@ -1,7 +1,6 @@
 /* oxlint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, Volume2, VolumeX, Music } from 'lucide-react';
-import { Button } from '../ui/button';
+import { Play, Pause, SkipBack, SkipForward, Volume1, Volume2, VolumeX, Disc3 } from 'lucide-react';
 import { PitchShifter } from 'soundtouchjs';
 import ElasticSlider from '../ElasticSlider';
 
@@ -363,8 +362,10 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const hasPitchBadge = pitchSemitones !== 0;
   const hasSpeedBadge = speedRatio !== 1.0;
 
+  const remainingTime = Math.max(0, (duration || 0) - currentTime);
+
   return (
-    <div className={`p-3.5 bg-zinc-950/80 border border-zinc-800 rounded-xl space-y-3 shadow-sm ${className}`}>
+    <div className={`p-4 sm:p-5 bg-[#181918] border border-[var(--hw-border-strong)] flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-5 shadow-2xl ${className}`}>
       <audio
         ref={audioRef}
         src={src}
@@ -375,120 +376,162 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         onLoadedMetadata={handleLoadedMetadata}
       />
 
-      {/* Header Info */}
-      {(title || subtitle) && (
-        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/60 pb-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 shrink-0">
-              <Music className="w-3.5 h-3.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              {title && <span className="text-xs font-bold text-white block truncate">{title}</span>}
-              {subtitle && <span className="text-[10px] text-zinc-400 font-medium block truncate">{subtitle}</span>}
-            </div>
-          </div>
-
-          {/* Badges */}
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-            {liveKey && (
-              <span
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-800/80 text-amber-300 whitespace-nowrap"
-                title="Live musical key and Camelot notation"
-              >
-                {liveKey}{liveCamelot ? ` · ${liveCamelot}` : ''}
-              </span>
-            )}
-            {liveBpm !== null && liveBpm > 0 && (
-              <span
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-950/80 border border-sky-800/80 text-sky-300 whitespace-nowrap"
-                title="Live tempo at current speed"
-              >
-                {liveBpm} BPM
-              </span>
-            )}
-            {hasPitchBadge && (
-              <span
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-950/80 border border-indigo-800/80 text-indigo-300 whitespace-nowrap"
-                title="Real-time pitch shift"
-              >
-                {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} st
-              </span>
-            )}
-            {hasSpeedBadge && (
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-800/80 text-emerald-300 whitespace-nowrap">
-                {speedRatio.toFixed(2)}x
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Main Controls Row */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <Button
-          type="button"
-          onClick={togglePlay}
-          disabled={isLoading}
-          variant="outline"
-          size="icon"
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white text-black hover:bg-zinc-200 border-none shrink-0 cursor-pointer shadow disabled:opacity-50"
-        >
-          {isLoading ? (
-            <div className="w-3.5 h-3.5 sm:w-4 sm:h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-          ) : isPlaying ? (
-            <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" />
-          ) : (
-            <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current ml-0.5" />
-          )}
-        </Button>
-
-        {/* Timeline Slider with Elastic Physics */}
-        <div className="flex-1 flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="text-[10px] sm:text-[11px] font-mono text-zinc-400 shrink-0 w-7 sm:w-8 text-right">
-            {formatTime(currentTime)}
-          </span>
-          <div className="flex-1 min-w-0">
-            <ElasticSlider
-              value={currentTime}
-              maxValue={duration || 100}
-              isStepped={false}
-              onChange={handleSeek}
-              thickness={6}
-              activeThickness={10}
-              trackColor="#262726"
-              rangeColor="#ffffff"
-              valuePosition="none"
-              thumb={true}
-              thumbColor="#ffffff"
+      {/* Left Artwork / Reactive Spectrum Tile */}
+      <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 bg-[#121312] border border-[var(--hw-border)] flex flex-col items-center justify-center relative overflow-hidden self-center sm:self-auto">
+        <div className="flex items-end gap-1 h-10 mb-1" aria-hidden="true">
+          {[0.45, 0.85, 0.65, 1.0, 0.55, 0.78].map((h, i) => (
+            <span
+              key={i}
+              className={`w-1.5 bg-[#ececed] transition-all duration-300 ${isPlaying ? 'animate-pulse' : 'opacity-40'}`}
+              style={{
+                height: isPlaying ? `${Math.round(h * 100)}%` : `${Math.round(h * 45)}%`,
+                animationDelay: `${i * 110}ms`,
+              }}
             />
+          ))}
+        </div>
+        <Disc3 className={`w-4 h-4 text-zinc-500 ${isPlaying ? 'animate-spin' : ''}`} aria-hidden="true" />
+      </div>
+
+      {/* Right Column: Title, Elastic Seek Bar + Times, Transport + Elastic Volume */}
+      <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+        {/* Track Header & Live Badges */}
+        <div className="flex items-start justify-between gap-3 min-w-0">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm sm:text-base font-bold text-white truncate">
+              {title || 'Audio Track'}
+            </h3>
+            <p className="text-xs text-zinc-400 font-mono truncate mt-0.5">
+              {subtitle || 'Local audio stream'}
+            </p>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-mono text-zinc-400 shrink-0 w-7 sm:w-8">
-            {formatTime(duration)}
-          </span>
+
+          {(liveKey || (liveBpm !== null && liveBpm > 0) || hasPitchBadge || hasSpeedBadge) && (
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              {liveKey && (
+                <span
+                  className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#151615] border border-amber-500/40 text-amber-300 whitespace-nowrap"
+                  title="Live musical key and Camelot notation"
+                >
+                  {liveKey}{liveCamelot ? ` · ${liveCamelot}` : ''}
+                </span>
+              )}
+              {liveBpm !== null && liveBpm > 0 && (
+                <span
+                  className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#151615] border border-sky-500/40 text-sky-300 whitespace-nowrap"
+                  title="Live tempo at current speed"
+                >
+                  {liveBpm} BPM
+                </span>
+              )}
+              {hasPitchBadge && (
+                <span
+                  className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#151615] border border-indigo-500/40 text-indigo-300 whitespace-nowrap"
+                  title="Real-time pitch shift"
+                >
+                  {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} st
+                </span>
+              )}
+              {hasSpeedBadge && (
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#151615] border border-emerald-500/40 text-emerald-300 whitespace-nowrap">
+                  {speedRatio.toFixed(2)}x
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Volume Control with ElasticSlider */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="text-zinc-400 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
-            title={isMuted ? 'Unmute' : 'Mute'}
-          >
-            {isMuted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-          </button>
-          <div className="w-14 sm:w-20 hidden xs:block">
+        {/* Full-Width Elastic Seek Bar + Elapsed / Remaining Timestamps */}
+        <div className="space-y-1">
+          <ElasticSlider
+            value={currentTime}
+            maxValue={duration || 100}
+            isStepped={false}
+            onChange={handleSeek}
+            leftIcon={null}
+            rightIcon={null}
+            thickness={5}
+            activeThickness={9}
+            trackColor="#2a2c2a"
+            rangeColor="#ececed"
+            valuePosition="none"
+            thumb={false}
+            ariaLabel="Seek audio timeline"
+            className="!w-full"
+          />
+          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
+            <span>{formatTime(currentTime)}</span>
+            <span>{duration > 0 ? `-${formatTime(remainingTime)}` : '0:00'}</span>
+          </div>
+        </div>
+
+        {/* Transport Controls + Volume ElasticSlider */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSeek(Math.max(0, currentTime - 10))}
+              className="w-8 h-8 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-[var(--hw-border)] transition-colors cursor-pointer"
+              title="Skip back 10s"
+              aria-label="Skip back 10 seconds"
+            >
+              <SkipBack className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={togglePlay}
+              disabled={isLoading}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="w-10 h-10 bg-[#272927] hover:bg-[#ececed] text-white hover:text-[#151615] border border-[var(--hw-border-strong)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isLoading ? (
+                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="w-4 h-4 fill-current" />
+              ) : (
+                <Play className="w-4 h-4 fill-current ml-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSeek(Math.min(duration || 0, currentTime + 10))}
+              className="w-8 h-8 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-[var(--hw-border)] transition-colors cursor-pointer"
+              title="Skip forward 10s"
+              aria-label="Skip forward 10 seconds"
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Volume ElasticSlider */}
+          <div className="flex items-center gap-2 shrink-0">
             <ElasticSlider
               value={isMuted ? 0 : volume * 100}
               maxValue={100}
               isStepped={false}
               onChange={(val) => handleVolumeChange(val / 100)}
-              thickness={4}
+              leftIcon={
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className="text-zinc-400 hover:text-white cursor-pointer flex items-center"
+                  title={isMuted ? 'Unmute' : 'Mute'}
+                  aria-label={isMuted ? 'Unmute' : 'Mute'}
+                >
+                  {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume1 className="w-4 h-4" />}
+                </button>
+              }
+              rightIcon={<Volume2 className="w-4 h-4 text-zinc-400" />}
+              thickness={5}
               activeThickness={8}
-              trackColor="#262726"
-              rangeColor="#2ce583"
+              trackColor="#2a2c2a"
+              rangeColor="#ececed"
               valuePosition="none"
               thumb={false}
+              ariaLabel="Volume"
+              className="!w-32 sm:!w-40"
             />
           </div>
         </div>
