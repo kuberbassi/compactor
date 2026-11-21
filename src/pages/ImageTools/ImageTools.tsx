@@ -25,6 +25,7 @@ import { IMAGE_TABS as TABS } from './imageToolsConfig';
 import type { FileSettings, ImageTabId as TabId } from './imageToolsConfig';
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
 import SlideCommit from '../../components/SlideCommit';
+import SquishSwitch from '../../components/SquishSwitch';
 
 const HalftoneImagePreview: React.FC<{
   src: string;
@@ -1242,15 +1243,21 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
               <div className="workspace-bottom-strip__actions">
                 {files.length > 1 && (
-                  <label className="ribbon-toggle-chip">
-                    <input
-                      type="checkbox"
+                  <div className="ribbon-toggle-chip">
+                    <SquishSwitch
                       checked={sameForAll}
-                      onChange={e => toggleSameForAll(e.target.checked)}
-                      className="w-3.5 h-3.5 accent-white cursor-pointer"
+                      onChange={toggleSameForAll}
+                      ariaLabel={`Apply to all (${files.length})`}
+                      width={36}
+                      height={18}
+                      radius={9}
+                      trackColor="#27272a"
+                      trackOnColor="#f5f5f5"
+                      thumbColor="#71717a"
+                      thumbOnColor="#151615"
                     />
                     <span>Apply to all ({files.length})</span>
-                  </label>
+                  </div>
                 )}
                 <SlideCommit
                   label={getActionLabel()}

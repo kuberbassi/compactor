@@ -24,9 +24,9 @@ import {
   Music, RefreshCw,
   Disc, Sliders, Layers
 } from 'lucide-react';
-import { Switch } from '../../components/ui/switch';
 import { Button } from '../../components/ui/button';
 import GlideSelect from '../../components/GlideSelect';
+import SquishSwitch from '../../components/SquishSwitch';
 import { AudioJoinerPanel } from './components/AudioJoinerPanel';
 import { AudioBpmPanel } from './components/AudioBpmPanel';
 import { AudioPitchSpeedPanel } from './components/AudioPitchSpeedPanel';
@@ -660,30 +660,30 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                 <span className="ribbon-divider" />
 
                 <div className="ribbon-group">
-                  <label className="ribbon-toggle-chip" title="Remove embedded title, artist, album, comments, and other tags.">
-                    <Switch checked={removeMetadata} onCheckedChange={setRemoveMetadata} className="shrink-0" />
+                  <div className="ribbon-toggle-chip" title="Remove embedded title, artist, album, comments, and other tags.">
+                    <SquishSwitch checked={removeMetadata} onChange={setRemoveMetadata} ariaLabel="Strip Tags" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Strip Tags</span>
-                  </label>
-                  <label className="ribbon-toggle-chip" title="Level quiet passages and loud peaks to a consistent broadcast loudness.">
-                    <Switch checked={normalizeAudio} onCheckedChange={setNormalizeAudio} className="shrink-0" />
+                  </div>
+                  <div className="ribbon-toggle-chip" title="Level quiet passages and loud peaks to a consistent broadcast loudness.">
+                    <SquishSwitch checked={normalizeAudio} onChange={setNormalizeAudio} ariaLabel="Normalize" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Normalize</span>
-                  </label>
-                  <label className="ribbon-toggle-chip" title="Trim long pauses from voice notes, podcasts, and recordings.">
-                    <Switch checked={removeSilence} onCheckedChange={setRemoveSilence} className="shrink-0" />
+                  </div>
+                  <div className="ribbon-toggle-chip" title="Trim long pauses from voice notes, podcasts, and recordings.">
+                    <SquishSwitch checked={removeSilence} onChange={setRemoveSilence} ariaLabel="Trim Silence" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Trim Silence</span>
-                  </label>
-                  <label className="ribbon-toggle-chip" title="Filter low-end rumble and harsh high-frequency background hiss.">
-                    <Switch checked={noiseReduction} onCheckedChange={setNoiseReduction} className="shrink-0" />
+                  </div>
+                  <div className="ribbon-toggle-chip" title="Filter low-end rumble and harsh high-frequency background hiss.">
+                    <SquishSwitch checked={noiseReduction} onChange={setNoiseReduction} ariaLabel="Denoise" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Denoise</span>
-                  </label>
-                  <label className="ribbon-toggle-chip" title="Add low-end punch and warmth to flat recordings.">
-                    <Switch checked={bassBoost} onCheckedChange={setBassBoost} className="shrink-0" />
+                  </div>
+                  <div className="ribbon-toggle-chip" title="Add low-end punch and warmth to flat recordings.">
+                    <SquishSwitch checked={bassBoost} onChange={setBassBoost} ariaLabel="Bass +5dB" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Bass +5dB</span>
-                  </label>
-                  <label className="ribbon-toggle-chip">
-                    <Switch checked={enableTrim} onCheckedChange={setEnableTrim} className="shrink-0" />
+                  </div>
+                  <div className="ribbon-toggle-chip">
+                    <SquishSwitch checked={enableTrim} onChange={setEnableTrim} ariaLabel="Trim Timeline" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Trim Timeline</span>
-                  </label>
+                  </div>
                 </div>
               </div>
             </div>

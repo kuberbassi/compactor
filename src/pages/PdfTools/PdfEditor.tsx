@@ -14,6 +14,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../components/Workspace/EditorChrome';
+import ScrubField from '../../components/ScrubField';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
 import { getAutoSignatureFontSize, getAutoStampFontSize, getClosestPageIndex, getTargetPageIndexes, getWatermarkPatternPositions, togglePageEffect, readPdfEditorPreferences, getCanvasCoords, drawWrappedText, PDF_EDITOR_PREFERENCES_KEY, type PdfEditorPreferences } from '../../utils/pdfEditor';
@@ -1393,7 +1394,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
                 />
                 <details className="pdf-editor__property-menu" name="pdf-editor-properties">
                   <summary aria-label={`Label font size ${fontSize} pixels`} title="Label font size"><Type className="pdf-editor__property-icon" aria-hidden="true" /><b>{fontSize}</b></summary>
-                  <div className="pdf-editor__property-popover"><strong>Label text</strong><label><span>Font size <output>{fontSize} px</output></span><input type="range" min="8" max="48" value={fontSize} onChange={event => setFontSize(Number(event.target.value))} /></label></div>
+                  <div className="pdf-editor__property-popover"><strong>Label text</strong><ScrubField label="Font size" suffix="px" value={fontSize} min={8} max={48} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => setFontSize(Math.round(v))} className="w-full font-mono text-xs" /></div>
                 </details>
               </>
             )}
@@ -1403,7 +1404,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
                 <strong>Redaction border</strong>
                 <div className="pdf-editor__popover-segments"><button type="button" aria-pressed={strokeWidth <= 0} onClick={() => setStrokeWidth(0)}>None</button><button type="button" aria-pressed={strokeWidth > 0} onClick={() => setStrokeWidth(previous => previous > 0 ? previous : 1)}>Solid</button></div>
                 <label><span>Color</span><input type="color" value={strokeColor === 'transparent' ? '#000000' : strokeColor} onChange={event => { setStrokeColor(event.target.value); setStrokeWidth(previous => previous > 0 ? previous : 1); }} /></label>
-                <label><span>Thickness <output>{Math.max(1, strokeWidth)} px</output></span><input type="range" min="1" max="12" value={Math.max(1, strokeWidth)} disabled={strokeWidth <= 0} onChange={event => setStrokeWidth(Number(event.target.value))} /></label>
+                <ScrubField label="Thickness" suffix="px" value={Math.max(1, strokeWidth)} min={1} max={12} step={1} disabled={strokeWidth <= 0} size="sm" accent="#ececed" chipColor="#151615" onChange={v => setStrokeWidth(Math.round(v))} className="w-full font-mono text-xs" />
               </div>
             </details>
           </div>
@@ -1463,7 +1464,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
                 />
                 <details className="pdf-editor__property-menu" name="pdf-editor-properties">
                   <summary aria-label={`Label font size ${selectedItem.fontSize || 14} pixels`} title="Label font size"><Type className="pdf-editor__property-icon" aria-hidden="true" /><b>{selectedItem.fontSize || 14}</b></summary>
-                  <div className="pdf-editor__property-popover"><strong>Label text</strong><label><span>Font size <output>{selectedItem.fontSize || 14} px</output></span><input type="range" min="8" max="48" value={selectedItem.fontSize || 14} onChange={event => updateSelectedItem({ fontSize: Number(event.target.value) })} /></label></div>
+                  <div className="pdf-editor__property-popover"><strong>Label text</strong><ScrubField label="Font size" suffix="px" value={selectedItem.fontSize || 14} min={8} max={48} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ fontSize: Math.round(v) })} className="w-full font-mono text-xs" /></div>
                 </details>
               </>
             )}
@@ -1488,7 +1489,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
                 <strong>Redaction border</strong>
                 <div className="pdf-editor__popover-segments"><button type="button" aria-pressed={selectedItem.strokeWidth <= 0} onClick={() => updateSelectedItem({ strokeWidth: 0 })}>None</button><button type="button" aria-pressed={selectedItem.strokeWidth > 0} onClick={() => updateSelectedItem({ strokeWidth: selectedItem.strokeWidth > 0 ? selectedItem.strokeWidth : 1 })}>Solid</button></div>
                 <label><span>Color</span><input type="color" value={selectedItem.strokeColor === 'transparent' ? '#000000' : selectedItem.strokeColor} onChange={event => updateSelectedItem({ strokeColor: event.target.value, strokeWidth: selectedItem.strokeWidth > 0 ? selectedItem.strokeWidth : 1 })} /></label>
-                <label><span>Thickness <output>{Math.max(1, selectedItem.strokeWidth)} px</output></span><input type="range" min="1" max="12" value={Math.max(1, selectedItem.strokeWidth)} disabled={selectedItem.strokeWidth <= 0} onChange={event => updateSelectedItem({ strokeWidth: Number(event.target.value) })} /></label>
+                <ScrubField label="Thickness" suffix="px" value={Math.max(1, selectedItem.strokeWidth)} min={1} max={12} step={1} disabled={selectedItem.strokeWidth <= 0} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ strokeWidth: Math.round(v) })} className="w-full font-mono text-xs" />
               </div>
             </details>
 
@@ -1496,7 +1497,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
 
             <details className="pdf-editor__property-menu pdf-editor__property-menu--opacity" name="pdf-editor-properties">
               <summary aria-label={`Opacity ${Math.round(selectedItem.opacity * 100)} percent`} title="Opacity"><Eye className="pdf-editor__property-icon" aria-hidden="true" /><b>{Math.round(selectedItem.opacity * 100)}%</b></summary>
-              <div className="pdf-editor__property-popover"><strong>Opacity</strong><label><span>Transparency <output>{Math.round(selectedItem.opacity * 100)}%</output></span><input type="range" min="10" max="100" step="5" value={Math.round(selectedItem.opacity * 100)} onChange={e => updateSelectedItem({ opacity: Number(e.target.value) / 100 })} /></label></div>
+              <div className="pdf-editor__property-popover"><strong>Opacity</strong><ScrubField label="Opacity" suffix="%" value={Math.round(selectedItem.opacity * 100)} min={10} max={100} step={5} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ opacity: Math.round(v) / 100 })} className="w-full font-mono text-xs" /></div>
             </details>
 
             <div className="w-px h-4 bg-[var(--border-color)]" />
@@ -1663,9 +1664,9 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
                   {PDF_EDITOR_COLORS.map(color => <button key={color} type="button" aria-label={`Set border color ${color}`} aria-pressed={selectedItem.strokeColor === color} style={{ '--swatch-color': color } as React.CSSProperties} onClick={() => updateSelectedItem({ strokeColor: color, strokeWidth: selectedItem.strokeWidth > 0 ? selectedItem.strokeWidth : 2 })} />)}
                 </div>
                 {hasEyeDropper && <button type="button" className="pdf-editor__popover-eyedropper" onClick={() => pickColorFromPage('stroke')}><Pipette /> Pick from page</button>}
-                <label><span>Thickness <output>{Math.max(1, selectedItem.strokeWidth)} px</output></span><input type="range" min="1" max="20" value={Math.max(1, selectedItem.strokeWidth)} disabled={selectedItem.strokeColor === 'transparent'} onChange={e => updateSelectedItem({ strokeWidth: Number(e.target.value) })} /></label>
+                <ScrubField label="Thickness" suffix="px" value={Math.max(1, selectedItem.strokeWidth)} min={1} max={20} step={1} disabled={selectedItem.strokeColor === 'transparent'} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ strokeWidth: Math.round(v) })} className="w-full font-mono text-xs" />
                 {selectedItem.type !== 'line' && selectedItem.type !== 'arrow' && selectedItem.type !== 'circle' && (
-                  <label><span>Corner radius <output>{selectedItem.borderRadius || 0} px</output></span><input type="range" min="0" max="32" value={selectedItem.borderRadius || 0} onChange={e => updateSelectedItem({ borderRadius: Number(e.target.value) })} /></label>
+                  <ScrubField label="Radius" suffix="px" value={selectedItem.borderRadius || 0} min={0} max={32} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ borderRadius: Math.round(v) })} className="w-full font-mono text-xs" />
                 )}
               </div>
             </details>
@@ -1695,7 +1696,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
               <summary title="Opacity settings" aria-label={`Opacity ${Math.round(selectedItem.opacity * 100)} percent`}><Eye className="pdf-editor__property-icon" aria-hidden="true" /><b>{Math.round(selectedItem.opacity * 100)}%</b></summary>
               <div className="pdf-editor__property-popover">
                 <strong>Opacity</strong>
-                <label><span>Transparency <output>{Math.round(selectedItem.opacity * 100)}%</output></span><input type="range" min="10" max="100" step="5" value={Math.round(selectedItem.opacity * 100)} onChange={e => updateSelectedItem({ opacity: Number(e.target.value) / 100 })} /></label>
+                <ScrubField label="Opacity" suffix="%" value={Math.round(selectedItem.opacity * 100)} min={10} max={100} step={5} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ opacity: Math.round(v) / 100 })} className="w-full font-mono text-xs" />
               </div>
             </details>
 
@@ -1703,7 +1704,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
 
             <details className="pdf-editor__property-menu pdf-editor__property-menu--edge" name="pdf-editor-properties">
               <summary title="Rotation" aria-label={`Rotation ${selectedItem.rotation} degrees`}><RotateCw className="pdf-editor__property-icon" aria-hidden="true" /><b>{selectedItem.rotation}°</b></summary>
-              <div className="pdf-editor__property-popover"><strong>Rotation</strong><label><span>Angle <output>{selectedItem.rotation}°</output></span><input type="range" min="0" max="359" value={selectedItem.rotation} onChange={e => updateSelectedItem({ rotation: Number(e.target.value) })} /></label></div>
+              <div className="pdf-editor__property-popover"><strong>Rotation</strong><ScrubField label="Angle" suffix="°" value={selectedItem.rotation} min={0} max={359} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => updateSelectedItem({ rotation: Math.round(v) })} className="w-full font-mono text-xs" /></div>
             </details>
 
             <div className="w-px h-4 bg-[var(--border-color)]" />
@@ -1741,10 +1742,10 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({ file, mode = 'edit', onGoH
               <summary aria-label="Watermark appearance" title="Watermark appearance"><Eye className="pdf-editor__property-icon" aria-hidden="true" /><b>{activeDocumentEffect === 'pattern' ? patternWatermarkOpacity : watermarkOpacity}%</b></summary>
               <div className="pdf-editor__property-popover">
                 <strong>Appearance</strong>
-                <label><span>Opacity <output>{activeDocumentEffect === 'pattern' ? patternWatermarkOpacity : watermarkOpacity}%</output></span><input type="range" min="5" max="60" value={activeDocumentEffect === 'pattern' ? patternWatermarkOpacity : watermarkOpacity} onChange={event => activeDocumentEffect === 'pattern' ? setPatternWatermarkOpacity(Number(event.target.value)) : setWatermarkOpacity(Number(event.target.value))} /></label>
-                <label><span>Rotation <output>{activeDocumentEffect === 'pattern' ? patternWatermarkRotation : watermarkRotation}°</output></span><input type="range" min="-180" max="180" step="5" value={activeDocumentEffect === 'pattern' ? patternWatermarkRotation : watermarkRotation} onChange={event => activeDocumentEffect === 'pattern' ? setPatternWatermarkRotation(Number(event.target.value)) : setWatermarkRotation(Number(event.target.value))} /></label>
-                <label><span>Text size <output>{activeDocumentEffect === 'pattern' ? patternWatermarkFontSize : watermarkFontSize} pt</output></span><input type="range" min={activeDocumentEffect === 'pattern' ? 6 : 12} max={activeDocumentEffect === 'pattern' ? 48 : 144} value={activeDocumentEffect === 'pattern' ? patternWatermarkFontSize : watermarkFontSize} onChange={event => activeDocumentEffect === 'pattern' ? setPatternWatermarkFontSize(Number(event.target.value)) : setWatermarkFontSize(Number(event.target.value))} /></label>
-                {activeDocumentEffect === 'pattern' && <label><span>Pattern density <output>{watermarkDensity}</output></span><input type="range" min="2" max="6" value={watermarkDensity} onChange={event => setWatermarkDensity(Number(event.target.value))} /></label>}
+                <ScrubField label="Opacity" suffix="%" value={activeDocumentEffect === 'pattern' ? patternWatermarkOpacity : watermarkOpacity} min={5} max={60} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => activeDocumentEffect === 'pattern' ? setPatternWatermarkOpacity(Math.round(v)) : setWatermarkOpacity(Math.round(v))} className="w-full font-mono text-xs" />
+                <ScrubField label="Angle" suffix="°" value={activeDocumentEffect === 'pattern' ? patternWatermarkRotation : watermarkRotation} min={-180} max={180} step={5} size="sm" accent="#ececed" chipColor="#151615" onChange={v => activeDocumentEffect === 'pattern' ? setPatternWatermarkRotation(Math.round(v)) : setWatermarkRotation(Math.round(v))} className="w-full font-mono text-xs" />
+                <ScrubField label="Size" suffix="pt" value={activeDocumentEffect === 'pattern' ? patternWatermarkFontSize : watermarkFontSize} min={activeDocumentEffect === 'pattern' ? 6 : 12} max={activeDocumentEffect === 'pattern' ? 48 : 144} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => activeDocumentEffect === 'pattern' ? setPatternWatermarkFontSize(Math.round(v)) : setWatermarkFontSize(Math.round(v))} className="w-full font-mono text-xs" />
+                {activeDocumentEffect === 'pattern' && <ScrubField label="Density" suffix="" value={watermarkDensity} min={2} max={6} step={1} size="sm" accent="#ececed" chipColor="#151615" onChange={v => setWatermarkDensity(Math.round(v))} className="w-full font-mono text-xs" />}
               </div>
             </details>
 

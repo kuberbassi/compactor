@@ -1,6 +1,4 @@
 import React from 'react';
-import { Switch } from '../../../components/ui/switch';
-import { Slider } from '../../../components/ui/slider';
 import {
   RotateCcw,
   RotateCw,
@@ -12,6 +10,7 @@ import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
 import ScrubField from '../../../components/ScrubField';
 import JellyRadio from '../../../components/JellyRadio';
 import GlideSelect from '../../../components/GlideSelect';
+import SquishSwitch from '../../../components/SquishSwitch';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export type PosterTabId = 'grid' | 'style';
@@ -184,24 +183,57 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 </button>
               </WarmTooltip>
 
-              <label className="ribbon-toggle-chip">
-                <Switch checked={lockAspect} onCheckedChange={setLockAspect} />
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={lockAspect}
+                  onChange={setLockAspect}
+                  ariaLabel="Auto Ratio"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
                 <span>Auto Ratio</span>
-              </label>
+              </div>
             </div>
 
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Print Guides</span>
-              <label className="ribbon-toggle-chip">
-                <Switch checked={showCropMarks} onCheckedChange={setShowCropMarks} />
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={showCropMarks}
+                  onChange={setShowCropMarks}
+                  ariaLabel="Crop Marks"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
                 <span>Crop Marks</span>
-              </label>
-              <label className="ribbon-toggle-chip">
-                <Switch checked={showSheetNumbers} onCheckedChange={setShowSheetNumbers} />
+              </div>
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={showSheetNumbers}
+                  onChange={setShowSheetNumbers}
+                  ariaLabel="Sheet Numbers"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
                 <span>Sheet Numbers</span>
-              </label>
+              </div>
             </div>
           </div>
         )}
@@ -235,20 +267,34 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               <>
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">
-                  <span className="ribbon-group__label">Dot Size ({dotSize}px)</span>
-                  <div className="w-28">
-                    <Slider
-                      min={6}
-                      max={32}
-                      step={2}
-                      value={[dotSize]}
-                      onValueChange={v => setDotSize(Array.isArray(v) ? v[0] : v)}
+                  <ScrubField
+                    label="Dot Size"
+                    suffix="px"
+                    value={dotSize}
+                    min={6}
+                    max={32}
+                    step={2}
+                    size="sm"
+                    accent="#ececed"
+                    chipColor="#151615"
+                    onChange={setDotSize}
+                    className="font-mono text-xs"
+                  />
+                  <div className="ribbon-toggle-chip">
+                    <SquishSwitch
+                      checked={invertHalftone}
+                      onChange={setInvertHalftone}
+                      ariaLabel="Invert Dots"
+                      width={36}
+                      height={18}
+                      radius={9}
+                      trackColor="#27272a"
+                      trackOnColor="#f5f5f5"
+                      thumbColor="#71717a"
+                      thumbOnColor="#151615"
                     />
-                  </div>
-                  <label className="ribbon-toggle-chip">
-                    <Switch checked={invertHalftone} onCheckedChange={setInvertHalftone} />
                     <span>Invert Dots</span>
-                  </label>
+                  </div>
                 </div>
               </>
             )}

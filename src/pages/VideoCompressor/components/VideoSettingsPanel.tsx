@@ -3,12 +3,12 @@ import {
   FlipHorizontal,
   FlipVertical,
 } from 'lucide-react';
-import { Switch } from '../../../components/ui/switch';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
 import GlideSelect from '../../../components/GlideSelect';
 import JellyRadio from '../../../components/JellyRadio';
 import ScrubField from '../../../components/ScrubField';
+import SquishSwitch from '../../../components/SquishSwitch';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
@@ -205,10 +205,21 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
           <div className="ribbon-toolbar-row">
             <div className="ribbon-group">
               <span className="ribbon-group__label">Timeline Cutter</span>
-              <label className="ribbon-toggle-chip">
-                <Switch className="shrink-0" checked={enableTrim} onCheckedChange={setEnableTrim} />
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={enableTrim}
+                  onChange={setEnableTrim}
+                  ariaLabel="Enable Video Trimmer"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
                 <span>Enable Video Trimmer</span>
-              </label>
+              </div>
               <span className="text-[11px] font-mono text-zinc-500">
                 {enableTrim ? 'Drag handles below video to keep or cut segments' : 'Toggle on to cut or keep timestamp ranges'}
               </span>
@@ -364,20 +375,54 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
         {/* ═══ 4. AUDIO & METADATA TAB ══════════════════════════════════════ */}
         {activeTab === 'audio' && (
           <div className="ribbon-toolbar-row">
-            <label className="ribbon-toggle-chip">
-              <Switch className="shrink-0" checked={extractAudio} onCheckedChange={setExtractAudio} />
+            <div className="ribbon-toggle-chip">
+              <SquishSwitch
+                checked={extractAudio}
+                onChange={setExtractAudio}
+                ariaLabel="Extract Audio Only"
+                width={36}
+                height={18}
+                radius={9}
+                trackColor="#27272a"
+                trackOnColor="#f5f5f5"
+                thumbColor="#71717a"
+                thumbOnColor="#151615"
+              />
               <span>Extract Audio Only</span>
-            </label>
+            </div>
 
-            <label className={`ribbon-toggle-chip ${extractAudio ? 'opacity-40 pointer-events-none' : ''}`}>
-              <Switch checked={removeAudio} onCheckedChange={setRemoveAudio} disabled={extractAudio} />
+            <div className={`ribbon-toggle-chip ${extractAudio ? 'opacity-40 pointer-events-none' : ''}`}>
+              <SquishSwitch
+                checked={removeAudio}
+                onChange={setRemoveAudio}
+                disabled={extractAudio}
+                ariaLabel="Mute Audio Track"
+                width={36}
+                height={18}
+                radius={9}
+                trackColor="#27272a"
+                trackOnColor="#f5f5f5"
+                thumbColor="#71717a"
+                thumbOnColor="#151615"
+              />
               <span>Mute Audio Track</span>
-            </label>
+            </div>
 
-            <label className="ribbon-toggle-chip">
-              <Switch checked={removeMetadata} onCheckedChange={setRemoveMetadata} />
+            <div className="ribbon-toggle-chip">
+              <SquishSwitch
+                checked={removeMetadata}
+                onChange={setRemoveMetadata}
+                ariaLabel="Strip Metadata"
+                width={36}
+                height={18}
+                radius={9}
+                trackColor="#27272a"
+                trackOnColor="#f5f5f5"
+                thumbColor="#71717a"
+                thumbOnColor="#151615"
+              />
               <span>Strip Metadata</span>
-            </label>
+            </div>
 
             {extractAudio && (
               <>

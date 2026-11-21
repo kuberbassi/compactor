@@ -1,13 +1,13 @@
 import React from 'react';
-import { Slider } from '../../../components/ui/slider';
 import { Input } from '../../../components/ui/input';
-import { Switch } from '../../../components/ui/switch';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
 import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToolsConfig';
 import { detectDocumentContours } from '../../../utils/imageContours';
 import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetection';
 import GlideSelect from '../../../components/GlideSelect';
+import ScrubField from '../../../components/ScrubField';
+import SquishSwitch from '../../../components/SquishSwitch';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
 import {
   FlipHorizontal,
@@ -145,28 +145,19 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             {compressMethod === 'auto' ? (
               <div className="ribbon-group">
-                <span className="ribbon-group__label">Quality</span>
-                <div className="w-28">
-                  <Slider
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={[quality]}
-                    onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)}
-                  />
-                </div>
-                <Input
-                  type="number"
+                <ScrubField
+                  label="Quality"
+                  suffix="%"
+                  value={quality}
                   min={10}
                   max={100}
-                  value={quality}
-                  onChange={e => {
-                    const v = parseInt(e.target.value, 10);
-                    if (!isNaN(v) && v >= 10 && v <= 100) updateSetting('quality', v);
-                  }}
-                  className="w-12 h-7 text-center text-xs p-1 font-mono font-bold bg-[#151615] border-[var(--hw-border)]"
+                  step={5}
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={v => updateSetting('quality', Math.round(v))}
+                  className="font-mono text-xs"
                 />
-                <span className="text-[11px] font-mono text-zinc-500">%</span>
               </div>
             ) : compressMethod === 'dpi' ? (
               <div className="ribbon-group">
@@ -188,17 +179,19 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   ))}
                 </div>
                 <span className="ribbon-divider" />
-                <span className="ribbon-group__label">Quality</span>
-                <div className="w-24">
-                  <Slider
-                    min={30}
-                    max={100}
-                    step={5}
-                    value={[quality]}
-                    onValueChange={v => updateSetting('quality', Array.isArray(v) ? v[0] : v)}
-                  />
-                </div>
-                <span className="text-xs font-mono font-bold text-zinc-300">{quality}%</span>
+                <ScrubField
+                  label="Quality"
+                  suffix="%"
+                  value={quality}
+                  min={30}
+                  max={100}
+                  step={5}
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={v => updateSetting('quality', Math.round(v))}
+                  className="font-mono text-xs"
+                />
               </div>
             ) : (
               <div className="ribbon-group">
@@ -262,15 +255,21 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             <span className="ribbon-divider" />
 
-            <label className="ribbon-toggle-chip">
-              <input
-                type="checkbox"
+            <div className="ribbon-toggle-chip">
+              <SquishSwitch
                 checked={removeMetadata}
-                onChange={event => setRemoveMetadata(event.target.checked)}
-                className="w-3.5 h-3.5 accent-white cursor-pointer"
+                onChange={setRemoveMetadata}
+                ariaLabel="Strip EXIF"
+                width={36}
+                height={18}
+                radius={9}
+                trackColor="#27272a"
+                trackOnColor="#f5f5f5"
+                thumbColor="#71717a"
+                thumbOnColor="#151615"
               />
               <span>Strip EXIF</span>
-            </label>
+            </div>
           </div>
         )}
 
@@ -640,40 +639,54 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
               </div>
             </div>
 
-            <label className="ribbon-toggle-chip">
-              <input
-                type="checkbox"
+            <div className="ribbon-toggle-chip">
+              <SquishSwitch
                 checked={grayscale}
-                onChange={e => updateSetting('grayscale', e.target.checked)}
-                className="w-3.5 h-3.5 accent-white cursor-pointer"
+                onChange={checked => updateSetting('grayscale', checked)}
+                ariaLabel="Grayscale (B&W)"
+                width={36}
+                height={18}
+                radius={9}
+                trackColor="#27272a"
+                trackOnColor="#f5f5f5"
+                thumbColor="#71717a"
+                thumbOnColor="#151615"
               />
               <span>Grayscale (B&amp;W)</span>
-            </label>
+            </div>
 
             {activeSettings?.scanEnhanceMode === 'halftone' && (
               <>
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">
-                  <span className="ribbon-group__label">Dot Size ({activeSettings?.halftoneDotSize ?? 10}px)</span>
-                  <div className="w-24">
-                    <Slider
-                      min={4}
-                      max={40}
-                      step={1}
-                      value={[activeSettings?.halftoneDotSize ?? 10]}
-                      onValueChange={(v) => {
-                        const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                        updateSetting('halftoneDotSize', n ?? 10);
-                      }}
-                    />
-                  </div>
-                  <label className="ribbon-toggle-chip">
-                    <Switch
+                  <ScrubField
+                    label="Dot Size"
+                    suffix="px"
+                    value={activeSettings?.halftoneDotSize ?? 10}
+                    min={4}
+                    max={40}
+                    step={1}
+                    size="sm"
+                    accent="#ececed"
+                    chipColor="#151615"
+                    onChange={v => updateSetting('halftoneDotSize', Math.round(v))}
+                    className="font-mono text-xs"
+                  />
+                  <div className="ribbon-toggle-chip">
+                    <SquishSwitch
                       checked={activeSettings?.halftoneInvert ?? false}
-                      onCheckedChange={checked => updateSetting('halftoneInvert', checked)}
+                      onChange={checked => updateSetting('halftoneInvert', checked)}
+                      ariaLabel="Invert halftone dots"
+                      width={36}
+                      height={18}
+                      radius={9}
+                      trackColor="#27272a"
+                      trackOnColor="#f5f5f5"
+                      thumbColor="#71717a"
+                      thumbOnColor="#151615"
                     />
                     <span>Invert</span>
-                  </label>
+                  </div>
                 </div>
               </>
             )}
@@ -790,35 +803,37 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Opacity ({Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}%)</span>
-              <div className="w-24">
-                <Slider
-                  min={5}
-                  max={100}
-                  value={[Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)]}
-                  onValueChange={(v) => {
-                    const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                    updateSetting('watermarkOpacity', (n ?? 40) / 100);
-                  }}
-                />
-              </div>
+              <ScrubField
+                label="Opacity"
+                suffix="%"
+                value={Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}
+                min={5}
+                max={100}
+                step={5}
+                size="sm"
+                accent="#ececed"
+                chipColor="#151615"
+                onChange={v => updateSetting('watermarkOpacity', Math.round(v) / 100)}
+                className="font-mono text-xs"
+              />
             </div>
 
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Size ({activeSettings?.watermarkFontSize ?? 48}px)</span>
-              <div className="w-24">
-                <Slider
-                  min={12}
-                  max={200}
-                  value={[activeSettings?.watermarkFontSize ?? 48]}
-                  onValueChange={(v) => {
-                    const n = Array.isArray(v) ? (v as number[])[0] : (v as number);
-                    updateSetting('watermarkFontSize', n ?? 48);
-                  }}
-                />
-              </div>
+              <ScrubField
+                label="Size"
+                suffix="px"
+                value={activeSettings?.watermarkFontSize ?? 48}
+                min={12}
+                max={200}
+                step={2}
+                size="sm"
+                accent="#ececed"
+                chipColor="#151615"
+                onChange={v => updateSetting('watermarkFontSize', Math.round(v))}
+                className="font-mono text-xs"
+              />
             </div>
 
             <span className="ribbon-divider" />

@@ -5,6 +5,7 @@ import { CAMELOT_MAP } from '../../../utils/audioAnalysis';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
 import SlideCommit from '../../../components/SlideCommit';
+import ScrubField from '../../../components/ScrubField';
 
 export interface AudioPitchSpeedPanelProps {
   file: File;
@@ -67,10 +68,21 @@ export const AudioPitchSpeedPanel: React.FC<AudioPitchSpeedPanelProps> = ({
       controls={
         <div className="ribbon-toolbar-row audio-adjustment-controls">
           <section className="ribbon-group">
-            <div className="audio-control-label flex items-center gap-1.5"><span className="ribbon-group__label">Pitch</span><strong className="text-xs font-mono text-white">{pitchLabel}</strong></div>
             <div className="audio-stepper flex items-center gap-1">
               <button type="button" className="ribbon-icon-btn" onClick={() => setPitchSemitones(value => Math.max(-12, value - 1))} aria-label="Lower pitch"><Minus className="w-3.5 h-3.5" /></button>
-              <input type="range" min="-12" max="12" step="1" value={pitchSemitones} onChange={event => setPitchSemitones(Number(event.target.value))} className="w-24 accent-white" />
+              <ScrubField
+                label="Pitch"
+                suffix="st"
+                value={pitchSemitones}
+                min={-12}
+                max={12}
+                step={1}
+                size="sm"
+                accent="#ececed"
+                chipColor="#151615"
+                onChange={v => setPitchSemitones(Math.round(v))}
+                className="font-mono text-xs"
+              />
               <button type="button" className="ribbon-icon-btn" onClick={() => setPitchSemitones(value => Math.min(12, value + 1))} aria-label="Raise pitch"><Plus className="w-3.5 h-3.5" /></button>
             </div>
             <div className="audio-choice-row flex items-center gap-1">
@@ -93,10 +105,21 @@ export const AudioPitchSpeedPanel: React.FC<AudioPitchSpeedPanelProps> = ({
           <span className="ribbon-divider" />
 
           <section className="ribbon-group">
-            <div className="audio-control-label flex items-center gap-1.5"><span className="ribbon-group__label">Speed</span><strong className="text-xs font-mono text-white">{speedLabel}</strong></div>
             <div className="audio-stepper flex items-center gap-1">
               <button type="button" className="ribbon-icon-btn" onClick={() => setSpeedRatio(value => Math.max(0.5, Math.round((value - .05) * 100) / 100))} aria-label="Slow down"><Minus className="w-3.5 h-3.5" /></button>
-              <input type="range" min="0.5" max="2" step=".05" value={speedRatio} onChange={event => setSpeedRatio(Number(event.target.value))} className="w-24 accent-white" />
+              <ScrubField
+                label="Speed"
+                suffix="×"
+                value={speedRatio}
+                min={0.5}
+                max={2}
+                step={0.05}
+                size="sm"
+                accent="#ececed"
+                chipColor="#151615"
+                onChange={v => setSpeedRatio(Number(v.toFixed(2)))}
+                className="font-mono text-xs"
+              />
               <button type="button" className="ribbon-icon-btn" onClick={() => setSpeedRatio(value => Math.min(2, Math.round((value + .05) * 100) / 100))} aria-label="Speed up"><Plus className="w-3.5 h-3.5" /></button>
             </div>
             <div className="audio-choice-row flex items-center gap-1">
