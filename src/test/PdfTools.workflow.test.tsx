@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PdfTools } from '../pages/PdfTools/PdfTools';
-import { compressPdf, getPdfPageCount, mergePdfs } from '../utils/pdf';
+import { checkPdfEncryptionStatus, compressPdf, getPdfPageCount, mergePdfs } from '../utils/pdf';
 import { errorMessage } from '../pages/PdfTools/pdfResultTask';
 
 vi.mock('../utils/pdf', () => ({
@@ -99,5 +99,33 @@ describe('PdfTools workflow', () => {
     expect(await screen.findByRole('button', { name: /upload pdf files to compress/i })).toBeVisible();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:pdf-1');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:pdf-2');
+  });
+
+  it('orders organizer ribbon above workspace and places Slide to Export PDF in bottom strip', async () => {
+    vi.mocked(checkPdfEncryptionStatus).mockResolvedValueOnce({ isEncrypted: false, pageCount: 1 } as never);
+    const { container } = render(
+      <PdfTools toolId="pdf-organize" onGoHome={vi.fn()} onUploadSuccess={vi.fn()} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const docFile = new File(['pdf'], 'slides.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [docFile] } });
+
+    const organizer = await waitFor(() => {
+      const el = container.querySelector('.pdf-organizer');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+
+    const children = Array.from(organizer.children).map(el => el.tagName.toLowerCase() + (el.className ? `.${el.className.split(' ')[0]}` : ''));
+    const ribbonIdx = children.findIndex(c => c.includes('workspace-shell__ribbon-tabs-bar'));
+    const shelfIdx = children.findIndex(c => c.includes('workspace-shell__ribbon-shelf'));
+    const wsIdx = children.findIndex(c => c.includes('pdf-organizer__workspace'));
+    const footerIdx = children.findIndex(c => c.startsWith('footer.workspace-bottom-strip'));
+
+    expect(ribbonIdx).toBeGreaterThanOrEqual(0);
+    expect(shelfIdx).toBeGreaterThan(ribbonIdx);
+    expect(wsIdx).toBeGreaterThan(shelfIdx);
+    expect(footerIdx).toBeGreaterThan(wsIdx);
+    expect(organizer.querySelector('footer.workspace-bottom-strip')?.textContent).toContain('Slide to Export PDF');
   });
 });

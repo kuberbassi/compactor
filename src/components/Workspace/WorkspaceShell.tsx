@@ -2,10 +2,13 @@ import type { ReactNode } from 'react';
 import { ArrowLeft, Undo2, Redo2, ShieldCheck, Save } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { isTauriDesktop } from '../../utils/desktopBridge';
+import AnimatedContent from '../AnimatedContent';
+import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 
 export interface WorkspaceRibbonTab {
   id: string;
   label: string;
+  icon?: ReactNode;
   content?: ReactNode;
 }
 
@@ -16,6 +19,7 @@ interface WorkspaceShellProps {
   status?: string;
   statusDetail?: string;
   onExit: () => void;
+  exitLabel?: string;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -36,6 +40,7 @@ export function WorkspaceShell({
   fileName,
   fileMeta,
   onExit,
+  exitLabel,
   actions,
   children,
   className = '',
@@ -57,71 +62,79 @@ export function WorkspaceShell({
     <section className={`workspace-shell ${className}`} aria-label={`${title} workspace`}>
       {/* ── Level 1: Super-Thin Application Window Title Bar (MS Word / Acrobat native) ── */}
       <header className="workspace-command-bar">
-        {/* Left Side: Undo / Redo Arrows and Document Title */}
-        <div className="workspace-command-bar__identity">
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            className="workspace-icon-button"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-          >
-            <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            className="workspace-icon-button"
-            aria-label="Redo"
-            title="Redo (Ctrl+Y)"
-          >
-            <Redo2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          {onQuickSave && (
-            <button
-              type="button"
-              onClick={onQuickSave}
-              className="workspace-icon-button"
-              aria-label="Quick save"
-              title="Quick Save"
-            >
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-          <div className="workspace-document-name">
-            <strong>{fileName || title}</strong>
-            <span>{fileMeta || 'Local workspace'}</span>
-          </div>
-        </div>
-
-        {/* Center: Monospace Tool Identifier */}
-        <div className="workspace-command-bar__title" aria-hidden="true">
-          <span className="font-mono text-xs font-bold text-zinc-300 uppercase tracking-widest">{title}</span>
-        </div>
-
-        {/* Right Side: Mode Switcher (e.g. Image / Poster), Private Badge, actions, and extreme-right Exit Back Button */}
-        <div className="workspace-command-bar__actions">
-          {modeSwitcher && (
-            <div className="workspace-command-bar__mode-switch">
-              {modeSwitcher}
+        <WarmTooltipGroup delay={240} warmWindow={500}>
+          {/* Left Side: Undo / Redo Arrows and Document Title */}
+          <div className="workspace-command-bar__identity">
+            <WarmTooltip content="Undo last edit" shortcut="Ctrl Z" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                className="workspace-icon-button"
+                aria-label="Undo"
+              >
+                <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </WarmTooltip>
+            <WarmTooltip content="Redo edit" shortcut="Ctrl Y" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                className="workspace-icon-button"
+                aria-label="Redo"
+              >
+                <Redo2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </WarmTooltip>
+            {onQuickSave && (
+              <WarmTooltip content="Quick save" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+                <button
+                  type="button"
+                  onClick={onQuickSave}
+                  className="workspace-icon-button"
+                  aria-label="Quick save"
+                >
+                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </WarmTooltip>
+            )}
+            <div className="workspace-document-name">
+              <strong>{fileName || title}</strong>
+              <span>{fileMeta || 'Local workspace'}</span>
             </div>
-          )}
-          <Badge variant="outline" className="workspace-private-badge font-mono text-[10px]">
-            <ShieldCheck aria-hidden="true" /> {isDesktop ? 'DESKTOP · NO LIMITS' : 'Private'}
-          </Badge>
-          {actions}
-          <button
-            type="button"
-            onClick={onExit}
-            className="workspace-icon-button workspace-icon-button--exit"
-            aria-label={`Exit ${title}`}
-            title="Back to all tools"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </div>
+          </div>
+
+          {/* Center: Monospace Tool Identifier */}
+          <div className="workspace-command-bar__title" aria-hidden="true">
+            <span className="font-mono text-xs font-bold text-zinc-300 uppercase tracking-widest">{title}</span>
+          </div>
+
+          {/* Right Side: Mode Switcher (e.g. Image / Poster), Private Badge, actions, and extreme-right Exit Back Button */}
+          <div className="workspace-command-bar__actions">
+            {modeSwitcher && (
+              <div className="workspace-command-bar__mode-switch">
+                {modeSwitcher}
+              </div>
+            )}
+            <WarmTooltip content="Files stay on this device" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <Badge variant="outline" className="workspace-private-badge font-mono text-[10px]">
+                <ShieldCheck aria-hidden="true" /> {isDesktop ? 'DESKTOP · NO LIMITS' : 'Private'}
+              </Badge>
+            </WarmTooltip>
+            {actions}
+            <WarmTooltip content="Back to all tools" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <button
+                type="button"
+                onClick={onExit}
+                className="workspace-icon-button workspace-icon-button--exit"
+                aria-label={exitLabel ?? `Exit ${title}`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </WarmTooltip>
+          </div>
+        </WarmTooltipGroup>
       </header>
 
       {/* ── Level 2: Native Desktop Ribbon Tabs (File, Home, Edit, View, Export) ── */}
@@ -136,9 +149,10 @@ export function WorkspaceShell({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onRibbonTabChange?.(tab.id)}
-                className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''}`}
+                className={`workspace-shell__ribbon-tab inline-flex items-center gap-1.5 ${isSelected ? 'is-active' : ''}`}
               >
-                {tab.label}
+                {tab.icon}
+                <span>{tab.label}</span>
               </button>
             );
           })}
@@ -148,7 +162,9 @@ export function WorkspaceShell({
       {/* ── Level 3: Active Ribbon Shelf / Tool Group Controls ── */}
       {activeContent && (
         <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Ribbon controls">
-          {activeContent}
+          <AnimatedContent key={currentTab} distance={8} direction="horizontal" duration={0.18} ease="power2.out" trigger="mount" animateOpacity>
+            {activeContent}
+          </AnimatedContent>
         </div>
       )}
 

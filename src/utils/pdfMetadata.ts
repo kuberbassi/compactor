@@ -1,10 +1,18 @@
 import { PDFDocument } from 'pdf-lib';
+import { compressPdfStructuralWithRust } from './rustCore';
 
 /**
- * Strips all identifying metadata (Title, Author, Subject, Keywords, Creator, Producer, Dates) from a PDF
+ * Strips all identifying metadata (Title, Author, Subject, Keywords, Creator, Producer, Dates, XMP streams) from a PDF
  */
 export const removePdfMetadata = async (file: File): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
+  const rawBytes = new Uint8Array(arrayBuffer);
+
+  const rustScrubbed = await compressPdfStructuralWithRust(rawBytes, true);
+  if (rustScrubbed) {
+    return rustScrubbed;
+  }
+
   const pdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
   pdf.setTitle('');
   pdf.setAuthor('');

@@ -181,15 +181,12 @@ export function animateToolHeaderEntrance(header: HTMLElement | null): () => voi
 const HOVER_TARGET_SELECTOR = [
   '.tool-card-v2',
   '.dashboard-v2__hero-actions button',
-  '.dashboard-v2__recent button',
-  '.dashboard-v2__filters button',
-  '.dashboard-v2__section-heading > button',
   '.upload-dropzone__primary',
   '.result-download-action',
 ].join(', ');
 
 /**
- * Restrained studio hover micro-interactions (no click sparks, no jitter).
+ * Restrained studio hover micro-interactions (no click sparks, no border clipping).
  */
 export function mountSitewideGsapHovers(): () => void {
   if (typeof document === 'undefined' || prefersReducedMotion()) {
@@ -198,17 +195,16 @@ export function mountSitewideGsapHovers(): () => void {
 
   let activeHoverEl: HTMLElement | null = null;
 
-  const onPointerOver = (e: PointerEvent) => {
+      const onPointerOver = (e: PointerEvent) => {
     const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(HOVER_TARGET_SELECTOR);
     if (!target || target === activeHoverEl) return;
     activeHoverEl = target;
 
     if (target.classList.contains('tool-card-v2')) {
-      gsap.to(target, { y: -2, duration: 0.2, ease: 'power2.out', overwrite: 'auto' });
       const arrow = target.querySelector('.tool-card-v2__arrow');
-      if (arrow) gsap.to(arrow, { x: 2, y: -2, duration: 0.2, ease: 'power2.out' });
+      if (arrow) gsap.to(arrow, { x: 2, y: -2, duration: 0.18, ease: 'power2.out', force3D: true, overwrite: 'auto' });
     } else {
-      gsap.to(target, { y: -1, duration: 0.16, ease: 'power2.out', overwrite: 'auto' });
+      gsap.to(target, { y: -1, duration: 0.16, ease: 'power2.out', force3D: true, overwrite: 'auto' });
     }
   };
 
@@ -221,11 +217,10 @@ export function mountSitewideGsapHovers(): () => void {
     activeHoverEl = null;
 
     if (el.classList.contains('tool-card-v2')) {
-      gsap.to(el, { y: 0, duration: 0.22, ease: 'power2.out', overwrite: 'auto' });
       const arrow = el.querySelector('.tool-card-v2__arrow');
-      if (arrow) gsap.to(arrow, { x: 0, y: 0, duration: 0.2, ease: 'power2.out' });
+      if (arrow) gsap.to(arrow, { x: 0, y: 0, duration: 0.18, ease: 'power2.out', force3D: true, overwrite: 'auto' });
     } else {
-      gsap.to(el, { y: 0, duration: 0.16, ease: 'power2.out', overwrite: 'auto' });
+      gsap.to(el, { y: 0, duration: 0.16, ease: 'power2.out', force3D: true, overwrite: 'auto' });
     }
   };
 
@@ -252,19 +247,20 @@ export function mountWorkbenchMotionObserver(): () => void {
   }
 
   const animatedSelector =
-    '.result-hero-deck, .converter-result-panel, .tool-processing-stage, .command-palette, .audio-analysis-results';
+    '.result-hero-deck, .result-workbench-card, .converter-result-panel, .tool-processing-stage, .command-palette, .audio-analysis-results, .audio-workbench-card';
 
   const animateNode = (el: HTMLElement) => {
     if (el.dataset.gsapEntered === '1') return;
     el.dataset.gsapEntered = '1';
     gsap.fromTo(
       el,
-      { y: 10, opacity: 0 },
+      { y: 10, opacity: 0, force3D: true },
       {
         y: 0,
         opacity: 1,
         duration: 0.28,
         ease: 'power2.out',
+        force3D: true,
         clearProps: 'transform,opacity',
       },
     );

@@ -1,9 +1,10 @@
 //! compactor-core: the shared processing engine for Compactor.
 //!
-//! Everything in here is plain, platform-independent Rust. Platform glue lives
-//! in thin adapter modules (`wasm` today; Tauri commands and UniFFI later), so
-//! the same code runs on the website, the desktop app and Android.
+//! Everything in here is pure Rust designed for WebAssembly, Desktop Native (with Rayon multi-core
+//! acceleration via the `parallel` feature), and Android UniFFI.
 
+pub mod archive_ops;
+pub mod hash_ops;
 pub mod image_ops;
 pub mod pdf_ops;
 pub mod png_encode;

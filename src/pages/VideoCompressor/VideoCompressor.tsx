@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { FileUploader } from '../../components/Common/FileUploader';
-import { ProgressBar } from '../../components/Common/ProgressBar';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { TrimTimeline } from '../../components/Common/TrimTimeline';
 import type { TrimSegment } from '../../components/Common/TrimTimeline';
@@ -23,12 +22,17 @@ import {
   Play,
   Pause,
   Camera,
+  X,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
 import { VideoSettingsPanel, type VideoTabId } from './components/VideoSettingsPanel';
 import { VideoResultCard } from './components/VideoResultCard';
 import SlideCommit from '../../components/SlideCommit';
+import AnimatedContent from '../../components/AnimatedContent';
+import HoldButton from '../../components/HoldButton';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
 
@@ -46,6 +50,14 @@ const VIDEO_TABS: WorkspaceToolItem<VideoTabId>[] = [
   { id: 'format', label: 'Format', Icon: Film },
   { id: 'audio', label: 'Audio', Icon: Music },
 ];
+
+function formatMediaClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
 const TARGET_PRESET_MAP: Record<string, { name: string; maxMB?: number; badge: string }> = {
   general: { name: 'General / Custom Compression', maxMB: undefined, badge: 'Standard quality compression' },
@@ -92,7 +104,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
   const [logs, setLogs] = useState<string[]>([]);
-  const [showLogs, setShowLogs] = useState(false);
   const [showAbortConfirm, setShowAbortConfirm] = useState(false);
 
   const isCancelledRef = useRef<boolean>(false);
@@ -118,6 +129,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [videoDuration, setVideoDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
   const [videoRotation, setVideoRotation] = useState<0 | 90 | 180 | 270>(0);
   const [videoFlipH, setVideoFlipH] = useState(false);
   const [videoFlipV, setVideoFlipV] = useState(false);
@@ -464,6 +476,10 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
             accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/avi,video/x-flv,video/x-ms-wmv,video/3gpp,video/mpeg,image/gif,.mp4,.webm,.mov,.mkv,.avi,.flv,.wmv,.3gp,.mpeg,.gif"
             label="Upload video or animated GIF"
             subLabel="Drag & drop MP4, WebM, MOV, MKV, AVI, GIF, and other common media files"
+            watermarkLabel="VIDEO"
+            toolTitle={getToolTitle() === 'Video' ? 'Video Compressor' : getToolTitle()}
+            toolDescription={getToolDescription()}
+            toolEngine={isTauriDesktop() ? 'Native FFmpeg' : 'FFmpeg WASM'}
             onFilesSelected={handleFilesSelected}
             maxSizeMB={Math.floor(browserProcessingLimit / (1024 * 1024))}
           />
@@ -499,65 +515,67 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
               {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
               <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Video ribbon controls">
-                <VideoSettingsPanel
-                  activeTab={activeTab}
-                  file={file}
-                  mode={mode}
-                  currentMode={currentMode}
-                  sourceIsGif={sourceIsGif}
-                  createsGif={createsGif}
-                  videoDuration={videoDuration}
-                  enableTrim={enableTrim}
-                  setEnableTrim={setEnableTrim}
-                  compressionPreset={compressionPreset}
-                  applyCompressionPreset={applyCompressionPreset}
-                  removeMetadata={removeMetadata}
-                  setRemoveMetadata={setRemoveMetadata}
-                  audioFormat={audioFormat}
-                  setAudioFormat={setAudioFormat}
-                  audioBitrate={audioBitrate}
-                  setAudioBitrate={setAudioBitrate}
-                  gifFps={gifFps}
-                  setGifFps={setGifFps}
-                  scale={scale}
-                  setScale={setScale}
-                  format={format}
-                  setFormat={(value) => {
-                    setFormat(value);
-                    if (value === 'gif') setExtractAudio(false);
-                  }}
-                  targetPreset={targetPreset}
-                  setTargetPreset={setTargetPreset}
-                  crf={crf}
-                  setCrf={setCrf}
-                  showAdvanced={showAdvanced}
-                  setShowAdvanced={setShowAdvanced}
-                  preset={preset}
-                  setPreset={setPreset}
-                  removeAudio={removeAudio}
-                  setRemoveAudio={(value) => {
-                    setRemoveAudio(value);
-                    if (value) setExtractAudio(false);
-                  }}
-                  rotation={videoRotation}
-                  setRotation={setVideoRotation}
-                  flipH={videoFlipH}
-                  setFlipH={setVideoFlipH}
-                  flipV={videoFlipV}
-                  setFlipV={setVideoFlipV}
-                  extractAudio={extractAudio}
-                  setExtractAudio={(value) => {
-                    setExtractAudio(value);
-                    if (value) {
-                      setRemoveAudio(false);
-                      setActiveTab('audio');
-                    } else {
-                      setActiveTab('compress');
-                    }
-                  }}
-                  exceedsBrowserProcessingLimit={exceedsBrowserProcessingLimit}
-                  browserProcessingLimitLabel={formatBytes(browserProcessingLimit)}
-                />
+                <AnimatedContent key={activeTab} distance={8} direction="horizontal" duration={0.18} ease="power2.out" trigger="mount" animateOpacity>
+                  <VideoSettingsPanel
+                    activeTab={activeTab}
+                    file={file}
+                    mode={mode}
+                    currentMode={currentMode}
+                    sourceIsGif={sourceIsGif}
+                    createsGif={createsGif}
+                    videoDuration={videoDuration}
+                    enableTrim={enableTrim}
+                    setEnableTrim={setEnableTrim}
+                    compressionPreset={compressionPreset}
+                    applyCompressionPreset={applyCompressionPreset}
+                    removeMetadata={removeMetadata}
+                    setRemoveMetadata={setRemoveMetadata}
+                    audioFormat={audioFormat}
+                    setAudioFormat={setAudioFormat}
+                    audioBitrate={audioBitrate}
+                    setAudioBitrate={setAudioBitrate}
+                    gifFps={gifFps}
+                    setGifFps={setGifFps}
+                    scale={scale}
+                    setScale={setScale}
+                    format={format}
+                    setFormat={(value) => {
+                      setFormat(value);
+                      if (value === 'gif') setExtractAudio(false);
+                    }}
+                    targetPreset={targetPreset}
+                    setTargetPreset={setTargetPreset}
+                    crf={crf}
+                    setCrf={setCrf}
+                    showAdvanced={showAdvanced}
+                    setShowAdvanced={setShowAdvanced}
+                    preset={preset}
+                    setPreset={setPreset}
+                    removeAudio={removeAudio}
+                    setRemoveAudio={(value) => {
+                      setRemoveAudio(value);
+                      if (value) setExtractAudio(false);
+                    }}
+                    rotation={videoRotation}
+                    setRotation={setVideoRotation}
+                    flipH={videoFlipH}
+                    setFlipH={setVideoFlipH}
+                    flipV={videoFlipV}
+                    setFlipV={setVideoFlipV}
+                    extractAudio={extractAudio}
+                    setExtractAudio={(value) => {
+                      setExtractAudio(value);
+                      if (value) {
+                        setRemoveAudio(false);
+                        setActiveTab('audio');
+                      } else {
+                        setActiveTab('compress');
+                      }
+                    }}
+                    exceedsBrowserProcessingLimit={exceedsBrowserProcessingLimit}
+                    browserProcessingLimitLabel={formatBytes(browserProcessingLimit)}
+                  />
+                </AnimatedContent>
               </div>
             </>
           )}
@@ -566,52 +584,32 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
             <div className="image-workbench__main flex-1 flex flex-col h-full overflow-hidden bg-[#151615]">
               {/* Error banner if any */}
               {errorMessage && (
-                <div className="p-3 bg-rose-500/10 border-b border-rose-500/20 text-rose-300 text-xs flex items-center justify-between">
+                <div className="p-3 bg-rose-500/10 border-b border-rose-500/20 text-rose-300 text-xs flex items-center justify-between gap-2">
                   <span>{errorMessage}</span>
-                  <button onClick={() => setErrorMessage(null)} className="text-rose-400 font-bold ml-2 cursor-pointer">✕</button>
+                  <HoldButton
+                    size="sm"
+                    radius={4}
+                    holdTime={350}
+                    resetAfter={250}
+                    backgroundColor="#261317"
+                    fillColor="#e5484d"
+                    textColor="#fda4af"
+                    fillTextColor="#ffffff"
+                    icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                    doneIcon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                    doneLabel={null}
+                    onHold={() => setErrorMessage(null)}
+                    aria-label="Hold to dismiss error"
+                    title="Hold to dismiss"
+                    className="!h-7 !w-7 !px-0 border border-rose-500/30 shrink-0"
+                  >
+                    {null}
+                  </HoldButton>
                 </div>
               )}
 
-              {/* Processing Overlay State */}
-              {processing && (
-                <div className="video-processing-overlay">
-                  <section className="video-processing-panel" aria-label="Video processing status">
-                    <ProgressBar
-                      progress={progress}
-                      statusText={statusText}
-                      subText="Encoding video frames safely inside your browser"
-                    />
-
-                    <div className="video-processing-panel__actions">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowLogs(!showLogs)}
-                        className="video-processing-log-button"
-                      >
-                        {showLogs ? 'Hide Logs' : 'Console Logs'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowAbortConfirm(true)}
-                        className="video-processing-cancel-button"
-                      >
-                        Cancel processing
-                      </Button>
-                    </div>
-
-                    {showLogs && (
-                      <pre className="video-processing-console">
-                        {logs.map((l, i) => <div key={i}>{l}</div>)}
-                      </pre>
-                    )}
-                  </section>
-                </div>
-              )}
-
-              {/* Video Player Canvas & Trim Stage */}
-              {!processing && (
+              {/* Video Player Canvas & Trim Stage (stays in place while CallChip runs) */}
+              {true && (
                 <>
                   <div className={`video-preview-workspace flex-1 min-h-0 ${!sourceIsGif && enableTrim && videoDuration > 0 ? 'has-trim-timeline' : ''}`}>
                     <div className="video-source-preview group">
@@ -627,7 +625,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                           src={previewUrl || undefined}
                           autoPlay
                           loop
-                          muted
+                          muted={isMuted}
                           playsInline
                           onClick={togglePlay}
                           onPlay={() => setIsPlaying(true)}
@@ -675,26 +673,52 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                     )}
                   </div>
 
-                  {/* Bottom Horizontal Strip with Playback / Frame Grab & Extreme-Right SlideCommit */}
+                  {/* Bottom Horizontal Strip with Scrubbable Progress, Clock & Extreme-Right SlideCommit */}
                   <footer className="workspace-bottom-strip">
                     <div className="workspace-bottom-strip__queue">
-                      <span className="text-xs font-mono font-bold text-zinc-300 uppercase">
+                      <span className="px-2 py-0.5 bg-[#151615] border border-[var(--hw-border)] text-[10px] font-mono font-semibold text-zinc-300 uppercase shrink-0">
                         {getFileFormatLabel(file)}
                       </span>
-                      {videoDuration > 0 && (
-                        <span className="px-2 py-0.5 bg-[#151615] border border-[var(--hw-border)] text-[11px] font-mono font-semibold text-zinc-300">
-                          {Math.floor(videoDuration / 60)}:{Math.floor(videoDuration % 60).toString().padStart(2, '0')}
-                        </span>
-                      )}
                       {!sourceIsGif && (
-                        <div className="flex items-center gap-1.5">
+                        <>
                           <button
                             type="button"
                             onClick={togglePlay}
-                            className="ribbon-action-btn"
+                            className="ribbon-action-btn shrink-0"
                           >
                             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                             <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                          </button>
+                          <div className="video-bottom-transport">
+                            <span className="video-bottom-transport__time" aria-label="Playback timestamp">
+                              <b>{formatMediaClock(currentTime)}</b>
+                              <span>/</span>
+                              <span>{formatMediaClock(videoDuration)}</span>
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={videoDuration || 0}
+                              step={0.05}
+                              value={Math.min(currentTime, videoDuration || 0)}
+                              onChange={e => handleSeek(Number(e.target.value))}
+                              aria-label="Video playback progress"
+                              className="video-bottom-scrub"
+                              style={{ '--seek-pct': `${videoDuration > 0 ? Math.min(100, (currentTime / videoDuration) * 100) : 0}%` } as React.CSSProperties}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = !isMuted;
+                              setIsMuted(next);
+                              if (videoRef.current) videoRef.current.muted = next;
+                            }}
+                            title={isMuted ? 'Unmute preview' : 'Mute preview'}
+                            aria-label={isMuted ? 'Unmute preview' : 'Mute preview'}
+                            className="ribbon-action-btn shrink-0 !px-2"
+                          >
+                            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                           </button>
                           <button
                             type="button"
@@ -728,19 +752,44 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                               setTimeout(() => URL.revokeObjectURL(url), 1000);
                             }}
                             title="Save current frame as PNG"
-                            className="ribbon-action-btn"
+                            className="ribbon-action-btn shrink-0"
                           >
                             <Camera className="w-3.5 h-3.5" />
                             <span>Grab Frame</span>
                           </button>
-                        </div>
+                        </>
                       )}
                     </div>
 
                     <div className="workspace-bottom-strip__actions">
+                      {processing && (
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={420}
+                          resetAfter={250}
+                          backgroundColor="#181918"
+                          fillColor="#e5484d"
+                          textColor="#a1a1aa"
+                          fillTextColor="#ffffff"
+                          icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneIcon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneLabel="Stopping"
+                          onHold={() => setShowAbortConfirm(true)}
+                          aria-label="Cancel processing"
+                          title="Hold to cancel encoding"
+                          className="!h-9 !px-3 border border-white/15 font-mono text-[11px]"
+                        >
+                          Cancel
+                        </HoldButton>
+                      )}
                       <SlideCommit
                         label={exceedsBrowserProcessingLimit ? 'File exceeds browser limit' : getActionButtonText()}
                         doneLabel="Processing Started"
+                        processing={processing}
+                        processingProgress={progress}
+                        processingLabel="ffmpeg"
+                        processingDetail={statusText || 'Encoding streams...'}
                         onConfirm={() => {
                           if (!processing && !exceedsBrowserProcessingLimit) {
                             startCompression();
@@ -766,24 +815,52 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
       {/* Custom Styled Abort Confirmation Dialog */}
       <Dialog open={showAbortConfirm} onOpenChange={setShowAbortConfirm}>
-        <DialogContent className="max-w-md bg-[#18191e] border border-white/15 text-white rounded-2xl p-6 shadow-2xl gap-6">
-          <DialogHeader className="space-y-3 text-left">
-            <div className="w-11 h-11 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-              <WarningIcon className="w-6 h-6" />
+        <DialogContent
+          showCloseButton={false}
+          className="max-w-md bg-[#151615] border border-white/20 text-white rounded-[2px] p-0 shadow-[0_28px_80px_rgba(0,0,0,0.85)] gap-0 overflow-hidden"
+        >
+          <div className="h-10 px-4 bg-[#111211] border-b border-white/10 flex items-center justify-between gap-3 font-mono text-[10px] font-semibold tracking-widest text-zinc-400">
+            <span className="inline-flex items-center gap-2 text-zinc-200">
+              <i className="w-1.5 h-1.5 bg-[#ff4d2e] inline-block" aria-hidden="true" />
+              00 // ABORT ENCODE
+            </span>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="text-zinc-500">LOCAL FFMPEG</span>
+              <button
+                type="button"
+                onClick={() => setShowAbortConfirm(false)}
+                aria-label="Close dialog"
+                title="Close (Esc)"
+                className="w-6 h-6 inline-flex items-center justify-center border border-white/15 bg-[#181918] text-zinc-400 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <DialogTitle className="text-base font-bold text-white tracking-tight">
-              Abort Compression?
-            </DialogTitle>
-            <DialogDescription className="text-xs text-zinc-400 leading-relaxed">
-              Are you sure you want to stop processing? The current encoding progress will be discarded.
-            </DialogDescription>
-          </DialogHeader>
+          </div>
 
-          <DialogFooter className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-0">
+          <div className="p-5">
+            <DialogHeader className="text-left">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-[2px] bg-[#ff4d2e]/10 border border-[#ff4d2e]/35 flex items-center justify-center shrink-0 text-[#ff4d2e]">
+                  <WarningIcon className="w-4 h-4" />
+                </div>
+                <div className="space-y-1.5 pt-0.5">
+                  <DialogTitle className="text-base font-semibold text-white tracking-tight leading-none">
+                    Abort Compression?
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-zinc-400 leading-relaxed">
+                    Are you sure you want to stop processing? The current encoding progress will be discarded.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+          </div>
+
+          <DialogFooter className="px-5 py-3.5 bg-[#111211] border-t border-white/10 flex flex-col-reverse sm:flex-row justify-end gap-2">
             <Button
               variant="outline"
               onClick={() => setShowAbortConfirm(false)}
-              className="h-10 px-4 text-xs font-bold rounded-xl border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 cursor-pointer"
+              className="h-9 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-[2px] border-white/15 bg-[#181918] text-zinc-300 hover:text-white hover:bg-[#232523] cursor-pointer"
             >
               Continue Processing
             </Button>
@@ -792,7 +869,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                 setShowAbortConfirm(false);
                 cancelProcessing();
               }}
-              className="h-10 px-4 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white cursor-pointer transition-colors shadow-lg shadow-rose-950/40"
+              className="h-9 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-[2px] bg-[#ececed] hover:bg-white text-[#151615] cursor-pointer transition-colors"
             >
               Yes, Abort Compression
             </Button>

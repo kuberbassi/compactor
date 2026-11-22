@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const SECTIONS = [
   { id: 'home-hero', label: 'COMPACTOR' },
@@ -15,21 +16,29 @@ export function ScrollRuler() {
 
   useEffect(() => {
     const computePositions = () => {
-      const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const vh = window.innerHeight;
+      const docHeight = Math.max(1, document.documentElement.scrollHeight - vh);
       const raw = SECTIONS.map((sec, idx) => {
         if (idx === 0) return 0.02;
         if (idx === SECTIONS.length - 1) return 0.98;
         const el = document.getElementById(sec.id);
         if (!el) return idx / (SECTIONS.length - 1);
-        const top = el.getBoundingClientRect().top + window.scrollY;
-        return Math.min(0.88, Math.max(0.12, top / docHeight));
+        const rect = el.getBoundingClientRect();
+        const elMid = rect.top + window.scrollY + rect.height * 0.5;
+        const targetProgress = (elMid - vh * 0.5) / docHeight;
+        return Math.min(0.9, Math.max(0.1, targetProgress));
       });
+      // Keep badges strictly ordered with a minimum 6% separation
+      for (let i = 1; i < raw.length - 1; i++) {
+        if (raw[i] < raw[i - 1] + 0.06) raw[i] = Math.min(0.92, raw[i - 1] + 0.06);
+      }
       setSectionPositions(raw);
     };
 
     const onScroll = () => {
+      const vh = window.innerHeight;
       const scrollY = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight - vh;
       const progress = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
       setScrollProgress(progress);
 
@@ -37,14 +46,24 @@ export function ScrollRuler() {
         setActiveId('site-footer');
         return;
       }
+      if (scrollY <= 48) {
+        setActiveId('home-hero');
+        return;
+      }
 
-      const marker = scrollY + window.innerHeight * 0.35;
+      const marker = scrollY + vh * 0.5;
       let current: string = SECTIONS[0].id;
+      let bestDist = Infinity;
       for (const sec of SECTIONS) {
         const el = document.getElementById(sec.id);
         if (el) {
-          const top = el.getBoundingClientRect().top + scrollY;
-          if (top <= marker) current = sec.id;
+          const rect = el.getBoundingClientRect();
+          const elMid = rect.top + scrollY + rect.height * 0.5;
+          const dist = Math.abs(elMid - marker);
+          if (dist < bestDist) {
+            bestDist = dist;
+            current = sec.id;
+          }
         }
       }
       setActiveId(current);
@@ -52,29 +71,39 @@ export function ScrollRuler() {
 
     computePositions();
     onScroll();
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          computePositions();
+          onScroll();
+        })
+      : null;
+    resizeObserver?.observe(document.documentElement);
+
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', computePositions, { passive: true });
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', computePositions);
     };
   }, []);
 
   const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  return (
+  const rulerNode = (
     <aside className="artcraft-ruler" aria-label="Page sections">
       <div className="artcraft-ruler__rail">
         <div className="artcraft-ruler__track" aria-hidden="true">
           <div
             className="artcraft-ruler__progress"
-            style={{ height: `${Math.round(scrollProgress * 100)}%` }}
+            style={{ height: `${(scrollProgress * 100).toFixed(2)}%` }}
           />
           <div
             className="artcraft-ruler__needle"
-            style={{ top: `${Math.round(scrollProgress * 100)}%` }}
+            style={{ top: `${(scrollProgress * 100).toFixed(2)}%` }}
           />
         </div>
 
@@ -95,7 +124,7 @@ export function ScrollRuler() {
         <nav className="artcraft-ruler__nav" aria-label="Section shortcuts">
           {SECTIONS.map((sec, idx) => {
             const active = activeId === sec.id;
-            const posPct = Math.round((sectionPositions[idx] ?? idx / (SECTIONS.length - 1)) * 100);
+            const posPct = ((sectionPositions[idx] ?? idx / (SECTIONS.length - 1)) * 100).toFixed(2);
             return (
               <button
                 key={sec.id}
@@ -106,7 +135,7 @@ export function ScrollRuler() {
                 aria-current={active ? 'true' : undefined}
               >
                 <span className="artcraft-ruler__nav-text">{sec.label}</span>
-                <span className="artcraft-ruler__nav-num">0{idx + 1}</span>
+                <span className="artcraft-ruler__nav-num">0{idx}</span>
               </button>
             );
           })}
@@ -114,4 +143,6 @@ export function ScrollRuler() {
       </div>
     </aside>
   );
+
+  return typeof document !== 'undefined' ? createPortal(rulerNode, document.body) : rulerNode;
 }

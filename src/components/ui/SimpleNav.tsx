@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { BrandMark } from '../Common/BrandMark';
+import HoldButton from '../HoldButton';
+import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 import { pathForTool } from '../../config/toolRoutes';
 import { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities } from '../../utils/desktopBridge';
 import { 
@@ -102,22 +104,30 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 const Logo: React.FC<{ onClick?: () => void; desktopCaps?: DesktopCapabilities | null }> = ({ onClick, desktopCaps }) => (
-  <button
-    onClick={onClick}
-    className="nav-brand group"
-    aria-label="Compactor home"
-    title={
+  <WarmTooltip
+    content={
       desktopCaps?.isDesktop
-        ? `Desktop Native (Rust v${desktopCaps.engineVersion}${desktopCaps.hasFfmpeg ? ' · FFmpeg' : ''}${desktopCaps.hasLibreOffice ? ' · LibreOffice' : ''}) · No file size limits`
-        : undefined
+        ? `Desktop Native (Rust v${desktopCaps.engineVersion}${desktopCaps.hasFfmpeg ? ' · FFmpeg' : ''}${desktopCaps.hasLibreOffice ? ' · LibreOffice' : ''}) · Return home`
+        : 'Compactor home overview'
     }
+    side="bottom"
+    delay={280}
+    size="sm"
   >
-    <BrandMark className="brand-mark" />
-    <span>
-      <strong>compactor</strong>
-      <small>{desktopCaps?.isDesktop ? 'DESKTOP · NO LIMITS' : 'FILE WORKSPACE'}</small>
-    </span>
-  </button>
+    <button
+      onClick={onClick}
+      className="nav-brand group"
+      aria-label="Compactor home"
+    >
+      <span className="nav-brand__icon-cell">
+        <BrandMark className="brand-mark" />
+      </span>
+      <span className="nav-brand__wordmark-cell">
+        <strong>compactor</strong>
+        <small>{desktopCaps?.isDesktop ? 'DESKTOP · NO LIMITS' : 'FILE WORKSPACE'}</small>
+      </span>
+    </button>
+  </WarmTooltip>
 );
 
 const SimpleNav: React.FC<SimpleNavProps> = ({
@@ -329,17 +339,23 @@ const SimpleNav: React.FC<SimpleNavProps> = ({
         </nav>
 
         {/* Right Privacy Badge */}
-        <div className="nav-actions hidden md:flex">
-          <button type="button" onClick={onOpenSearch} className="app-nav__search" aria-label="Search all tools">
-            <Search aria-hidden="true" />
-            <span>Find a tool</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <div className="nav-private">
-            <Lock className="w-3.5 h-3.5" />
-            <span>Private</span>
+        <WarmTooltipGroup delay={280} warmWindow={600}>
+          <div className="nav-actions hidden md:flex">
+            <WarmTooltip content="Search all tools" shortcut="Ctrl K" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <button type="button" onClick={onOpenSearch} className="app-nav__search" aria-label="Search all tools">
+                <Search aria-hidden="true" />
+                <span>Find a tool</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+            </WarmTooltip>
+            <WarmTooltip content="100% local processing · zero uploads" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <div className="nav-private">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Private</span>
+              </div>
+            </WarmTooltip>
           </div>
-        </div>
+        </WarmTooltipGroup>
 
         {/* Mobile Hamburger â€” perfectly centered */}
         <button
@@ -390,7 +406,25 @@ const SimpleNav: React.FC<SimpleNavProps> = ({
           >
           <div className="nav-mobile-sheet__header">
             <div><strong>Menu</strong><span>Pages</span></div>
-            <button type="button" className="nav-mobile-sheet__close" onClick={closeMenu} aria-label="Close navigation"><X /></button>
+            <HoldButton
+              size="sm"
+              radius={0}
+              holdTime={380}
+              resetAfter={250}
+              backgroundColor="#181918"
+              fillColor="#ff4d2e"
+              textColor="#a8aba8"
+              fillTextColor="#ffffff"
+              icon={<X />}
+              doneIcon={<X />}
+              doneLabel={null}
+              onHold={closeMenu}
+              aria-label="Close navigation"
+              title="Hold to close"
+              className="nav-mobile-sheet__close !px-0"
+            >
+              {null}
+            </HoldButton>
           </div>
 
           <nav className="nav-mobile-sheet__pages" aria-label="Menu pages">

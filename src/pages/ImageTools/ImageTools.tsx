@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
+import ReactCrop, { type PercentCrop } from 'react-image-crop';
+import 'react-image-crop/dist/ReactCrop.css';
 import { FileUploader } from '../../components/Common/FileUploader';
-import { ProgressBar } from '../../components/Common/ProgressBar';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell } from '../../components/Workspace/WorkspaceShell';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
+import HoldButton from '../../components/HoldButton';
 import { processImage, formatBytes, loadImage, watermarkImage } from '../../utils/image';
 import type { ImageProcessResult } from '../../utils/image';
 import { appendUniqueFiles, downloadAll, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
@@ -26,6 +28,10 @@ import type { FileSettings, ImageTabId as TabId, LegacyImageTabId } from './imag
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
 import SlideCommit from '../../components/SlideCommit';
 import SquishSwitch from '../../components/SquishSwitch';
+import AnimatedContent from '../../components/AnimatedContent';
+import { isTauriDesktop } from '../../utils/desktopBridge';
+import { getOptimalConcurrency, runParallelPool } from '../../utils/parallelPool';
+import { useViewportPan } from '../../hooks/useViewportPan';
 
 const HalftoneImagePreview: React.FC<{
   src: string;
@@ -86,6 +92,7 @@ const HalftoneImagePreview: React.FC<{
   return (
     <canvas
       ref={canvasRef}
+      draggable={false}
       className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-all duration-300"
       style={{
         transform: transform || undefined,
@@ -132,6 +139,7 @@ const DocumentFilterPreview: React.FC<{
   return (
     <canvas
       ref={canvasRef}
+      draggable={false}
       className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-transform duration-300"
       style={{ transform: transform || undefined }}
       aria-label={`${filter} document filter preview`}
@@ -159,7 +167,6 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   );
   const [activeTab, setActiveTab] = useState<TabId>(() => normalizeImageTab(initialTab));
   const [cropMode, setCropMode] = useState<boolean>(initialTab === 'crop');
-  const [isPanning, setIsPanning] = useState<boolean>(false);
   const [pdfFilter, setPdfFilter] = useState<PdfImageFilter>('smart-scan');
   const [pdfOrientation, setPdfOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [pdfPageSize, setPdfPageSize] = useState<'fit' | 'a4' | 'letter'>('fit');
@@ -174,8 +181,25 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const [failedFileIndexes, setFailedFileIndexes] = useState<number[]>([]);
   const [imageZoom, setImageZoom] = useState(80);
   const [draggedQueueIndex, setDraggedQueueIndex] = useState<number | null>(null);
+  const [dragOverQueueIndex, setDragOverQueueIndex] = useState<number | null>(null);
+  const draggedQueueIndexRef = useRef<number | null>(null);
+  const queueFileIdsRef = useRef(new WeakMap<File, string>());
+  const queueFileCounterRef = useRef(0);
+  const getQueueFileKey = (file: File) => {
+    let id = queueFileIdsRef.current.get(file);
+    if (!id) {
+      queueFileCounterRef.current += 1;
+      id = `queue-file-${queueFileCounterRef.current}`;
+      queueFileIdsRef.current.set(file, id);
+    }
+    return id;
+  };
   const previewViewportRef = useRef<HTMLDivElement>(null);
   const cancellationRef = useRef<boolean>(false);
+  const { panOffset, isPanning, handleViewportPanStart, resetPan } = useViewportPan({
+    viewportRef: previewViewportRef,
+    disabled: cropMode,
+  });
 
   useEffect(() => {
     setActiveTab(normalizeImageTab(initialTab));
@@ -219,7 +243,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     return () => viewport.removeEventListener('wheel', handleWheel);
   }, [files.length]);
 
-  useEffect(() => setImageZoom(80), [activeIndex]);
+  useEffect(() => {
+    setImageZoom(80);
+    resetPan();
+  }, [activeIndex, resetPan]);
 
   const [compressMethod, setCompressMethod] = useState<'auto' | 'dpi' | 'target'>('auto');
   const [targetSize, setTargetSize] = useState<string>('30');
@@ -284,9 +311,39 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     };
   }, []);
 
-  const [imageRect, setImageRect] = useState<{ width: number; height: number; left: number; top: number } | null>(null);
+  const [, setImageRect] = useState<{ width: number; height: number; left: number; top: number } | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
-  const cropOverlayRef = useRef<HTMLDivElement>(null);
+
+  const getCropNumericAspect = (aspect: string): number | undefined => {
+    if (aspect === 'none' || aspect === 'full') return undefined;
+    const parts = aspect.split(':');
+    if (parts.length !== 2) return undefined;
+    const w = parseFloat(parts[0]);
+    const h = parseFloat(parts[1]);
+    return w > 0 && h > 0 ? w / h : undefined;
+  };
+
+  const commitCropPercentages = (percentCrop: PercentCrop) => {
+    if (!percentCrop.width || !percentCrop.height) return;
+    const { x, y, width, height } = percentCrop;
+    setCropLeftPct(x);
+    setCropTopPct(y);
+    setCropWidthPct(width);
+    setCropHeightPct(height);
+    setFileSettingsList((prev) => {
+      const copy = prev.map(item => ({ ...item }));
+      if (activeIndex !== null && copy[activeIndex]) {
+        copy[activeIndex] = {
+          ...copy[activeIndex],
+          cropLeftPct: x,
+          cropTopPct: y,
+          cropWidthPct: width,
+          cropHeightPct: height,
+        };
+      }
+      return copy;
+    });
+  };
 
   const applyImmediateCrop = async () => {
     updateSetting('cropApplied', true);
@@ -311,29 +368,6 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     setCropMode(false);
   };
 
-  const handleViewportPanStart = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || cropMode) return;
-    const viewport = previewViewportRef.current;
-    if (!viewport) return;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const initScrollLeft = viewport.scrollLeft;
-    const initScrollTop = viewport.scrollTop;
-    setIsPanning(true);
-
-    const onMove = (moveEvent: MouseEvent) => {
-      viewport.scrollLeft = initScrollLeft - (moveEvent.clientX - startX);
-      viewport.scrollTop = initScrollTop - (moveEvent.clientY - startY);
-    };
-    const onUp = () => {
-      setIsPanning(false);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  };
-
   const measureImage = () => {
     if (imageRef.current) {
       const img = imageRef.current;
@@ -354,149 +388,6 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   useEffect(() => {
     setTimeout(measureImage, 150);
   }, [activeIndex, activeTab, files]);
-
-  const startDrag = (e: React.MouseEvent, type: 'move' | 'nw' | 'ne' | 'se' | 'sw') => {
-    e.preventDefault();
-    if (!imageRect) return;
-
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const initLeft = cropLeftPct;
-    const initTop = cropTopPct;
-    const initWidth = cropWidthPct;
-    const initHeight = cropHeightPct;
-
-    let finalLeft = initLeft;
-    let finalTop = initTop;
-    let finalWidth = initWidth;
-    let finalHeight = initHeight;
-
-    // Aspect ratio lock check
-    let targetRatio = 0;
-    let ratioInPct = 0;
-    if (cropAspect !== 'none' && cropAspect !== 'full') {
-      const parts = cropAspect.split(':');
-      if (parts.length === 2) {
-        targetRatio = parseFloat(parts[0]) / parseFloat(parts[1]);
-        const currentImgW = activeSettings?.origWidth || origWidth || 100;
-        const currentImgH = activeSettings?.origHeight || origHeight || 100;
-        ratioInPct = targetRatio * (currentImgH / currentImgW);
-      }
-    }
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const dx = moveEvent.clientX - startX;
-      const dy = moveEvent.clientY - startY;
-
-      // Read the rendered bounds while dragging. The preview can be zoomed, so
-      // the stored unscaled dimensions are not the cursor's coordinate space.
-      const renderedImageRect = imageRef.current?.getBoundingClientRect();
-      const interactionWidth = renderedImageRect?.width || imageRect.width;
-      const interactionHeight = renderedImageRect?.height || imageRect.height;
-
-      const dxPct = (dx / interactionWidth) * 100;
-      const dyPct = (dy / interactionHeight) * 100;
-
-      if (type === 'move') {
-        finalLeft = Math.max(0, Math.min(100 - initWidth, initLeft + dxPct));
-        finalTop = Math.max(0, Math.min(100 - initHeight, initTop + dyPct));
-      } else {
-        if (targetRatio > 0) {
-          if (type === 'se') {
-            finalWidth = Math.max(10, Math.min(100 - initLeft, initWidth + dxPct));
-            finalHeight = finalWidth / ratioInPct;
-            if (initTop + finalHeight > 100) {
-              finalHeight = 100 - initTop;
-              finalWidth = finalHeight * ratioInPct;
-            }
-          } else if (type === 'nw') {
-            finalLeft = Math.max(0, Math.min(initLeft + initWidth - 10, initLeft + dxPct));
-            finalWidth = initWidth - (finalLeft - initLeft);
-            finalHeight = finalWidth / ratioInPct;
-            finalTop = initTop + initHeight - finalHeight;
-            if (finalTop < 0) {
-              finalTop = 0;
-              finalHeight = initTop + initHeight;
-              finalWidth = finalHeight * ratioInPct;
-              finalLeft = initLeft + initWidth - finalWidth;
-            }
-          } else if (type === 'ne') {
-            finalWidth = Math.max(10, Math.min(100 - initLeft, initWidth + dxPct));
-            finalHeight = finalWidth / ratioInPct;
-            finalTop = initTop + initHeight - finalHeight;
-            if (finalTop < 0) {
-              finalTop = 0;
-              finalHeight = initTop + initHeight;
-              finalWidth = finalHeight * ratioInPct;
-            }
-          } else if (type === 'sw') {
-            finalLeft = Math.max(0, Math.min(initLeft + initWidth - 10, initLeft + dxPct));
-            finalWidth = initWidth - (finalLeft - initLeft);
-            finalHeight = finalWidth / ratioInPct;
-            if (initTop + finalHeight > 100) {
-              finalHeight = 100 - initTop;
-              finalWidth = finalHeight * ratioInPct;
-              finalLeft = initLeft + initWidth - finalWidth;
-            }
-          }
-        } else {
-          if (type === 'se') {
-            finalWidth = Math.max(10, Math.min(100 - initLeft, initWidth + dxPct));
-            finalHeight = Math.max(10, Math.min(100 - initTop, initHeight + dyPct));
-          } else if (type === 'nw') {
-            finalLeft = Math.max(0, Math.min(initLeft + initWidth - 10, initLeft + dxPct));
-            finalWidth = initWidth - (finalLeft - initLeft);
-            finalTop = Math.max(0, Math.min(initTop + initHeight - 10, initTop + dyPct));
-            finalHeight = initHeight - (finalTop - initTop);
-          } else if (type === 'ne') {
-            finalWidth = Math.max(10, Math.min(100 - initLeft, initWidth + dxPct));
-            finalTop = Math.max(0, Math.min(initTop + initHeight - 10, initTop + dyPct));
-            finalHeight = initHeight - (finalTop - initTop);
-          } else if (type === 'sw') {
-            finalLeft = Math.max(0, Math.min(initLeft + initWidth - 10, initLeft + dxPct));
-            finalWidth = initWidth - (finalLeft - initLeft);
-            finalHeight = Math.max(10, Math.min(100 - initTop, initHeight + dyPct));
-          }
-        }
-      }
-
-      // Update DOM directly for absolute smooth cursor tracking without React cycle lag
-      if (cropOverlayRef.current) {
-        cropOverlayRef.current.style.left = `${finalLeft}%`;
-        cropOverlayRef.current.style.top = `${finalTop}%`;
-        cropOverlayRef.current.style.width = `${finalWidth}%`;
-        cropOverlayRef.current.style.height = `${finalHeight}%`;
-      }
-    };
-
-    const handleMouseUp = () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-
-      // Commit to React state and sync main settings only when dragging finishes
-      setCropLeftPct(finalLeft);
-      setCropTopPct(finalTop);
-      setCropWidthPct(finalWidth);
-      setCropHeightPct(finalHeight);
-
-      setFileSettingsList((prev) => {
-        const copy = prev.map(item => ({ ...item }));
-        if (activeIndex !== null && copy[activeIndex]) {
-          copy[activeIndex] = {
-            ...copy[activeIndex],
-            cropLeftPct: finalLeft,
-            cropTopPct: finalTop,
-            cropWidthPct: finalWidth,
-            cropHeightPct: finalHeight
-          };
-        }
-        return copy;
-      });
-    };
-
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-  };
 
   // Hidden file input for queue add-more
   const addMoreRef = useRef<HTMLInputElement>(null);
@@ -660,7 +551,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     setAspectRatioLocked(true); setOrigWidth(0); setOrigHeight(0); setRotation(0); setPreviewRotation(0);
     setFlipH(false); setFlipV(false); setCropAspect('none'); setGrayscale(false);
     setCropLeftPct(0); setCropTopPct(0); setCropWidthPct(100); setCropHeightPct(100);
-    setCropApplied(false); setImageZoom(80);
+    setCropApplied(false); setImageZoom(80); resetPan();
   };
 
   const startBatchCompression = async (retryIndexes?: number[]) => {
@@ -668,35 +559,29 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     const indexes = retryIndexes ?? files.map((_, index) => index);
     setProcessing(true);
     if (!retryIndexes) replaceResults([]);
-   
+
     cancellationRef.current = false;
-    const processedResults: ImageProcessResult[] = [];
+    const resultSlots = new Array<ImageProcessResult | undefined>(indexes.length);
     const failedIndexes: number[] = [];
-    
-    for (let position = 0; position < indexes.length; position++) {
-      if (cancellationRef.current) break;
-      const i = indexes[position];
-      setCurrentFileIndex(i); setProgress(0);
-      const file = files[i];
-      const s = fileSettingsList[i] || { 
-        quality, format, maxWidth, maxHeight, compressMethod, targetSize, targetUnit, 
-        aspectRatioLocked, origWidth, origHeight, rotation, flipH, flipV, cropAspect, 
-        grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
-        watermarkText: '', watermarkPosition: 'center' as const, watermarkOpacity: 0.4,
-        watermarkFontSize: 48, watermarkColor: '#ffffff',
-        scanEnhanceMode: 'smart-contrast' as const,
-      };
-      
-      try {
-        // Streaming check: yield execution so UI doesn't lock up
-        await new Promise(resolve => setTimeout(resolve, 60));
-        if (cancellationRef.current) break;
+
+    await runParallelPool(
+      indexes,
+      async (i, position) => {
+        setCurrentFileIndex(i);
+        const file = files[i];
+        const s = fileSettingsList[i] || {
+          quality, format, maxWidth, maxHeight, compressMethod, targetSize, targetUnit,
+          aspectRatioLocked, origWidth, origHeight, rotation, flipH, flipV, cropAspect,
+          grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
+          watermarkText: '', watermarkPosition: 'center' as const, watermarkOpacity: 0.4,
+          watermarkFontSize: 48, watermarkColor: '#ffffff',
+          scanEnhanceMode: 'smart-contrast' as const,
+        };
 
         const parsedFormat = s.format === 'preserve' || s.format === 'original' ? file.type : s.format;
         const sizeVal = parseFloat(s.targetSize);
         const targetSizeKB = s.targetUnit === 'MB' ? sizeVal * 1024 : sizeVal;
-        
-        // Pass crop coordinates only if cropApplied is active
+
         const result = await processImage(file, {
           quality: s.quality / 100, format: parsedFormat,
           maxWidth: s.maxWidth ? parseInt(s.maxWidth, 10) : undefined,
@@ -713,14 +598,29 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           cropWidthPct: s.cropApplied ? s.cropWidthPct : undefined,
           cropHeightPct: s.cropApplied ? s.cropHeightPct : undefined,
         });
-        processedResults.push(result); onUploadSuccess();
-        setProgress(((position + 1) / indexes.length) * 100);
-      } catch (err) {
-        failedIndexes.push(i);
-        console.error(`Failed: ${file.name}`, err);
-      }
-    }
-    
+        resultSlots[position] = result;
+        onUploadSuccess();
+        return result;
+      },
+      {
+        concurrency: getOptimalConcurrency(4, true),
+        shouldCancel: () => cancellationRef.current,
+        onItemComplete: (position, itemResult) => {
+          if (itemResult.status === 'rejected') {
+            const origIdx = indexes[position];
+            failedIndexes.push(origIdx);
+            console.error(`Failed: ${files[origIdx]?.name}`, itemResult.reason);
+          }
+        },
+        onProgress: ({ completed, total }) => {
+          setProgress((completed / total) * 100);
+        },
+      },
+    );
+
+    const processedResults = resultSlots.filter((item): item is ImageProcessResult => Boolean(item));
+    failedIndexes.sort((a, b) => a - b);
+
     replaceResults(prev => retryIndexes ? [...prev, ...processedResults] : processedResults);
     setFailedFileIndexes(failedIndexes);
     setProcessing(false);
@@ -730,20 +630,17 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     if (files.length === 0) return;
     setProcessing(true);
     replaceResults([]);
-   
+
     cancellationRef.current = false;
-    const processedResults: ImageProcessResult[] = [];
+    const resultSlots = new Array<ImageProcessResult | undefined>(files.length);
     const failedIndexes: number[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      if (cancellationRef.current) break;
-      setCurrentFileIndex(i);
-      setProgress(0);
-      const file = files[i];
-      const s = fileSettingsList[i];
-      const wText = s?.watermarkText || 'WATERMARK';
-      try {
-        await new Promise(resolve => setTimeout(resolve, 40));
+    await runParallelPool(
+      files,
+      async (file, i) => {
+        setCurrentFileIndex(i);
+        const s = fileSettingsList[i];
+        const wText = s?.watermarkText || 'WATERMARK';
         const result = await watermarkImage(file, {
           text: wText,
           position: s?.watermarkPosition ?? 'center',
@@ -751,14 +648,27 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           fontSize: s?.watermarkFontSize ?? 48,
           color: s?.watermarkColor ?? '#ffffff',
         });
-        processedResults.push(result);
+        resultSlots[i] = result;
         onUploadSuccess();
-        setProgress(((i + 1) / files.length) * 100);
-      } catch (err) {
-        failedIndexes.push(i);
-        console.error(`Watermark failed: ${file.name}`, err);
-      }
-    }
+        return result;
+      },
+      {
+        concurrency: getOptimalConcurrency(4, true),
+        shouldCancel: () => cancellationRef.current,
+        onItemComplete: (i, itemResult) => {
+          if (itemResult.status === 'rejected') {
+            failedIndexes.push(i);
+            console.error(`Watermark failed: ${files[i]?.name}`, itemResult.reason);
+          }
+        },
+        onProgress: ({ completed, total }) => {
+          setProgress((completed / total) * 100);
+        },
+      },
+    );
+
+    const processedResults = resultSlots.filter((item): item is ImageProcessResult => Boolean(item));
+    failedIndexes.sort((a, b) => a - b);
 
     replaceResults(processedResults);
     setFailedFileIndexes(failedIndexes);
@@ -808,34 +718,44 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     if (files.length === 0) return;
     setProcessing(true);
     replaceResults([]);
-   
+
     cancellationRef.current = false;
-    const processedResults: ImageProcessResult[] = [];
+    const resultSlots = new Array<ImageProcessResult | undefined>(files.length);
     const failedIndexes: number[] = [];
 
     const { enhanceScanImage } = await import('../../utils/imageCleanup');
 
-    for (let i = 0; i < files.length; i++) {
-      if (cancellationRef.current) break;
-      setCurrentFileIndex(i);
-      setProgress(0);
-      const file = files[i];
-      const s = fileSettingsList[i];
-      try {
-        await new Promise(resolve => setTimeout(resolve, 40));
+    await runParallelPool(
+      files,
+      async (file, i) => {
+        setCurrentFileIndex(i);
+        const s = fileSettingsList[i];
         const result = await enhanceScanImage(file, {
           mode: s?.scanEnhanceMode ?? 'smart-contrast',
           halftoneDotSize: s?.halftoneDotSize ?? 10,
           halftoneInvert: s?.halftoneInvert ?? false,
         });
-        processedResults.push(result);
+        resultSlots[i] = result;
         onUploadSuccess();
-        setProgress(((i + 1) / files.length) * 100);
-      } catch (err) {
-        failedIndexes.push(i);
-        console.error(`Scan enhancement failed: ${file.name}`, err);
-      }
-    }
+        return result;
+      },
+      {
+        concurrency: getOptimalConcurrency(4, true),
+        shouldCancel: () => cancellationRef.current,
+        onItemComplete: (i, itemResult) => {
+          if (itemResult.status === 'rejected') {
+            failedIndexes.push(i);
+            console.error(`Scan enhancement failed: ${files[i]?.name}`, itemResult.reason);
+          }
+        },
+        onProgress: ({ completed, total }) => {
+          setProgress((completed / total) * 100);
+        },
+      },
+    );
+
+    const processedResults = resultSlots.filter((item): item is ImageProcessResult => Boolean(item));
+    failedIndexes.sort((a, b) => a - b);
 
     replaceResults(processedResults);
     setFailedFileIndexes(failedIndexes);
@@ -919,7 +839,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         }} 
         actions={!processing && results.length === 0 ? <ToolModeSwitcher
           label="Image tools"
-          activeId={activeTab === 'image-to-pdf' ? '' : 'image-optimizer'}
+          activeId="image-optimizer"
           options={[
             { id: 'image-optimizer', label: 'Edit' },
             { id: 'rasterbator', label: 'Poster' },
@@ -934,7 +854,22 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             accept="image/jpeg,image/png,image/webp,.heic,.heif,image/heic,image/heif"
             multiple={true}
             label="Upload images to process"
-            subLabel="Drag & drop JPEG, PNG, WebP, or GIF files (Up to 10GB)"
+            subLabel="Drag & drop JPEG, PNG, WebP, or HEIC images for local batch editing"
+            watermarkLabel="IMAGES"
+            modeSwitcher={
+              <ToolModeSwitcher
+                label="Image tools"
+                activeId="image-optimizer"
+                options={[
+                  { id: 'image-optimizer', label: 'Edit' },
+                  { id: 'rasterbator', label: 'Poster' },
+                ]}
+                onSelect={onSelectTool}
+              />
+            }
+            toolTitle="Image Optimizer"
+            toolDescription="Batch compress, resize, crop, watermark, strip EXIF tags, or build PDFs from images."
+            toolEngine={isTauriDesktop() ? 'Rust Native + Canvas' : 'Canvas + WebAssembly'}
             onFilesSelected={handleFilesSelected}
             maxSizeMB={10240}
           />
@@ -963,7 +898,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           modeSwitcher={!processing && results.length === 0 ? (
             <ToolModeSwitcher
               label="Image tools"
-              activeId={activeTab === 'image-to-pdf' ? '' : 'image-optimizer'}
+              activeId="image-optimizer"
               options={[
                 { id: 'image-optimizer', label: 'Edit' },
                 { id: 'rasterbator', label: 'Poster' },
@@ -1023,7 +958,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           <div className="image-workbench__main">
 
             {/* ── Editing state ── */}
-            {files.length > 0 && !processing && results.length === 0 && (
+            {files.length > 0 && results.length === 0 && (
           <>
             <input ref={addMoreRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { handleFilesSelected(Array.from(e.target.files || [])); e.target.value = ''; }} />
 
@@ -1033,13 +968,23 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             <div
               ref={previewViewportRef}
               onMouseDown={handleViewportPanStart}
+              onDoubleClick={() => {
+                if (!cropMode) resetPan();
+              }}
               className={`image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative ${cropMode ? '' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
             >
                {activeIndex !== null && previewUrls[activeIndex] ? (
                 <div
-                  className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center"
+                  className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center overflow-hidden"
                 >
-                  <div className="image-preview-pan-space">
+                  <div
+                    className="image-preview-pan-space"
+                    style={
+                      panOffset.x !== 0 || panOffset.y !== 0
+                        ? { transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` }
+                        : undefined
+                    }
+                  >
                     <div className="image-preview-zoom-layer" style={{ zoom: `${imageZoom}%` }}>
                     <div className="image-preview-image-frame relative inline-flex">
                     {activeTab === 'image-to-pdf' ? (
@@ -1049,32 +994,66 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         filter={pdfFilter}
                         transform={previewTransform}
                       />
-                    ) : activeEnhanceMode === 'halftone' ? (
-                      <HalftoneImagePreview
-                        key={activeIndex}
-                        src={previewUrls[activeIndex]}
-                        dotSize={activeSettings?.halftoneDotSize ?? 10}
-                        invert={activeSettings?.halftoneInvert ?? false}
-                        transform={previewTransform}
-                        clipPath={cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined}
-                        onLoad={measureImage}
-                      />
-                    ) : (
-                      <img
-                        key={activeIndex}
-                        ref={imageRef}
-                        src={previewUrls[activeIndex]}
-                        alt={activeFile?.name ?? 'Preview'}
-                        className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-all duration-300"
-                        style={{
-                          filter: previewFilter || 'none',
-                          transform: previewTransform || undefined,
-                          clipPath: cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined,
-                        }}
-                        draggable={false}
-                        onLoad={measureImage}
-                      />
-                    )}
+                    ) : (() => {
+                      const previewMedia = activeEnhanceMode === 'halftone' ? (
+                        <HalftoneImagePreview
+                          key={activeIndex}
+                          src={previewUrls[activeIndex]}
+                          dotSize={activeSettings?.halftoneDotSize ?? 10}
+                          invert={activeSettings?.halftoneInvert ?? false}
+                          transform={previewTransform}
+                          clipPath={cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined}
+                          onLoad={measureImage}
+                        />
+                      ) : (
+                        <img
+                          key={activeIndex}
+                          ref={imageRef}
+                          src={previewUrls[activeIndex]}
+                          alt={activeFile?.name ?? 'Preview'}
+                          className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-all duration-300"
+                          style={{
+                            filter: previewFilter || 'none',
+                            transform: previewTransform || undefined,
+                            clipPath: cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined,
+                          }}
+                          draggable={false}
+                          onLoad={measureImage}
+                        />
+                      );
+
+                      if (activeTab === 'transform' && cropMode && !cropApplied) {
+                        return (
+                          <ReactCrop
+                            crop={{
+                              unit: '%',
+                              x: cropLeftPct,
+                              y: cropTopPct,
+                              width: cropWidthPct,
+                              height: cropHeightPct,
+                            }}
+                            aspect={getCropNumericAspect(cropAspect)}
+                            ruleOfThirds={displayGrid}
+                            keepSelection
+                            minWidth={10}
+                            minHeight={10}
+                            onChange={(_pixelCrop, percentCrop) => {
+                              if (!percentCrop.width || !percentCrop.height) return;
+                              setCropLeftPct(percentCrop.x);
+                              setCropTopPct(percentCrop.y);
+                              setCropWidthPct(percentCrop.width);
+                              setCropHeightPct(percentCrop.height);
+                            }}
+                            onComplete={(_pixelCrop, percentCrop) => commitCropPercentages(percentCrop)}
+                            className="obsidian-react-crop"
+                          >
+                            {previewMedia}
+                          </ReactCrop>
+                        );
+                      }
+
+                      return previewMedia;
+                    })()}
 
                     {/* Live privacy & face blur region preview overlays */}
                     {activeSettings?.blurRegions && activeSettings.blurRegions.length > 0 && activeSettings.blurRegions.map((region, idx) => (
@@ -1093,47 +1072,6 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         }}
                       />
                     ))}
-
-                    {/* Manual visual crop bounding box overlay */}
-                    {activeTab === 'transform' && cropMode && imageRect && !cropApplied && (
-                    <div 
-                      ref={cropOverlayRef}
-                      className="absolute border-2 border-white opacity-100 pointer-events-auto"
-                      style={{
-                        left: `${cropLeftPct}%`,
-                        top: `${cropTopPct}%`,
-                        width: `${cropWidthPct}%`,
-                        height: `${cropHeightPct}%`,
-                        boxShadow: '0 0 0 9999px rgba(4,6,8,0.75)',
-                        zIndex: 20
-                      }}
-                      onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'move'); }}
-                    >
-                      {/* Rule of Thirds Grid Overlay */}
-                      {displayGrid && (
-                        <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
-                          {/* Vertical Third Lines */}
-                          <div className="absolute top-0 bottom-0 left-1/3 w-[1px] bg-white/85 shadow-[0_0_4px_rgba(0,0,0,0.9)]" />
-                          <div className="absolute top-0 bottom-0 left-2/3 w-[1px] bg-white/85 shadow-[0_0_4px_rgba(0,0,0,0.9)]" />
-                          {/* Horizontal Third Lines */}
-                          <div className="absolute left-0 right-0 top-1/3 h-[1px] bg-white/85 shadow-[0_0_4px_rgba(0,0,0,0.9)]" />
-                          <div className="absolute left-0 right-0 top-2/3 h-[1px] bg-white/85 shadow-[0_0_4px_rgba(0,0,0,0.9)]" />
-                        </div>
-                      )}
-
-                      {/* Manual Drag Handles */}
-                      <>
-                        {/* Corner NW */}
-                        <div className="absolute -top-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'nw'); }} />
-                        {/* Corner NE */}
-                        <div className="absolute -top-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'ne'); }} />
-                        {/* Corner SW */}
-                        <div className="absolute -bottom-2 -left-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nesw-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'sw'); }} />
-                        {/* Corner SE */}
-                        <div className="absolute -bottom-2 -right-2 w-4 h-4 bg-white border-2 border-zinc-950 rounded-full shadow-[0_0_4px_rgba(0,0,0,0.8)] cursor-nwse-resize hover:scale-125 transition-transform z-30" onMouseDown={(e) => { e.stopPropagation(); startDrag(e, 'se'); }} />
-                      </>
-                    </div>
-                    )}
 
                     {/* Live Watermark Overlay Preview */}
                     {activeTab === 'watermark' && (activeSettings?.watermarkText || '') && (
@@ -1210,7 +1148,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             </div>
               {/* Floating Zoom Capsule Locked at Bottom-Right of Non-Scrolling Stage */}
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} />
+                <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} onReset={resetPan} />
               </div>
             </div>
 
@@ -1228,53 +1166,115 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                   <Plus aria-hidden="true" />
                 </button>
                 <div className="image-queue-strip image-queue-strip--horizontal" role="list">
-                  {files.map((queuedFile, idx) => (
-                    <div
-                      key={`${queuedFile.name}-${idx}`}
-                      className={`image-queue-strip__item ${draggedQueueIndex === idx ? 'is-dragging' : ''}`}
-                      role="listitem"
-                      draggable={activeTab === 'image-to-pdf'}
-                      onDragStart={(event) => {
-                        if (activeTab !== 'image-to-pdf') return;
-                        setDraggedQueueIndex(idx);
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', String(idx));
-                      }}
-                      onDragOver={(event) => {
-                        if (activeTab === 'image-to-pdf') event.preventDefault();
-                      }}
-                      onDrop={(event) => {
-                        if (activeTab !== 'image-to-pdf') return;
-                        event.preventDefault();
-                        const from = draggedQueueIndex ?? Number(event.dataTransfer.getData('text/plain'));
-                        reorderQueue(from, idx);
-                        setDraggedQueueIndex(null);
-                      }}
-                      onDragEnd={() => setDraggedQueueIndex(null)}
-                      title={activeTab === 'image-to-pdf' ? 'Drag to change PDF page order' : undefined}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => selectActiveFile(idx)}
-                        title={`Image ${idx + 1}: ${queuedFile.name}`}
-                        aria-label={`Select image ${idx + 1}: ${queuedFile.name}`}
-                        aria-current={activeIndex === idx ? 'true' : undefined}
-                        className={`image-queue-strip__thumb ${activeIndex === idx ? 'is-active' : ''}`}
+                  {files.map((queuedFile, idx) => {
+                    const canDragQueue = files.length > 1;
+                    const isDragging = draggedQueueIndex === idx;
+                    const isDragOver = dragOverQueueIndex === idx && draggedQueueIndex !== idx;
+                    return (
+                      <div
+                        key={getQueueFileKey(queuedFile)}
+                        className={`image-queue-strip__item ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
+                        role="listitem"
+                        draggable={canDragQueue}
+                        onDragStart={(event) => {
+                          if (!canDragQueue) return;
+                          draggedQueueIndexRef.current = idx;
+                          setDraggedQueueIndex(idx);
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', String(idx));
+                        }}
+                        onDragEnter={(event) => {
+                          if (!canDragQueue) return;
+                          event.preventDefault();
+                          if (dragOverQueueIndex !== idx) {
+                            setDragOverQueueIndex(idx);
+                          }
+                        }}
+                        onDragOver={(event) => {
+                          if (!canDragQueue) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          if (dragOverQueueIndex !== idx) {
+                            setDragOverQueueIndex(idx);
+                          }
+                        }}
+                        onDragLeave={(event) => {
+                          if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                          if (dragOverQueueIndex === idx) {
+                            setDragOverQueueIndex(null);
+                          }
+                        }}
+                        onDrop={(event) => {
+                          if (!canDragQueue) return;
+                          event.preventDefault();
+                          const rawFrom = event.dataTransfer.getData('text/plain');
+                          const parsedFrom = rawFrom !== '' ? Number.parseInt(rawFrom, 10) : NaN;
+                          const from = draggedQueueIndexRef.current ?? (Number.isInteger(parsedFrom) ? parsedFrom : null);
+                          if (from !== null && from !== idx) {
+                            reorderQueue(from, idx);
+                          }
+                          draggedQueueIndexRef.current = null;
+                          setDraggedQueueIndex(null);
+                          setDragOverQueueIndex(null);
+                        }}
+                        onDragEnd={() => {
+                          draggedQueueIndexRef.current = null;
+                          setDraggedQueueIndex(null);
+                          setDragOverQueueIndex(null);
+                        }}
+                        title={canDragQueue ? 'Drag to reorder queue' : undefined}
                       >
-                        {previewUrls[idx] ? <img src={previewUrls[idx]} alt="" /> : <ImageIcon aria-hidden="true" />}
-                        <span className="image-queue-strip__index" aria-hidden="true">{idx + 1}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeFile(idx)}
-                        title={`Remove ${queuedFile.name}`}
-                        aria-label={`Remove ${queuedFile.name} from queue`}
-                        className="image-queue-strip__remove"
-                      >
-                        <X aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => selectActiveFile(idx)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              selectActiveFile(idx);
+                            }
+                          }}
+                          title={`Image ${idx + 1}: ${queuedFile.name}${canDragQueue ? ' · Drag to reorder' : ''}`}
+                          aria-label={`Select image ${idx + 1}: ${queuedFile.name}`}
+                          aria-current={activeIndex === idx ? 'true' : undefined}
+                          className={`image-queue-strip__thumb ${activeIndex === idx ? 'is-active' : ''}`}
+                        >
+                          {previewUrls[idx] ? (
+                            <img src={previewUrls[idx]} alt="" draggable={false} className="pointer-events-none select-none" />
+                          ) : (
+                            <ImageIcon className="pointer-events-none" aria-hidden="true" />
+                          )}
+                          <span className="image-queue-strip__index pointer-events-none select-none" aria-hidden="true">{idx + 1}</span>
+                        </div>
+                        <span
+                          className="contents"
+                          draggable={false}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onDragStart={(event) => event.preventDefault()}
+                        >
+                          <HoldButton
+                            size="sm"
+                            radius={0}
+                            holdTime={380}
+                            resetAfter={250}
+                            backgroundColor="#181918"
+                            fillColor="#ff4d4d"
+                            textColor="#e4e4e7"
+                            fillTextColor="#ffffff"
+                            icon={<X className="w-3 h-3" aria-hidden="true" />}
+                            doneIcon={<X className="w-3 h-3" aria-hidden="true" />}
+                            doneLabel={null}
+                            onHold={() => removeFile(idx)}
+                            title={`Hold to remove ${queuedFile.name}`}
+                            aria-label={`Remove ${queuedFile.name} from queue`}
+                            className="image-queue-strip__remove !px-0"
+                          >
+                            {null}
+                          </HoldButton>
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1299,6 +1299,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 <SlideCommit
                   label={getActionLabel()}
                   doneLabel="Processing..."
+                  processing={processing}
+                  processingProgress={batchProgress}
+                  processingLabel="image"
+                  processingDetail="Optimizing queue..."
                   onConfirm={handlePrimaryAction}
                   trackColor="#141514"
                   handleColor="#ececed"
@@ -1314,30 +1318,11 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           </>
         )}
 
-        {/* ── Processing state with cancellation ── */}
-        {processing && (
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-6 py-8 bg-zinc-950/40">
-            <div className="max-w-md w-full flex flex-col items-center gap-6">
-              <ProgressBar
-                progress={batchProgress}
-                statusText={activeTab === 'image-to-pdf' ? 'Creating PDF…' : `Processing ${currentFileIndex + 1} of ${files.length}…`}
-                subText={activeTab === 'image-to-pdf' ? `Assembling ${files.length} ordered ${files.length === 1 ? 'page' : 'pages'} · ${Math.round(batchProgress)}% complete` : `Optimizing ${files[currentFileIndex]?.name || 'image'} · ${Math.round(batchProgress)}% of batch complete`}
-              />
-              <button
-                type="button"
-                onClick={() => { cancellationRef.current = true; }}
-                className="mt-2 px-6 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold tracking-wider uppercase transition-all shadow-sm cursor-pointer"
-              >
-                Cancel Process
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* ── Results state ── */}
         {results.length > 0 && !processing && (
           activeTab === 'image-to-pdf' ? (
             <div className="pdf-export-result-wrap">
+              <AnimatedContent distance={14} direction="vertical" duration={0.28} ease="power2.out" trigger="mount" animateOpacity>
               <section className="pdf-export-result w-full max-w-xl p-8 text-center space-y-5">
                 <span className="pdf-export-result__success-icon"><FileCheck2 aria-hidden="true" /></span>
                 <div><h2 className="text-xl font-bold text-white">PDF created</h2><p className="mt-1 text-sm text-zinc-400">{files.length} {files.length === 1 ? 'image' : 'images'} exported as ordered PDF pages.</p></div>
@@ -1346,6 +1331,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                   <a className="pdf-export-result__primary inline-flex items-center gap-2 px-4 text-xs font-bold" href={results[0].url} download={results[0].name}><Download className="w-4 h-4" aria-hidden="true" />Download PDF</a>
                 </div>
               </section>
+              </AnimatedContent>
             </div>
           ) : <ImageBatchResults
             results={results}

@@ -39,4 +39,17 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('uses a single Clear button without a native browser search cancel icon', () => {
+    render(<CommandPalette open onClose={() => undefined} onSelectTool={() => undefined} />);
+    const search = screen.getByRole('searchbox', { name: 'Search tools and actions' });
+    expect(search).toHaveAttribute('type', 'text');
+    expect(screen.queryByRole('button', { name: /^clear$/i })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'pdf' } });
+    const clearButtons = screen.getAllByRole('button', { name: /^clear$/i });
+    expect(clearButtons).toHaveLength(1);
+    fireEvent.click(clearButtons[0]);
+    expect(search).toHaveValue('');
+  });
 });

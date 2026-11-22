@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
 import ScrubField from '../../../components/ScrubField';
-import JellyRadio from '../../../components/JellyRadio';
 import GlideSelect from '../../../components/GlideSelect';
 import SquishSwitch from '../../../components/SquishSwitch';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
@@ -121,21 +120,19 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Orientation</span>
-              <JellyRadio
-                items={[
-                  { value: 'Portrait', label: 'Portrait' },
-                  { value: 'Landscape', label: 'Landscape' },
-                ]}
-                value={orientation}
-                onChange={(val) => onOrientationChange(val as 'Portrait' | 'Landscape')}
-                chipColor="#151615"
-                activeColor="#ececed"
-                textColor="#8e908f"
-                activeTextColor="#151615"
-                size="sm"
-                radius={0}
-                className="font-mono text-xs"
-              />
+              <div className="ribbon-segmented" role="group" aria-label="Orientation">
+                {(['Portrait', 'Landscape'] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => onOrientationChange(item)}
+                    aria-pressed={orientation === item}
+                    className={`ribbon-segmented__item ${orientation === item ? 'is-active' : ''}`}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <span className="ribbon-divider" />
@@ -311,7 +308,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                   aria-label="Rotate left"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Rotate Left</span>
+                  <span>Rotate L</span>
                 </button>
               </WarmTooltip>
 
@@ -323,7 +320,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                   aria-label="Rotate right"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
-                  <span>Rotate Right</span>
+                  <span>Rotate R</span>
                 </button>
               </WarmTooltip>
 
@@ -331,11 +328,12 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onToggleFlipH}
+                  aria-pressed={flipH}
                   className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
                   aria-label="Flip horizontally"
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
-                  <span>Flip Horiz</span>
+                  <span>Flip H</span>
                 </button>
               </WarmTooltip>
 
@@ -343,11 +341,12 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onToggleFlipV}
+                  aria-pressed={flipV}
                   className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
                   aria-label="Flip vertically"
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
-                  <span>Flip Vert</span>
+                  <span>Flip V</span>
                 </button>
               </WarmTooltip>
 
@@ -355,9 +354,9 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onResetTransforms}
-                  className="h-7 px-2.5 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-mono font-semibold cursor-pointer"
+                  className="ribbon-reset-btn"
                 >
-                  Reset ({rotation}°)
+                  {rotation ? `Reset (${rotation}°)` : 'Reset'}
                 </button>
               )}
             </div>

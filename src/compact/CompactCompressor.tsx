@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, FilePlus2, RotateCcw, X } from 'lucide-react';
 import type { CompactToolCapability } from './compactTools';
 import { CompactShell } from './components/CompactShell';
+import HoldButton from '../components/HoldButton';
 import { compactImageAdapter, compactPdfAdapter, type CompactImageSettings, type CompactPdfSettings } from './compressionAdapters';
 import { summarizeCompactJobs } from './queue/compactQueue';
 import { useCompactQueue, type CompactQueueAdapter } from './queue/useCompactQueue';
@@ -109,7 +110,27 @@ export function CompactCompressor({ tool, onGoHome, onProcessed }: CompactCompre
                     {job.status === 'failed' ? <button type="button" onClick={() => void queue.retry(job.id)} aria-label={`Retry ${job.file.name}`}><RotateCcw /></button> : null}
                     {job.status === 'pending' && index > 0 ? <button type="button" onClick={() => queue.moveJob(index, index - 1)} aria-label={`Move ${job.file.name} up`}><ArrowUp /></button> : null}
                     {job.status === 'pending' && index < queue.jobs.length - 1 ? <button type="button" onClick={() => queue.moveJob(index, index + 1)} aria-label={`Move ${job.file.name} down`}><ArrowDown /></button> : null}
-                    {!queue.processing ? <button type="button" onClick={() => queue.removeJob(job.id)} aria-label={`Remove ${job.file.name}`}><X /></button> : null}
+                    {!queue.processing ? (
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={380}
+                        resetAfter={250}
+                        backgroundColor="#181918"
+                        fillColor="#ff4d4d"
+                        textColor="#a8aba8"
+                        fillTextColor="#ffffff"
+                        icon={<X />}
+                        doneIcon={<X />}
+                        doneLabel={null}
+                        onHold={() => queue.removeJob(job.id)}
+                        aria-label={`Remove ${job.file.name}`}
+                        title="Hold to remove"
+                        className="!h-7 !w-7 !px-0"
+                      >
+                        {null}
+                      </HoldButton>
+                    ) : null}
                   </div>
                   {job.status === 'processing' ? <span className="compact-queue-item__progress" style={{ width: `${job.progress}%` }} /> : null}
                 </article>

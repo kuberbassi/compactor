@@ -9,8 +9,18 @@
  */
 
 import { analyze as analyzeBeat } from 'web-audio-beat-detector';
-import type { Essentia, VectorFloat, RhythmExtractorResult } from 'essentia.js';
-import essentiaPkg from 'essentia.js';
+import type { Essentia as EssentiaType, VectorFloat, RhythmExtractorResult } from 'essentia.js';
+import { EssentiaWASM } from 'essentia.js/dist/essentia-wasm.es.js';
+import EssentiaCtor from 'essentia.js/dist/essentia.js-core.es.js';
+import {
+  markResourceBusy,
+  markResourceIdle,
+  registerManagedResource,
+  touchManagedResource,
+} from './resourceManager';
+
+const ESSENTIA_RESOURCE_ID = 'essentia-analysis';
+let essentiaRegistered = false;
 
 export interface AudioAnalysisResult {
   bpm: number;
@@ -47,7 +57,7 @@ const KEY_NAME_MAP: Record<string, string> = {
   b: 'B',
 };
 
-type EssentiaWithPercival = Essentia & {
+type EssentiaWithPercival = EssentiaType & {
   PercivalBpmEstimator?: (
     signal: VectorFloat,
     frameSize?: number,
@@ -61,20 +71,64 @@ type EssentiaWithPercival = Essentia & {
 };
 
 let cachedEssentia: EssentiaWithPercival | null = null;
+let readyPromise: Promise<void> | null = null;
+
+export function releaseEssentiaEngine(): void {
+  if (!cachedEssentia) return;
+  try {
+    (cachedEssentia as unknown as { shutdown?: () => void }).shutdown?.();
+    (cachedEssentia as unknown as { delete?: () => void }).delete?.();
+  } catch {
+    // Safe WASM cleanup
+  }
+  cachedEssentia = null;
+}
+
+async function ensureEssentiaReady(): Promise<void> {
+  if (typeof EssentiaWASM?.EssentiaJS === 'function') return;
+  if (!readyPromise) {
+    readyPromise = new Promise<void>((resolve, reject) => {
+      const startedAt = Date.now();
+      const prevInit = EssentiaWASM?.onRuntimeInitialized;
+      if (EssentiaWASM) {
+        EssentiaWASM.onRuntimeInitialized = () => {
+          prevInit?.();
+          if (typeof EssentiaWASM.EssentiaJS === 'function') {
+            resolve();
+          }
+        };
+      }
+      const timer = setInterval(() => {
+        if (typeof EssentiaWASM?.EssentiaJS === 'function') {
+          clearInterval(timer);
+          resolve();
+        } else if (Date.now() - startedAt > 6000) {
+          clearInterval(timer);
+          reject(new Error('Timed out initializing Essentia WebAssembly runtime.'));
+        }
+      }, 25);
+    });
+  }
+  return readyPromise;
+}
 
 function getEssentia(): EssentiaWithPercival {
+  if (!essentiaRegistered) {
+    essentiaRegistered = true;
+    registerManagedResource({
+      id: ESSENTIA_RESOURCE_ID,
+      label: 'Essentia Audio Analysis WASM',
+      idleTimeoutMs: 30_000,
+      release: releaseEssentiaEngine,
+    });
+  }
+  touchManagedResource(ESSENTIA_RESOURCE_ID);
+
   if (!cachedEssentia) {
-    const pkg = essentiaPkg as unknown as {
-      Essentia?: new (wasm: unknown) => EssentiaWithPercival;
-      EssentiaWASM?: unknown;
-      default?: { Essentia?: new (wasm: unknown) => EssentiaWithPercival; EssentiaWASM?: unknown };
-    };
-    const EssentiaClass = pkg.Essentia || pkg.default?.Essentia;
-    const wasm = pkg.EssentiaWASM || pkg.default?.EssentiaWASM;
-    if (!EssentiaClass || !wasm) {
-      throw new Error('Failed to load Essentia WASM engine');
+    if (typeof EssentiaWASM?.EssentiaJS !== 'function') {
+      throw new Error('Essentia WebAssembly runtime is still initializing.');
     }
-    cachedEssentia = new EssentiaClass(wasm);
+    cachedEssentia = new EssentiaCtor(EssentiaWASM) as EssentiaWithPercival;
   }
   return cachedEssentia;
 }
@@ -514,6 +568,7 @@ export function transposeKeyAndBpm(
 }
 
 export async function analyzeAudioBPMAndKey(file: File): Promise<AudioAnalysisResult> {
+  markResourceBusy(ESSENTIA_RESOURCE_ID);
   const arrayBuffer = await file.arrayBuffer();
   const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
 
@@ -522,7 +577,8 @@ export async function analyzeAudioBPMAndKey(file: File): Promise<AudioAnalysisRe
     const originalSampleRate = decodedBuffer.sampleRate;
     const duration = decodedBuffer.duration;
 
-    // Resample strictly to 44.1kHz Mono AudioBuffer
+    // Wait for WebAssembly runtime and resample strictly to 44.1kHz Mono AudioBuffer
+    await ensureEssentiaReady().catch(() => {});
     const mono44kBuffer = await resampleTo44100MonoBuffer(decodedBuffer);
 
     // 1. Multi-estimator BPM consensus
@@ -542,6 +598,7 @@ export async function analyzeAudioBPMAndKey(file: File): Promise<AudioAnalysisRe
       sampleRate: originalSampleRate,
     };
   } finally {
-    await audioCtx.close();
+    await audioCtx.close().catch(() => {});
+    markResourceIdle(ESSENTIA_RESOURCE_ID);
   }
 }

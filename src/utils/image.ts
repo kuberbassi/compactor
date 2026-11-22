@@ -1,8 +1,61 @@
 /**
  * Utility helper for image compression, resizing, and format conversion
  */
-import { encodeJpegWithRust, encodePngWithRust, loadRustCore } from './rustCore';
+import {
+  encodeJpegWithRust,
+  encodePngWithRust,
+  loadRustCore,
+  processImageBytesWithRust,
+} from './rustCore';
+import { isTauriDesktop, processImageWithDesktop } from './desktopBridge';
 import type { BlurRegion } from './faceDetection';
+import { canUseCpuWorkerPool, runRasterInCpuWorker } from '../workers/cpuWorkerPool';
+
+function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function parseEncodedImageDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.byteLength >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return {
+      width: view.getUint32(16, false),
+      height: view.getUint32(20, false),
+    };
+  }
+  if (bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 2;
+    while (offset + 4 <= bytes.byteLength) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      offset += 2;
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        continue;
+      }
+      if (offset + 2 > bytes.byteLength) break;
+      const segLen = view.getUint16(offset, false);
+      if (
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf)
+      ) {
+        if (offset + 7 <= bytes.byteLength) {
+          return {
+            height: view.getUint16(offset + 3, false),
+            width: view.getUint16(offset + 5, false),
+          };
+        }
+        break;
+      }
+      if (segLen < 2) break;
+      offset += segLen;
+    }
+  }
+  return null;
+}
 
 export interface ImageProcessOptions {
   quality: number; // 0.1 to 1.0
@@ -132,6 +185,215 @@ export const processImage = async (
   file: File,
   options: ImageProcessOptions
 ): Promise<ImageProcessResult> => {
+  const outputFormatRequested = options.format === 'preserve' || options.format === 'original'
+    ? file.type
+    : options.format || file.type || 'image/jpeg';
+  const normalizedTargetMime = ['image/jpeg', 'image/png', 'image/webp'].includes(outputFormatRequested)
+    ? outputFormatRequested
+    : 'image/jpeg';
+  const isTargetSizeSet = !!(options.targetSizeKB && options.targetSizeKB > 0);
+  const hasCrop =
+    options.cropLeftPct !== undefined ||
+    options.cropTopPct !== undefined ||
+    options.cropWidthPct !== undefined ||
+    options.cropHeightPct !== undefined;
+  const hasVisualTransform =
+    Boolean(options.rotation && options.rotation % 360 !== 0) ||
+    Boolean(options.flipH) ||
+    Boolean(options.flipV) ||
+    hasCrop ||
+    Boolean(options.grayscale) ||
+    Boolean(options.scanEnhanceMode && options.scanEnhanceMode !== 'none') ||
+    Boolean(options.dpi) ||
+    Boolean(options.downsampleByDpi) ||
+    Boolean(options.maxWidth) ||
+    Boolean(options.maxHeight) ||
+    normalizedTargetMime !== file.type;
+
+  const canUseRustHeadless =
+    !isTargetSizeSet &&
+    (normalizedTargetMime === 'image/jpeg' || normalizedTargetMime === 'image/png') &&
+    !options.watermarkText?.trim() &&
+    !(options.pixelateBox && options.pixelateBox.widthPct > 0) &&
+    !(options.blurRegions && options.blurRegions.length > 0) &&
+    !(options.cropAspect && options.cropAspect !== 'none') &&
+    options.scanEnhanceMode !== 'deskew' &&
+    file.type !== '' &&
+    !file.name.toLowerCase().endsWith('.heic') &&
+    !file.name.toLowerCase().endsWith('.heif');
+
+  // Prefer native multi-core Rust engine (or headless WASM for PNG / DPI / crop / scan pipelines)
+  const shouldTryRustHeadlessFirst =
+    canUseRustHeadless &&
+    (isTauriDesktop() ||
+      normalizedTargetMime === 'image/png' ||
+      hasCrop ||
+      Boolean(options.dpi) ||
+      Boolean(options.downsampleByDpi) ||
+      Boolean(options.scanEnhanceMode && options.scanEnhanceMode !== 'none'));
+
+  if (shouldTryRustHeadlessFirst) {
+    try {
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      const mappedScanFilter =
+        options.scanEnhanceMode === 'smart-contrast'
+          ? 'smart-scan'
+          : options.scanEnhanceMode === 'crisp-bw'
+            ? 'bw'
+            : 'original';
+      const q = Math.max(1, Math.min(100, Math.round(options.quality <= 1 ? options.quality * 100 : options.quality)));
+
+      let outBytes: Uint8Array | null = null;
+      let outWidth = 0;
+      let outHeight = 0;
+      let outMime = normalizedTargetMime;
+
+      if (isTauriDesktop()) {
+        const desktopRes = await processImageWithDesktop(rawBytes, {
+          quality: q,
+          maxWidth: options.maxWidth,
+          maxHeight: options.maxHeight,
+          rotation: options.rotation,
+          flipH: options.flipH,
+          flipV: options.flipV,
+          grayscale: options.grayscale,
+          dpi: options.dpi,
+          downsampleByDpi: options.downsampleByDpi,
+          format: normalizedTargetMime,
+          cropLeftPct: options.cropLeftPct,
+          cropTopPct: options.cropTopPct,
+          cropWidthPct: options.cropWidthPct,
+          cropHeightPct: options.cropHeightPct,
+          scanFilter: mappedScanFilter,
+        });
+        if (desktopRes) {
+          outBytes = desktopRes.bytes;
+          outWidth = desktopRes.width;
+          outHeight = desktopRes.height;
+          outMime = desktopRes.mime || normalizedTargetMime;
+        }
+      } else {
+        outBytes = await processImageBytesWithRust(rawBytes, {
+          quality: q,
+          maxWidth: options.maxWidth,
+          maxHeight: options.maxHeight,
+          rotation: options.rotation,
+          flipH: options.flipH,
+          flipV: options.flipV,
+          grayscale: options.grayscale,
+          dpi: options.dpi,
+          downsampleByDpi: options.downsampleByDpi,
+          formatMime: normalizedTargetMime,
+          cropLeftPct: options.cropLeftPct,
+          cropTopPct: options.cropTopPct,
+          cropWidthPct: options.cropWidthPct,
+          cropHeightPct: options.cropHeightPct,
+          scanFilter: mappedScanFilter,
+        });
+        if (outBytes) {
+          const parsedDims = parseEncodedImageDimensions(outBytes);
+          if (parsedDims) {
+            outWidth = parsedDims.width;
+            outHeight = parsedDims.height;
+          }
+        }
+      }
+
+      if (outBytes && outBytes.byteLength > 0 && (outBytes.byteLength < file.size || hasVisualTransform)) {
+        if (outWidth === 0 || outHeight === 0) {
+          const probe = new Blob([new Uint8Array(outBytes)], { type: outMime });
+          if (typeof createImageBitmap === 'function') {
+            const bmp = await createImageBitmap(probe).catch(() => null);
+            if (bmp) {
+              outWidth = bmp.width;
+              outHeight = bmp.height;
+              bmp.close();
+            }
+          }
+        }
+        if (outWidth > 0 && outHeight > 0) {
+          const rustBlob = new Blob([new Uint8Array(outBytes)], { type: outMime });
+          const ext = outMime.split('/')[1] || 'jpg';
+          const base = file.name.includes('.') ? file.name.substring(0, file.name.lastIndexOf('.')) : file.name;
+          return {
+            blob: rustBlob,
+            url: URL.createObjectURL(rustBlob),
+            name: `${base}_optimized.${ext}`,
+            originalSize: file.size,
+            newSize: rustBlob.size,
+            width: outWidth,
+            height: outHeight,
+          };
+        }
+      }
+    } catch {
+      // Fall back to worker / canvas pipeline seamlessly
+    }
+  }
+
+  const canOffloadToWorker =
+    !isTargetSizeSet &&
+    normalizedTargetMime !== 'image/png' &&
+    !options.watermarkText?.trim() &&
+    !(options.pixelateBox && options.pixelateBox.widthPct > 0) &&
+    !(options.blurRegions && options.blurRegions.length > 0) &&
+    !(options.cropAspect && options.cropAspect !== 'none') &&
+    options.cropLeftPct === undefined &&
+    options.cropTopPct === undefined &&
+    options.cropWidthPct === undefined &&
+    options.cropHeightPct === undefined &&
+    !options.dpi &&
+    file.type !== '' &&
+    !file.name.toLowerCase().endsWith('.heic') &&
+    !file.name.toLowerCase().endsWith('.heif') &&
+    canUseCpuWorkerPool();
+
+  if (canOffloadToWorker) {
+    try {
+      const imgProbe = await loadImage(file);
+      let w = imgProbe.naturalWidth;
+      let h = imgProbe.naturalHeight;
+      if (options.maxWidth && w > options.maxWidth) {
+        h = Math.round((h * options.maxWidth) / w);
+        w = options.maxWidth;
+      }
+      if (options.maxHeight && h > options.maxHeight) {
+        w = Math.round((w * options.maxHeight) / h);
+        h = options.maxHeight;
+      }
+      const rawBuffer = await file.arrayBuffer();
+      const workerResult = await runRasterInCpuWorker({
+        type: 'process-raster',
+        buffer: rawBuffer,
+        mimeType: file.type,
+        targetMimeType: normalizedTargetMime,
+        quality: options.quality,
+        width: w,
+        height: h,
+        rotation: options.rotation,
+        flipH: options.flipH,
+        flipV: options.flipV,
+        grayscale: options.grayscale,
+      });
+      if (workerResult.buffer.byteLength > 0 && workerResult.buffer.byteLength < file.size) {
+        const workerBlob = new Blob([workerResult.buffer], { type: workerResult.mimeType });
+        const ext = workerResult.mimeType.split('/')[1] || 'jpg';
+        const base = file.name.includes('.') ? file.name.substring(0, file.name.lastIndexOf('.')) : file.name;
+        return {
+          blob: workerBlob,
+          url: URL.createObjectURL(workerBlob),
+          name: `${base}_optimized.${ext}`,
+          originalSize: file.size,
+          newSize: workerBlob.size,
+          width: workerResult.width,
+          height: workerResult.height,
+        };
+      }
+    } catch {
+      // Fallback transparently to main-thread canvas pipeline
+    }
+  }
+
   const img = await loadImage(file);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -139,6 +401,8 @@ export const processImage = async (
   if (!ctx) {
     throw new Error('Could not get 2D context from canvas');
   }
+
+  try {
 
   let originalWidth = img.naturalWidth;
   let originalHeight = img.naturalHeight;
@@ -335,6 +599,7 @@ export const processImage = async (
           );
           targetCtx.drawImage(tempCanvas, pxLeft, pxTop, pxWidth, pxHeight);
         }
+        releaseCanvas(tempCanvas);
       } else {
         const pxSize = Math.max(4, region.strength);
         for (let x = pxLeft; x < pxLeft + pxWidth; x += pxSize) {
@@ -453,7 +718,6 @@ export const processImage = async (
   let finalHeight = height;
   let finalBlob: Blob | null = null;
 
-  const isTargetSizeSet = !!(options.targetSizeKB && options.targetSizeKB > 0);
   const hasRequestedTransform = Boolean(
     (options.maxWidth && img.naturalWidth > options.maxWidth) ||
     (options.maxHeight && img.naturalHeight > options.maxHeight) ||
@@ -645,6 +909,9 @@ export const processImage = async (
     width: finalWidth,
     height: finalHeight
   };
+  } finally {
+    releaseCanvas(canvas);
+  }
 };
 
 export interface WatermarkOptions {
@@ -721,6 +988,9 @@ export const watermarkImage = async (
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), mimeType, 0.92);
   });
+  const outWidth = canvas.width;
+  const outHeight = canvas.height;
+  releaseCanvas(canvas);
 
   const ext = mimeType.split('/')[1] || 'jpg';
   const baseName = file.name.substring(0, file.name.lastIndexOf('.'));
@@ -732,7 +1002,7 @@ export const watermarkImage = async (
     name: `${baseName}_watermarked.${ext}`,
     originalSize: file.size,
     newSize: blob.size,
-    width: canvas.width,
-    height: canvas.height,
+    width: outWidth,
+    height: outHeight,
   };
 };

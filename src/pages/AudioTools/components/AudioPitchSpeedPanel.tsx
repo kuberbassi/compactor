@@ -1,62 +1,81 @@
-import React from 'react';
-import { Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
-import { CAMELOT_MAP } from '../../../utils/audioAnalysis';
-import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
-import SlideCommit from '../../../components/SlideCommit';
-import ScrubField from '../../../components/ScrubField';
 
-export interface AudioPitchSpeedPanelProps {
+const PITCH_PRESETS = [-12, -2, 0, 2, 12];
+const SPEED_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+interface AudioPitchSpeedPanelProps {
   file: File;
   pitchSemitones: number;
-  setPitchSemitones: (st: number | ((prev: number) => number)) => void;
+  setPitchSemitones: React.Dispatch<React.SetStateAction<number>>;
   speedRatio: number;
-  setSpeedRatio: (ratio: number | ((prev: number) => number)) => void;
+  setSpeedRatio: React.Dispatch<React.SetStateAction<number>>;
   analyzingBpm: boolean;
-  transposedKey: { root: string; mode: string; camelot?: string; baseCamelot?: string | null };
+  transposedKey: { root: string; mode: string; camelot?: string; baseCamelot?: string | null } | null;
   currentBpm: number | null;
-  baseKey?: string | null;
-  baseBpm?: number | null;
+  baseKey: string | null;
+  baseBpm: number | null;
   previewUrl: string | null;
   onReset: () => void;
   onRunProcess: () => void;
+  errorBanner?: ReactNode;
   activeTool: string;
   onSelectTool: (toolId: string) => void;
+  processing?: boolean;
+  progress?: number;
+  statusText?: string;
 }
 
-export const AudioPitchSpeedPanel: React.FC<AudioPitchSpeedPanelProps> = ({
-  file, pitchSemitones, setPitchSemitones, speedRatio, setSpeedRatio, analyzingBpm,
-  transposedKey, currentBpm, baseKey = null, baseBpm = null, previewUrl, onReset, onRunProcess, activeTool, onSelectTool,
-}) => {
-  const pitchLabel = `${pitchSemitones > 0 ? '+' : ''}${pitchSemitones} st`;
-  const speedLabel = `${speedRatio.toFixed(2)}×`;
-  const formattedMode = transposedKey.mode.charAt(0).toUpperCase() + transposedKey.mode.slice(1).toLowerCase();
-  const liveKeyFull = `${transposedKey.root} ${formattedMode}`;
-  const liveCamelot = transposedKey.camelot || CAMELOT_MAP[liveKeyFull] || null;
-  const baseCamelot = transposedKey.baseCamelot || (baseKey ? CAMELOT_MAP[baseKey] || null : null);
-
-  const keyTransitionDetail = analyzingBpm
-    ? 'Analyzing key…'
-    : baseKey && pitchSemitones !== 0
-    ? `${baseKey} → ${liveKeyFull}`
-    : `${transposedKey.root} ${transposedKey.mode}`;
-
-  const bpmTransitionDetail = currentBpm
-    ? baseBpm && Math.abs(speedRatio - 1) >= 0.01
+export function AudioPitchSpeedPanel({
+  file,
+  pitchSemitones,
+  setPitchSemitones,
+  speedRatio,
+  setSpeedRatio,
+  analyzingBpm,
+  transposedKey,
+  currentBpm,
+  baseKey,
+  baseBpm,
+  previewUrl,
+  onReset,
+  onRunProcess,
+  errorBanner,
+  activeTool,
+  onSelectTool,
+  processing = false,
+  progress = 0,
+  statusText = '',
+}: AudioPitchSpeedPanelProps) {
+  const modified = pitchSemitones !== 0 || speedRatio !== 1.0;
+  const formattedPitch = `${pitchSemitones > 0 ? '+' : ''}${pitchSemitones} st`;
+  const formatScaleMode = (mode: string) => (mode ? `${mode.charAt(0).toUpperCase()}${mode.slice(1).toLowerCase()}` : '');
+  const liveKeyName = transposedKey ? `${transposedKey.root} ${formatScaleMode(transposedKey.mode)}` : null;
+  const camelotShift =
+    transposedKey?.baseCamelot && transposedKey.camelot && transposedKey.baseCamelot !== transposedKey.camelot
+      ? `Camelot ${transposedKey.baseCamelot} → ${transposedKey.camelot}`
+      : transposedKey?.camelot
+        ? `Camelot ${transposedKey.camelot}`
+        : null;
+  const keyMeta =
+    baseKey && liveKeyName && pitchSemitones !== 0
+      ? `${baseKey} → ${liveKeyName}`
+      : camelotShift ?? 'Detected from file';
+  const bpmMeta =
+    baseBpm && currentBpm && baseBpm !== currentBpm
       ? `${baseBpm} → ${currentBpm} BPM`
-      : `${currentBpm} BPM`
-    : analyzingBpm
-    ? 'Analyzing BPM…'
-    : 'Tempo preview';
+      : baseBpm
+        ? 'Original tempo'
+        : 'Scanning tempo';
 
-  const camelotTransitionDetail = analyzingBpm
-    ? 'Detecting tonality…'
-    : baseCamelot && liveCamelot && pitchSemitones !== 0
-    ? `Camelot ${baseCamelot} → ${liveCamelot}`
-    : liveCamelot
-    ? `Camelot ${liveCamelot}`
-    : 'Harmonic notation';
+  const summaryMeta = [
+    pitchSemitones !== 0 ? formattedPitch : null,
+    speedRatio !== 1.0 ? `${speedRatio.toFixed(2)}×` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ') || 'Original key & speed';
 
   return (
     <AudioEditorFrame
@@ -64,128 +83,212 @@ export const AudioPitchSpeedPanel: React.FC<AudioPitchSpeedPanelProps> = ({
       activeTool={activeTool}
       onSelectTool={onSelectTool}
       onChangeFile={onReset}
+      errorBanner={errorBanner}
+      metaText={`${summaryMeta} → WAV`}
       className="audio-pitch-editor"
       controls={
-        <div className="ribbon-toolbar-row audio-adjustment-controls">
-          <section className="ribbon-group">
-            <div className="audio-stepper flex items-center gap-1">
-              <button type="button" className="ribbon-icon-btn" onClick={() => setPitchSemitones(value => Math.max(-12, value - 1))} aria-label="Lower pitch"><Minus className="w-3.5 h-3.5" /></button>
-              <ScrubField
-                label="Pitch"
-                suffix="st"
-                value={pitchSemitones}
+        <section className="ribbon-toolbar-row audio-adjustment-controls" aria-label="Pitch and speed controls">
+          {/* Pitch Control Group */}
+          <div className="ribbon-group">
+            <span className="ribbon-group__label">Pitch ({formattedPitch})</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Lower pitch"
+                disabled={processing}
+                onClick={() => setPitchSemitones(value => Math.max(-12, value - 1))}
+                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
+              >
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <input
+                aria-label="Pitch shift in semitones"
+                type="range"
                 min={-12}
                 max={12}
                 step={1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => setPitchSemitones(Math.round(v))}
-                className="font-mono text-xs"
+                disabled={processing}
+                value={pitchSemitones}
+                onChange={event => setPitchSemitones(parseInt(event.target.value, 10))}
+                className="w-20 sm:w-24 accent-[#ececed] cursor-pointer"
               />
-              <button type="button" className="ribbon-icon-btn" onClick={() => setPitchSemitones(value => Math.min(12, value + 1))} aria-label="Raise pitch"><Plus className="w-3.5 h-3.5" /></button>
+              <button
+                type="button"
+                aria-label="Raise pitch"
+                disabled={processing}
+                onClick={() => setPitchSemitones(value => Math.min(12, value + 1))}
+                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <div className="hidden lg:flex items-center gap-px bg-[var(--hw-border)] border border-[var(--hw-border)] ml-1">
+                {PITCH_PRESETS.map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={pitchSemitones === preset}
+                    disabled={processing}
+                    onClick={() => setPitchSemitones(preset)}
+                    className={`px-2 h-7 font-mono text-[11px] cursor-pointer transition-colors ${
+                      pitchSemitones === preset
+                        ? 'bg-[#ececed] text-[#151615] font-bold'
+                        : 'bg-[#181918] text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {preset > 0 ? `+${preset}` : preset}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="audio-choice-row flex items-center gap-1">
-              {[-12, -2, 0, 2, 12].map(value => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setPitchSemitones(value)}
-                  aria-pressed={pitchSemitones === value}
-                  className={`h-7 px-2 text-[11px] font-mono border cursor-pointer ${
-                    pitchSemitones === value ? 'bg-white text-zinc-950 border-white font-bold' : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:text-white'
-                  }`}
-                >
-                  {value > 0 ? `+${value}` : value}
-                </button>
-              ))}
-            </div>
-          </section>
+          </div>
 
           <span className="ribbon-divider" />
 
-          <section className="ribbon-group">
-            <div className="audio-stepper flex items-center gap-1">
-              <button type="button" className="ribbon-icon-btn" onClick={() => setSpeedRatio(value => Math.max(0.5, Math.round((value - .05) * 100) / 100))} aria-label="Slow down"><Minus className="w-3.5 h-3.5" /></button>
-              <ScrubField
-                label="Speed"
-                suffix="×"
-                value={speedRatio}
+          {/* Speed Control Group */}
+          <div className="ribbon-group">
+            <span className="ribbon-group__label">Speed ({speedRatio.toFixed(2)}×)</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Decrease speed"
+                disabled={processing}
+                onClick={() => setSpeedRatio(value => Math.max(0.5, Number((value - 0.05).toFixed(2))))}
+                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
+              >
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <input
+                aria-label="Playback speed ratio"
+                type="range"
                 min={0.5}
                 max={2}
                 step={0.05}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => setSpeedRatio(Number(v.toFixed(2)))}
-                className="font-mono text-xs"
+                disabled={processing}
+                value={speedRatio}
+                onChange={event => setSpeedRatio(parseFloat(event.target.value))}
+                className="w-20 sm:w-24 accent-[#ececed] cursor-pointer"
               />
-              <button type="button" className="ribbon-icon-btn" onClick={() => setSpeedRatio(value => Math.min(2, Math.round((value + .05) * 100) / 100))} aria-label="Speed up"><Plus className="w-3.5 h-3.5" /></button>
+              <button
+                type="button"
+                aria-label="Increase speed"
+                disabled={processing}
+                onClick={() => setSpeedRatio(value => Math.min(2, Number((value + 0.05).toFixed(2))))}
+                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <div className="flex items-center gap-px bg-[var(--hw-border)] border border-[var(--hw-border)] ml-1">
+                {SPEED_PRESETS.map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={Math.abs(speedRatio - preset) < 0.01}
+                    disabled={processing}
+                    onClick={() => setSpeedRatio(preset)}
+                    className={`px-1.5 h-7 font-mono text-[11px] cursor-pointer transition-colors ${
+                      Math.abs(speedRatio - preset) < 0.01
+                        ? 'bg-[#ececed] text-[#151615] font-bold'
+                        : 'bg-[#181918] text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {preset}×
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="audio-choice-row flex items-center gap-1">
-              {[.5, .75, 1, 1.25, 1.5, 2].map(value => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setSpeedRatio(value)}
-                  aria-pressed={Math.abs(speedRatio - value) < .01}
-                  className={`h-7 px-2 text-[11px] font-mono border cursor-pointer ${
-                    Math.abs(speedRatio - value) < .01 ? 'bg-white text-zinc-950 border-white font-bold' : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:text-white'
-                  }`}
-                >
-                  {value}×
-                </button>
-              ))}
-            </div>
-          </section>
+          </div>
 
           <span className="ribbon-divider" />
 
-          <button type="button" className="ribbon-action-btn audio-reset-adjustments" onClick={() => { setPitchSemitones(0); setSpeedRatio(1); }}><RotateCcw className="w-3.5 h-3.5" /> Reset adjustments</button>
-        </div>
+          {/* Reset Action */}
+          <div className="ribbon-group">
+            <button
+              type="button"
+              disabled={!modified || processing}
+              aria-label="Reset adjustments"
+              onClick={() => {
+                setPitchSemitones(0);
+                setSpeedRatio(1);
+              }}
+              className="ribbon-action-btn"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Reset
+            </button>
+          </div>
+        </section>
       }
-      action={
-        <SlideCommit
-          label="Apply changes"
-          doneLabel="Applying..."
-          onConfirm={onRunProcess}
-          trackColor="#141514"
-          handleColor="#ececed"
-          successColor="#2ce583"
-          width={210}
-          height={36}
-          radius={0}
-          className="font-mono text-xs shrink-0"
-        />
-      }
+      action={{
+        label: 'Apply changes',
+        onClick: onRunProcess,
+        processing,
+        progress,
+        processingLabel: 'rubberband',
+        processingDetail: statusText || 'Rendering shift...',
+      }}
     >
-      <section className="audio-pitch-preview">
-        <div className="audio-preview-heading">
-          <div><span>Live settings</span><h2>Preview the transformed track</h2></div>
-          <SlidersHorizontal aria-hidden="true" />
+      {/* 01 // Real-Time Transposition & Tempo Telemetry Ledger */}
+      <section className="audio-pitch-preview space-y-4">
+        <div
+          className="audio-transform-summary grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]"
+          aria-label="Live audio transformation summary"
+        >
+          <article className="bg-[#181918] px-4 py-3.5">
+            <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Pitch shift</span>
+            <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">{formattedPitch}</strong>
+            <small className="font-mono text-[11px] text-zinc-400">
+              {pitchSemitones === 0 ? 'Original pitch' : pitchSemitones > 0 ? 'Shifted higher' : 'Shifted lower'}
+            </small>
+          </article>
+
+          <article className="bg-[#181918] px-4 py-3.5">
+            <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Playback speed</span>
+            <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">
+              {speedRatio.toFixed(2)}×
+            </strong>
+            <small className="font-mono text-[11px] text-zinc-400">
+              {speedRatio === 1 ? 'Original tempo' : speedRatio > 1 ? 'Accelerated' : 'Half / stretched'}
+            </small>
+          </article>
+
+          <article className="bg-[#181918] px-4 py-3.5">
+            <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Live key</span>
+            <strong className="block mt-1 font-mono text-lg font-bold text-[#2ce583] truncate">
+              {liveKeyName ?? (analyzingBpm ? 'Detecting...' : '—')}
+            </strong>
+            <small className="block font-mono text-[11px] text-zinc-400 truncate">
+              {camelotShift ?? keyMeta}
+            </small>
+            {baseKey && liveKeyName && pitchSemitones !== 0 && (
+              <small className="block font-mono text-[10px] text-zinc-500 truncate">{keyMeta}</small>
+            )}
+          </article>
+
+          <article className="bg-[#181918] px-4 py-3.5">
+            <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Live tempo</span>
+            <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">
+              {currentBpm ? `${currentBpm} BPM` : analyzingBpm ? 'Detecting...' : '—'}
+            </strong>
+            <small className="font-mono text-[11px] text-zinc-400">{bpmMeta}</small>
+          </article>
         </div>
-        <div className="audio-transform-summary">
-          <article><span>Pitch</span><strong>{pitchLabel}</strong><small>{keyTransitionDetail}</small></article>
-          <article><span>Speed</span><strong>{speedLabel}</strong><small>{bpmTransitionDetail}</small></article>
-          <article><span>Live key</span><strong>{analyzingBpm ? 'Analyzing…' : liveKeyFull}</strong><small>{camelotTransitionDetail}</small></article>
-          <article><span>Live tempo</span><strong>{currentBpm ? `${currentBpm} BPM` : analyzingBpm ? 'Analyzing…' : '—'}</strong><small>{baseBpm ? `Source ${baseBpm} BPM` : 'Real-time BPM'}</small></article>
-        </div>
-        {previewUrl ? (
-          <CustomAudioPlayer
-            className="audio-preview-player"
-            src={previewUrl}
-            file={file}
-            title={file.name}
-            subtitle={`${pitchLabel} · ${speedLabel} speed · ${formatBytes(file.size)}`}
-            pitchSemitones={pitchSemitones}
-            speedRatio={speedRatio}
-            liveKey={analyzingBpm ? null : liveKeyFull}
-            liveCamelot={analyzingBpm ? null : liveCamelot}
-            liveBpm={currentBpm}
-          />
-        ) : null}
+
+        {/* 02 // Real-Time Monitor Player */}
+        {previewUrl && (
+          <div className="audio-workbench-card border border-[var(--hw-border)] bg-[#141514] p-3">
+            <CustomAudioPlayer
+              src={previewUrl}
+              file={file}
+              title={file.name}
+              subtitle="Live SoundTouch preview"
+              pitchSemitones={pitchSemitones}
+              speedRatio={speedRatio}
+              liveKey={liveKeyName}
+              liveCamelot={transposedKey?.camelot ?? null}
+              liveBpm={currentBpm}
+            />
+          </div>
+        )}
       </section>
     </AudioEditorFrame>
   );
-};
-
+}

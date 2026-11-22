@@ -121,6 +121,10 @@ export interface PosterPreviewStageProps {
   dotSize?: number;
   invertHalftone?: boolean;
   posterViewportRef: React.RefObject<HTMLDivElement | null>;
+  panOffset?: { x: number; y: number };
+  isPanning?: boolean;
+  onPanStart?: (e: React.MouseEvent<HTMLElement>) => void;
+  onPanReset?: () => void;
 }
 
 export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
@@ -145,6 +149,10 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
   dotSize = HALFTONE_CELL_SIZE,
   invertHalftone = false,
   posterViewportRef,
+  panOffset = { x: 0, y: 0 },
+  isPanning = false,
+  onPanStart,
+  onPanReset,
 }) => {
   const isPerp = rotation === 90 || rotation === 270;
   const rawW = imageDims?.width || 1000;
@@ -178,9 +186,19 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
 
   return (
     <div className="poster-preview-shell flex-1 min-h-0 flex flex-col bg-[var(--bg-color)]">
-      <div ref={posterViewportRef} className="rasterbator-preview-viewport image-preview-viewport workbench-scroll-region flex-1 min-h-0 relative">
-        <div className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center">
-          <div className="image-preview-pan-space">
+      <div
+        ref={posterViewportRef}
+        onMouseDown={onPanStart}
+        onDoubleClick={onPanReset}
+        className={`rasterbator-preview-viewport image-preview-viewport workbench-scroll-region flex-1 min-h-0 relative ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+      >
+        <div className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center overflow-hidden">
+          <div
+            className="image-preview-pan-space"
+            style={{
+              transform: panOffset.x !== 0 || panOffset.y !== 0 ? `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` : undefined,
+            }}
+          >
             <div className="image-preview-zoom-layer" style={{ zoom: `${posterZoom}%` }}>
           <div
             className="relative rounded-lg overflow-hidden border border-zinc-800 shadow-2xl bg-zinc-950 select-none flex items-center justify-center transition-all duration-300"

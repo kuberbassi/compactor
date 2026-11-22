@@ -1,6 +1,6 @@
 import React from 'react';
 import { Music } from 'lucide-react';
-import { Button } from '../../../components/ui/button';
+import HoldButton from '../../../components/HoldButton';
 
 interface AudioWorkspaceBarProps {
   title: string;
@@ -20,7 +20,22 @@ export const AudioWorkspaceBar: React.FC<AudioWorkspaceBarProps> = ({ title, met
       </div>
     </div>
     <div className="flex flex-none items-center gap-2">
-      {onRemove && <Button type="button" variant="outline" size="sm" onClick={onRemove}>{removeLabel}</Button>}
+      {onRemove && (
+        <HoldButton
+          size="sm"
+          radius={0}
+          holdTime={450}
+          resetAfter={250}
+          backgroundColor="#181918"
+          fillColor="#ff4d4d"
+          textColor="#a8aba8"
+          fillTextColor="#ffffff"
+          onHold={onRemove}
+          className="font-mono text-[11px] !h-7 !px-2.5 border border-[var(--hw-border)]"
+        >
+          {removeLabel}
+        </HoldButton>
+      )}
       {action}
     </div>
   </div>

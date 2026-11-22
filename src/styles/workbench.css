@@ -505,6 +505,7 @@
   min-width: 100% !important;
   height: max-content !important;
   min-height: 100% !important;
+  overflow: hidden !important;
   padding: 0 !important;
   background-color: #111216 !important;
   background-image: repeating-conic-gradient(rgba(255, 255, 255, 0.025) 0% 25%, transparent 0% 50%) !important;
@@ -521,6 +522,7 @@
   align-items: safe center;
   justify-content: safe center;
   padding: 1.5rem;
+  will-change: transform;
 }
 .image-tool-layout.has-active-session .image-preview-zoom-layer,
 .rasterbator-tool-layout.has-active-session .image-preview-zoom-layer {

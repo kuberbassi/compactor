@@ -104,8 +104,17 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   };
 
   useEffect(() => {
-    return () => cleanupWebAudio();
-  }, []);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden' && !isPlaying && !pitchShifterRef.current) {
+        decodedBufferRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      cleanupWebAudio();
+    };
+  }, [isPlaying]);
 
   // Update HTML5 audio speed when pitch shifting is not active
   useEffect(() => {
@@ -244,17 +253,18 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
     }
   }, [pitchSemitones, speedRatio]);
 
-  // Reset state on src change
+  // Reset state on src or file change so previous decoded PCM buffers never linger
   useEffect(() => {
     setIsPlaying(false);
     setCurrentTime(0);
+    setDuration(0);
     playbackEndedRef.current = false;
     cleanupWebAudio();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
-  }, [src]);
+  }, [src, file]);
 
   const togglePlay = async () => {
     const hasActiveSoundTouch = Boolean(pitchShifterRef.current && audioCtxRef.current);

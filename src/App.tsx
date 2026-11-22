@@ -4,7 +4,7 @@ import { Footer } from './components/Common/Footer';
 import { EmbedWatermark } from './components/Common/EmbedWatermark';
 import { Dashboard } from './pages/Dashboard';
 import SimpleNav from './components/ui/SimpleNav';
-import { CommandPalette } from './components/Common/CommandPalette';
+import { ExportToastHost } from './components/Common/ExportToastHost';
 import { Skeleton } from './components/ui/skeleton';
 import { pathForTool, toolIdFromLocation, updateToolMetadata } from './config/toolRoutes';
 
@@ -12,7 +12,10 @@ import { getProcessedCount, recordProcessedFiles } from './utils/counterStorage'
 import type { ProcessedCountSnapshot } from './utils/counterStorage';
 import { useLayoutMode } from './compact/hooks/useLayoutMode';
 import { mountSitewideGsapHovers, mountWorkbenchMotionObserver } from './utils/motion';
+import { releaseIdleResources } from './utils/resourceManager';
 import AnimatedContent from './components/AnimatedContent';
+
+const CommandPalette = lazy(() => import('./components/Common/CommandPalette').then(m => ({ default: m.CommandPalette })));
 
 const VideoCompressor = lazy(() => import('./pages/VideoCompressor/VideoCompressor').then(m => ({ default: m.VideoCompressor })));
 const ImageTools = lazy(() => import('./pages/ImageTools/ImageTools').then(m => ({ default: m.ImageTools })));
@@ -93,6 +96,13 @@ function MainApp() {
 
   useEffect(() => {
     updateToolMetadata(activeToolId);
+    if (!activeToolId) {
+      const timer = setTimeout(() => {
+        void releaseIdleResources(false);
+      }, 450);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
   }, [activeToolId]);
 
   useEffect(() => {
@@ -210,33 +220,100 @@ function MainApp() {
         key={activeToolId || 'dashboard'} 
         className={`main-content page-entrance ${activeToolId ? 'tool-page-active' : ''}`}
       >
-        <AnimatedContent
-          distance={16}
-          direction="vertical"
-          duration={0.35}
-          ease="power2.out"
-          trigger="mount"
-          animateOpacity
-          scale={0.995}
-          className="app-animated-viewport h-full w-full"
-        >
+        {activeToolId ? (
           <Suspense fallback={
-            <div className="app-loading-shell" role="status" aria-label="Loading tool workspace">
-              <div className="app-loading-shell__bar"><Skeleton className="h-7 w-48" /><Skeleton className="h-7 w-24" /></div>
-              <div className="app-loading-shell__body">
-                <Skeleton className="app-loading-shell__rail" />
-                <div><Skeleton className="h-8 w-52" /><Skeleton className="mt-3 h-4 w-72 max-w-full" /><Skeleton className="mt-8 h-64 w-full" /></div>
+            <div className="hw-loading-workbench" role="status" aria-label="Loading tool workspace">
+              <div className="hw-loading-workbench__status">
+                <span className="hw-loading-workbench__dot" aria-hidden="true" />
+                <span>LOADING MODULE // {activeToolId.toUpperCase()}</span>
+              </div>
+              <div className="hw-loading-workbench__hero">
+                <Skeleton className="h-24 w-64 max-w-[70%]" />
+                <Skeleton className="h-9 w-72 max-w-[85%]" />
+              </div>
+              <div className="hw-loading-workbench__grid">
+                <div className="hw-loading-workbench__drop">
+                  <Skeleton className="h-12 w-12" />
+                  <Skeleton className="h-7 w-64 max-w-[85%]" />
+                  <Skeleton className="h-4 w-80 max-w-[90%]" />
+                  <div className="flex gap-3 pt-2">
+                    <Skeleton className="h-10 w-36" />
+                    <Skeleton className="h-10 w-28" />
+                  </div>
+                </div>
+                <div className="hw-loading-workbench__rail">
+                  <div className="hw-loading-workbench__rail-sec">
+                    <Skeleton className="h-3 w-28" />
+                    <Skeleton className="h-5 w-40" />
+                    <Skeleton className="h-3.5 w-full" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                  </div>
+                  <div className="hw-loading-workbench__rail-sec">
+                    <Skeleton className="h-3 w-32" />
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <Skeleton className="h-6 w-12" />
+                      <Skeleton className="h-6 w-14" />
+                      <Skeleton className="h-6 w-12" />
+                      <Skeleton className="h-6 w-16" />
+                    </div>
+                  </div>
+                  <div className="hw-loading-workbench__rail-sec">
+                    <Skeleton className="h-3 w-36" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-full" />
+                  </div>
+                </div>
               </div>
               <span className="sr-only">Loading module...</span>
             </div>
           }>
+            <AnimatedContent
+              key={activeToolId}
+              distance={14}
+              direction="vertical"
+              duration={0.28}
+              ease="power2.out"
+              trigger="mount"
+              animateOpacity
+              scale={0.996}
+              className="app-animated-viewport h-full w-full"
+            >
+              {renderContent()}
+            </AnimatedContent>
+          </Suspense>
+        ) : (
+          <Suspense fallback={null}>
             {renderContent()}
           </Suspense>
-        </AnimatedContent>
+        )}
       </main>
       <Footer onNavigate={selectTool} />
       <EmbedWatermark />
-      <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} onSelectTool={selectTool} />
+      <ExportToastHost />
+      <Suspense fallback={
+        commandPaletteOpen ? (
+          <div className="command-palette-backdrop" role="presentation">
+            <div className="command-palette command-palette--bench p-4 space-y-3" role="status" aria-label="Loading search">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-11 w-full" />
+              <div className="flex gap-2">
+                <Skeleton className="h-7 w-14" />
+                <Skeleton className="h-7 w-16" />
+                <Skeleton className="h-7 w-14" />
+                <Skeleton className="h-7 w-16" />
+              </div>
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          </div>
+        ) : null
+      }>
+        {commandPaletteOpen ? (
+          <CommandPalette open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} onSelectTool={selectTool} />
+        ) : null}
+      </Suspense>
     </div>
   );
 

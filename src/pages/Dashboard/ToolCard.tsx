@@ -23,8 +23,15 @@ const CATEGORY_ACCENTS: Record<string, string> = {
 };
 
 export function ToolCard({ tool, index = 0, onSelectTool }: { tool: ToolItem; onSelectTool: (toolId: string) => void; index?: number }) {
-  const categoryLabel = tool.id === 'universal-converter' || tool.id.startsWith('convert-') ? 'CONVERT' : tool.category === 'AUDIO & CONVERT' ? 'AUDIO' : tool.category;
-  const accent = CATEGORY_ACCENTS[categoryLabel] || TOOL_ACCENT;
+  const categoryLabel =
+    tool.id === 'universal-converter' || tool.id.startsWith('convert-')
+      ? 'CONVERT'
+      : tool.id === 'archive-hash-tool' || tool.id === 'metadata-editor'
+      ? 'UTILITY'
+      : tool.category === 'AUDIO & CONVERT'
+      ? 'AUDIO'
+      : tool.category;
+  const accent = CATEGORY_ACCENTS[categoryLabel] || CATEGORY_ACCENTS.CONVERT || TOOL_ACCENT;
   const padIndex = String(index + 1).padStart(2, '0');
   return <a
     href={pathForTool(tool.id)}
@@ -39,7 +46,7 @@ export function ToolCard({ tool, index = 0, onSelectTool }: { tool: ToolItem; on
     style={{ '--tool-accent': accent } as CSSProperties}
   >
     <div className="tool-card-v2__top"><div className="tool-card-v2__icon"><ToolIcon tool={tool} /></div><span><em className="hw-index" style={{ backgroundColor: accent }}>{padIndex}</em> {categoryLabel}</span><i className="hw-led" aria-hidden="true" /><ArrowUpRight className="tool-card-v2__arrow" /></div>
-    <div><h3>{tool.title}</h3><p>{tool.description}</p></div>
+    <div className="tool-card-v2__body"><h3>{tool.title}</h3><p>{tool.description}</p></div>
     <div className="tool-card-v2__meta"><span>{tool.subtitle}</span><span>Open tool <ArrowUpRight /></span></div>
   </a>;
 }

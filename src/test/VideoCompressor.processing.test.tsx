@@ -39,10 +39,13 @@ describe('VideoCompressor processing state', () => {
     fireEvent.keyDown(commitSlider, { key: 'End' });
 
     await waitFor(() => {
-      expect(screen.getByText(/encoding video frames safely inside your browser/i)).toBeVisible();
+      expect(screen.getByText('ffmpeg')).toBeVisible();
     });
+    const statusChip = screen.getByRole('status');
+    expect(statusChip.style.width).toBe('396px');
+    expect(statusChip.style.minWidth).toBe('396px');
+    expect(screen.queryByRole('slider', { name: /start compression/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel processing/i })).toBeVisible();
     expect(container.querySelector('.image-workbench')).toHaveClass('is-processing');
-    expect(screen.getByRole('region', { name: /video processing status/i })).toBeVisible();
   });
 });

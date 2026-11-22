@@ -9,10 +9,33 @@
 
 import rubberbandWasmUrl from 'rubberband-wasm/dist/rubberband.wasm?url';
 import { RubberBandInterface, RubberBandOption } from 'rubberband-wasm';
+import {
+  markResourceBusy,
+  markResourceIdle,
+  registerManagedResource,
+  touchManagedResource,
+} from './resourceManager';
 
+const RUBBERBAND_RESOURCE_ID = 'rubberband-wasm';
 let rubberBandPromise: Promise<RubberBandInterface> | null = null;
+let rubberBandRegistered = false;
+
+export function releaseRubberBand(): void {
+  rubberBandPromise = null;
+}
 
 async function getRubberBand(): Promise<RubberBandInterface> {
+  if (!rubberBandRegistered) {
+    rubberBandRegistered = true;
+    registerManagedResource({
+      id: RUBBERBAND_RESOURCE_ID,
+      label: 'Rubber Band Audio DSP WASM',
+      idleTimeoutMs: 30_000,
+      release: releaseRubberBand,
+    });
+  }
+  touchManagedResource(RUBBERBAND_RESOURCE_ID);
+
   if (!rubberBandPromise) {
     rubberBandPromise = (async () => {
       const resp = await fetch(rubberbandWasmUrl);
@@ -115,7 +138,10 @@ export async function processPitchAndSpeed(
 
   const arrayBuffer = await file.arrayBuffer();
   const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+  let rb: RubberBandInterface | null = null;
+  let state: number | null = null;
 
+  markResourceBusy(RUBBERBAND_RESOURCE_ID);
   try {
     onProgress?.(10);
     const originalBuffer = await audioCtx.decodeAudioData(arrayBuffer);
@@ -125,7 +151,7 @@ export async function processPitchAndSpeed(
 
     onProgress?.(20);
 
-    const rb = await getRubberBand();
+    rb = await getRubberBand();
 
     const pitchScale = Math.pow(2, pitchSemitones / 12);
     const timeRatio = 1.0 / speedRatio;
@@ -136,7 +162,7 @@ export async function processPitchAndSpeed(
       RubberBandOption.RubberBandOptionPitchHighQuality  |
       RubberBandOption.RubberBandOptionEngineFiner;
 
-    const state = rb.rubberband_new(sampleRate, numChannels, rbOptions, timeRatio, pitchScale);
+    state = rb.rubberband_new(sampleRate, numChannels, rbOptions, timeRatio, pitchScale);
     rb.rubberband_set_expected_input_duration(state, totalSamples);
 
     onProgress?.(25);
@@ -215,8 +241,6 @@ export async function processPitchAndSpeed(
       return latency > 0 && latency < full.length ? full.slice(latency) : full;
     });
 
-    rb.rubberband_delete(state);
-
     onProgress?.(92);
 
     if (outputChannels[0].length === 0) {
@@ -246,6 +270,14 @@ export async function processPitchAndSpeed(
 
     return { url, blob: wavBlob, duration };
   } finally {
-    await audioCtx.close();
+    if (rb && state !== null) {
+      try {
+        rb.rubberband_delete(state);
+      } catch {
+        // Ignore WASM teardown failure
+      }
+    }
+    await audioCtx.close().catch(() => {});
+    markResourceIdle(RUBBERBAND_RESOURCE_ID);
   }
 }

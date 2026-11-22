@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, X, RefreshCw } from 'lucide-react';
 import { Button } from '../ui/button';
+import HoldButton from '../HoldButton';
 
 export interface ErrorBannerProps {
   message: string;
@@ -43,15 +44,25 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         )}
 
         {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="p-1 rounded-lg text-rose-300 hover:text-white hover:bg-rose-900/60 cursor-pointer transition-colors"
-            title="Dismiss notice"
+          <HoldButton
+            size="sm"
+            radius={6}
+            holdTime={400}
+            resetAfter={250}
+            backgroundColor="#2a1215"
+            fillColor="#ff4d4d"
+            textColor="#fda4af"
+            fillTextColor="#ffffff"
+            icon={<X className="w-3.5 h-3.5" />}
+            doneIcon={<X className="w-3.5 h-3.5" />}
+            doneLabel={null}
+            onHold={onDismiss}
+            title="Hold to dismiss notice"
             aria-label="Dismiss error notice"
+            className="!h-7 !w-7 !px-0"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            {null}
+          </HoldButton>
         )}
       </div>
     </div>

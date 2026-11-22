@@ -11,6 +11,7 @@ import {
   Layers
 } from 'lucide-react';
 import { Button } from '../ui/button';
+import HoldButton from '../HoldButton';
 
 export interface TrimSegment {
   id: string;
@@ -723,14 +724,25 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
                     </button>
 
                     {idx < segments.length - 1 && (
-                      <button
-                        type="button"
-                        onClick={() => mergeWithNext(idx)}
-                        className="p-1 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer transition-colors"
-                        title="Merge with next segment"
+                      <HoldButton
+                        size="sm"
+                        radius={4}
+                        holdTime={400}
+                        resetAfter={250}
+                        backgroundColor="#1b1c1b"
+                        fillColor="#ff4d4d"
+                        textColor="#a1a1aa"
+                        fillTextColor="#ffffff"
+                        icon={<Trash2 className="w-3 h-3" />}
+                        doneIcon={<Trash2 className="w-3 h-3" />}
+                        doneLabel={null}
+                        onHold={() => mergeWithNext(idx)}
+                        title="Hold to merge with next segment"
+                        aria-label="Merge with next segment"
+                        className="!h-6 !w-6 !px-0"
                       >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                        {null}
+                      </HoldButton>
                     )}
                   </div>
                 </div>

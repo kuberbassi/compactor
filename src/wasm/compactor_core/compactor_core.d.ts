@@ -2,6 +2,20 @@
 /* eslint-disable */
 
 /**
+ * Streaming multi-hash session (SHA-256 + SHA-1 + SHA-512) for multi-GB files in constant memory.
+ */
+export class WasmHasherSession {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Finalizes hashes and returns `"sha256|sha1|sha512|totalBytes"`.
+     */
+    finalize(): string;
+    constructor();
+    update(chunk: Uint8Array | number[]): void;
+}
+
+/**
  * Compresses PDF streams structurally and optionally strips Info/XMP metadata.
  */
 export function compressPdfStructural(bytes: Uint8Array | number[], remove_metadata: boolean): Uint8Array;
@@ -12,19 +26,35 @@ export function compressPdfStructural(bytes: Uint8Array | number[], remove_metad
 export function coreVersion(): string;
 
 /**
+ * Builds a ZIP archive from concatenated entry payloads, newline-separated names, and lengths.
+ */
+export function createZipBytes(names: string[], concatenated: Uint8Array | number[], lengths: Uint32Array | number[], level: number): Uint8Array;
+
+/**
+ * Crops margins off every page in a PDF by percentage.
+ */
+export function cropPdfMargins(bytes: Uint8Array | number[], margin_pct: number): Uint8Array;
+
+/**
  * Encodes straight RGBA8 pixels to JPEG with optional JFIF DPI metadata.
  */
 export function encodeJpeg(rgba: Uint8Array | number[], width: number, height: number, quality: number, dpi: number): Uint8Array;
 
 /**
- * Encodes straight RGBA8 pixels (e.g. `ImageData.data`) to an optimized PNG.
- *
- * * `effort`: 0 = fast, 1 = balanced, 2 = max (zopfli).
- * * `max_colors`: 0 = lossless, otherwise quantize to 2..=256 colours.
- * * `dither`: Floyd-Steinberg dithering when quantizing.
- * * `dpi`: 0 = omit `pHYs`, otherwise physical DPI metadata to embed.
+ * Encodes straight RGBA8 pixels to an optimized PNG.
  */
 export function encodePng(rgba: Uint8Array | number[], width: number, height: number, effort: number, max_colors: number, dither: boolean, dpi: number): Uint8Array;
+
+/**
+ * Extracts specific 0-based page indices from a PDF.
+ */
+export function extractPdfPages(bytes: Uint8Array | number[], indices_zero_based: Uint32Array | number[]): Uint8Array;
+
+/**
+ * Packed result of safe ZIP inspection (binary framed to avoid JSON allocation overhead).
+ * Binary layout: `[u32 count][for each entry: u32 nameLen, nameUtf8, u32 dataLen, dataBytes]`.
+ */
+export function inspectZipBytes(zip_bytes: Uint8Array | number[]): Uint8Array;
 
 /**
  * Merges a flat concatenated buffer of PDFs given their byte lengths.
@@ -42,27 +72,49 @@ export function pdfPageCount(bytes: Uint8Array | number[]): number;
 export function processImageBytes(input: Uint8Array | number[], quality: number, max_width: number, max_height: number, rotation: number, flip_h: boolean, flip_v: boolean, grayscale: boolean, dpi: number, downsample_by_dpi: boolean, format_mime: string): Uint8Array;
 
 /**
+ * Extended headless image pipeline with percentage cropping and document scan filters.
+ */
+export function processImageBytesV2(input: Uint8Array | number[], quality: number, max_width: number, max_height: number, rotation: number, flip_h: boolean, flip_v: boolean, grayscale: boolean, dpi: number, downsample_by_dpi: boolean, format_mime: string, crop_left_pct: number, crop_top_pct: number, crop_width_pct: number, crop_height_pct: number, scan_filter: string): Uint8Array;
+
+/**
  * Reorders, filters, and rotates pages in a PDF using paired `[pageNum1Based, rotDeltaDeg, ...]` commands.
  */
 export function reorganizePdfBytes(bytes: Uint8Array | number[], page_commands: Int32Array | number[]): Uint8Array;
+
+/**
+ * Rotates every page in a PDF by `degrees`.
+ */
+export function rotateAllPdfPages(bytes: Uint8Array | number[], degrees: number): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmhashersession_free: (a: number, b: number) => void;
     readonly compressPdfStructural: (a: number, b: number, c: number) => [number, number, number, number];
     readonly coreVersion: () => [number, number];
+    readonly createZipBytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly cropPdfMargins: (a: number, b: number, c: number) => [number, number, number, number];
     readonly encodeJpeg: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly encodePng: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly extractPdfPages: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly inspectZipBytes: (a: number, b: number) => [number, number, number, number];
     readonly mergePdfBytes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly pdfPageCount: (a: number, b: number) => [number, number, number];
     readonly processImageBytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number, number];
+    readonly processImageBytesV2: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number, number];
     readonly reorganizePdfBytes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly rotateAllPdfPages: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly wasmhashersession_finalize: (a: number) => [number, number, number, number];
+    readonly wasmhashersession_new: () => number;
+    readonly wasmhashersession_update: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __externref_table_dealloc: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

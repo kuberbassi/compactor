@@ -45,7 +45,7 @@ describe('PdfEditor workflow', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
-  it('loads a PDF, switches document mode, inserts an annotation, and exports it', async () => {
+  it('loads a PDF, switches ribbon to Redact, inserts a signature, and exports it', async () => {
     const onSaveSuccess = vi.fn();
     const onSelectTool = vi.fn();
     const file = new File(['pdf'], 'source.pdf', { type: 'application/pdf' });
@@ -53,8 +53,18 @@ describe('PdfEditor workflow', () => {
     render(<PdfEditor file={file} onSaveSuccess={onSaveSuccess} onSelectTool={onSelectTool} />);
 
     expect(await screen.findByText('Page 1 of 1')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /redact/i }));
-    expect(onSelectTool).toHaveBeenCalledWith('pdf-redact');
+
+    // Redact lives in the ribbon tabs (not mode switcher)
+    const redactTab = screen.getByRole('tab', { name: /^redact$/i });
+    fireEvent.click(redactTab);
+    expect(screen.getByRole('button', { name: /blackout/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /draw redact box/i })).toBeVisible();
+
+    // Top mode switcher navigates cleanly to Tools / Markdown
+    fireEvent.click(screen.getByRole('button', { name: /^tools$/i }));
+    expect(onSelectTool).toHaveBeenCalledWith('pdf-organize');
+
+    fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
     fireEvent.click(screen.getByRole('button', { name: /signature/i }));
     const download = screen.getByRole('button', { name: /download pdf/i });
     expect(download).toBeEnabled();
@@ -63,5 +73,54 @@ describe('PdfEditor workflow', () => {
     await waitFor(() => expect(onSaveSuccess).toHaveBeenCalledOnce());
     expect(await screen.findByText(/edited_source.pdf/i)).toBeVisible();
     expect(PDFDocument.load).toHaveBeenCalledOnce();
+  });
+
+  it('toggles Copy Text mode, Format & Style Figma color popover/typography, and bottom scope notch', async () => {
+    const file = new File(['pdf'], 'selectable.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: vi.fn(async () => new ArrayBuffer(8)) });
+    const { container } = render(<PdfEditor file={file} onSelectTool={vi.fn()} />);
+
+    expect(await screen.findByText('Page 1 of 1')).toBeVisible();
+
+    // Bottom center scope notch replaces inline Page 1 / All Pages in ribbon
+    const scopeGroup = screen.getByRole('group', { name: 'Insert target pages' });
+    expect(scopeGroup.className).toContain('pdf-editor__scope-notch');
+    const currentPageBtn = screen.getByRole('button', { name: 'Page 1' });
+    const allPagesBtn = screen.getByRole('button', { name: 'All Pages' });
+    expect(currentPageBtn).toHaveClass('whitespace-nowrap');
+    expect(allPagesBtn).toHaveClass('whitespace-nowrap');
+
+    const copyBtn = screen.getByRole('button', { name: /copy text/i });
+    fireEvent.click(copyBtn);
+
+    expect(container.querySelector('.pdf-editor__fabric-layer')).toHaveClass('is-copy-text');
+    expect(container.querySelector('.pdf-editor__text-layer')).toHaveClass('is-copy-text');
+
+    fireEvent.click(screen.getByRole('tab', { name: /format & style/i }));
+    expect(screen.getByRole('button', { name: /bold/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /italic/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /underline/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /strikethrough/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /align justify/i })).toBeVisible();
+
+    // Figma-style Fill color popover opens with transparent checkerboard swatch and hex input
+    fireEvent.click(screen.getByRole('button', { name: /fill color/i }));
+    expect(screen.getByRole('dialog', { name: /fill color menu/i })).toBeVisible();
+    const transparentSwatch = screen.getByRole('button', { name: 'Transparent' });
+    expect(transparentSwatch).toHaveClass('checker-swatch');
+    const hexInput = screen.getByRole('textbox', { name: 'Fill hex color' });
+    fireEvent.change(hexInput, { target: { value: '#22c55e' } });
+    fireEvent.keyDown(hexInput, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: /fill color/i })).toHaveTextContent('#22C55E');
+    fireEvent.click(transparentSwatch);
+    expect(screen.getByRole('button', { name: /fill color/i })).toHaveTextContent(/clear/i);
+
+    // View tab uses dropdown Zoom (no Show Layers button)
+    fireEvent.click(screen.getByRole('tab', { name: /^view$/i }));
+    expect(screen.queryByRole('button', { name: /show layers/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
+    fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));
+    expect(screen.getByRole('button', { name: /download pdf/i })).toBeEnabled();
   });
 });

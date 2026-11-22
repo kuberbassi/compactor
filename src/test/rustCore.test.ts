@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -10,8 +11,16 @@ import {
   compressPdfStructuralWithRust,
   mergePdfsWithRust,
   reorganizePdfWithRust,
+  pdfPageCountWithRust,
+  rotateAllPdfPagesWithRust,
+  extractPdfPagesWithRust,
+  cropPdfMarginsWithRust,
+  computeFileHashesWithRust,
+  createZipWithRust,
+  inspectZipWithRust,
   resetRustCoreForTests,
 } from '../utils/rustCore';
+import { buildHardwareVideoEncoderArgs } from '../utils/desktopBridge';
 
 describe('compactor-core Rust WASM engine', () => {
   beforeEach(() => {
@@ -42,7 +51,7 @@ describe('compactor-core Rust WASM engine', () => {
     const mod = await import('../wasm/compactor_core/compactor_core');
     mod.initSync({ module: wasmBytes });
 
-    expect(mod.coreVersion()).toBe('0.1.0');
+    expect(mod.coreVersion()).toBe('0.2.0');
 
     // Create a 32x32 textured RGBA buffer
     const width = 32;
@@ -99,6 +108,22 @@ describe('compactor-core Rust WASM engine', () => {
     expect(transformed).not.toBeNull();
     expect(Array.from(transformed!.slice(0, 2))).toEqual([0xff, 0xd8]);
     expect((transformed![14] << 8) | transformed![15]).toBe(150);
+
+    // Extended V2 pipeline with percentage crop & document scan filter
+    const croppedScan = await processImageBytesWithRust(srcPngBytes, {
+      quality: 85,
+      cropLeftPct: 10,
+      cropTopPct: 10,
+      cropWidthPct: 50,
+      cropHeightPct: 50,
+      scanFilter: 'smart-scan',
+      formatMime: 'image/png',
+    });
+    expect(croppedScan).not.toBeNull();
+    expect(Array.from(croppedScan!.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const view = new DataView(croppedScan!.buffer, croppedScan!.byteOffset, croppedScan!.byteLength);
+    expect(view.getUint32(16, false)).toBe(16);
+    expect(view.getUint32(20, false)).toBe(16);
   });
 
   it('merges, compresses, and reorganizes PDFs via Rust lopdf WASM', async () => {
@@ -132,6 +157,94 @@ describe('compactor-core Rust WASM engine', () => {
     ]);
     expect(reorganizedBlob).not.toBeNull();
     const reorgBytes = new Uint8Array(await reorganizedBlob!.arrayBuffer());
-    expect(mod.pdfPageCount(reorgBytes)).toBe(2);
+    expect(await pdfPageCountWithRust(reorgBytes)).toBe(2);
+
+    const rotatedBlob = await rotateAllPdfPagesWithRust(compressedBytes, 90);
+    expect(rotatedBlob).not.toBeNull();
+    const rotatedBytes = new Uint8Array(await rotatedBlob!.arrayBuffer());
+    expect(await pdfPageCountWithRust(rotatedBytes)).toBe(5);
+    const rotatedDoc = await PDFDocument.load(rotatedBytes);
+    expect(rotatedDoc.getPages().map((p) => p.getRotation().angle)).toEqual([90, 90, 90, 90, 90]);
+
+    const extractedBlob = await extractPdfPagesWithRust(compressedBytes, [0, 2, 4]);
+    expect(extractedBlob).not.toBeNull();
+    expect(await pdfPageCountWithRust(new Uint8Array(await extractedBlob!.arrayBuffer()))).toBe(3);
+
+    const croppedBlob = await cropPdfMarginsWithRust(compressedBytes, 10);
+    expect(croppedBlob).not.toBeNull();
+    const croppedDoc = await PDFDocument.load(await croppedBlob!.arrayBuffer());
+    const box = croppedDoc.getPage(0).getCropBox();
+    expect(box.x).toBeCloseTo(20, 1);
+    expect(box.y).toBeCloseTo(30, 1);
+    expect(box.width).toBeCloseTo(160, 1);
+    expect(box.height).toBeCloseTo(240, 1);
+  });
+
+  it('streams hashes and builds/inspects safe ZIP archives in Rust WASM', async () => {
+    const wasmPath = resolve(process.cwd(), 'src/wasm/compactor_core/compactor_core_bg.wasm');
+    const mod = await import('../wasm/compactor_core/compactor_core');
+    mod.initSync({ module: readFileSync(wasmPath) });
+
+    const sampleText = 'Compactor Rust multi-hash verification payload!';
+    const payload = new TextEncoder().encode(sampleText);
+
+    const hashFromArray = await computeFileHashesWithRust(payload);
+    expect(hashFromArray).not.toBeNull();
+    expect(hashFromArray!.size).toBe(payload.byteLength);
+    expect(hashFromArray!.sha256).toBe(createHash('sha256').update(payload).digest('hex'));
+    expect(hashFromArray!.sha1).toBe(createHash('sha1').update(payload).digest('hex'));
+    expect(hashFromArray!.sha512).toBe(createHash('sha512').update(payload).digest('hex'));
+
+    const hashFromBlob = await computeFileHashesWithRust(new Blob([payload]));
+    expect(hashFromBlob).toEqual(hashFromArray);
+
+    const zipBlob = await createZipWithRust(
+      [
+        { name: '../../evil/secret.txt', bytes: new TextEncoder().encode('hello') },
+        { name: 'nested/data.txt', bytes: new TextEncoder().encode('world') },
+      ],
+      6,
+    );
+    expect(zipBlob).not.toBeNull();
+    const zipBytes = new Uint8Array(await zipBlob!.arrayBuffer());
+    const inspected = await inspectZipWithRust(zipBytes);
+    expect(inspected).not.toBeNull();
+    expect(inspected!.map((e) => e.name)).toEqual(['evil/secret.txt', 'nested/data.txt']);
+    expect(new TextDecoder().decode(inspected![0].data)).toBe('hello');
+    expect(new TextDecoder().decode(inspected![1].data)).toBe('world');
+  });
+
+  it('selects optimal local hardware GPU encoder with CPU fallback plan', () => {
+    const baseCaps = {
+      isDesktop: true,
+      engineVersion: '0.2.0',
+      hasFfmpeg: true,
+      hasFfprobe: true,
+      hasLibreOffice: false,
+      cpuThreads: 16,
+    };
+
+    const nvencPlan = buildHardwareVideoEncoderArgs(
+      { ...baseCaps, hwVideoEncoders: ['h264_nvenc', 'h264_qsv'] },
+      { format: 'mp4', crf: 24, preset: 'veryfast' },
+    );
+    expect(nvencPlan.encoderName).toBe('h264_nvenc');
+    expect(nvencPlan.videoArgs).toContain('h264_nvenc');
+    expect(nvencPlan.fallbackVideoArgs).toContain('libx264');
+    expect(nvencPlan.fallbackVideoArgs).toContain('-threads');
+
+    const cpuPlan = buildHardwareVideoEncoderArgs(
+      { ...baseCaps, hwVideoEncoders: [] },
+      { format: 'mp4', crf: 24 },
+    );
+    expect(cpuPlan.encoderName).toBe('libx264');
+    expect(cpuPlan.videoArgs).toContain('libx264');
+
+    const vp9Plan = buildHardwareVideoEncoderArgs(
+      { ...baseCaps, hwVideoEncoders: ['h264_nvenc'] },
+      { format: 'webm', crf: 30, videoBitrateKbps: 900 },
+    );
+    expect(vp9Plan.encoderName).toBe('libvpx-vp9');
+    expect(vp9Plan.videoArgs).toContain('-row-mt');
   });
 });

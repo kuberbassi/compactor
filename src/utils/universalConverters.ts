@@ -129,69 +129,72 @@ export const canvasToIco = (canvas: HTMLCanvasElement, size = 256): Blob => {
 export const audioFileToWav = async (file: File): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
   const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-  const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-  
-  const numOfChan = audioBuffer.numberOfChannels;
-  const length = audioBuffer.length * numOfChan * 2 + 44;
-  const outBuffer = new ArrayBuffer(length);
-  const view = new DataView(outBuffer);
-  
-  const channels: Float32Array[] = [];
-  const sampleRate = audioBuffer.sampleRate;
-  let offset = 0;
-  let pos = 0;
-  
-  function writeString(str: string) {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(pos++, str.charCodeAt(i));
+  try {
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+    const numOfChan = audioBuffer.numberOfChannels;
+    const length = audioBuffer.length * numOfChan * 2 + 44;
+    const outBuffer = new ArrayBuffer(length);
+    const view = new DataView(outBuffer);
+
+    const channels: Float32Array[] = [];
+    const sampleRate = audioBuffer.sampleRate;
+    let offset = 0;
+    let pos = 0;
+
+    function writeString(str: string) {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(pos++, str.charCodeAt(i));
+      }
     }
-  }
-  
-  function setUint16(data: number) {
-    view.setUint16(pos, data, true);
-    pos += 2;
-  }
-  
-  function setUint32(data: number) {
-    view.setUint32(pos, data, true);
-    pos += 4;
-  }
-  
-  // RIFF chunk descriptor
-  writeString('RIFF');
-  setUint32(length - 8);
-  writeString('WAVE');
-  
-  // FMT sub-chunk
-  writeString('fmt ');
-  setUint32(16); // Subchunk1Size (16 for PCM)
-  setUint16(1);  // AudioFormat (1 for PCM)
-  setUint16(numOfChan);
-  setUint32(sampleRate);
-  setUint32(sampleRate * 2 * numOfChan); // ByteRate
-  setUint16(numOfChan * 2);              // BlockAlign
-  setUint16(16);                         // BitsPerSample
-  
-  // Data sub-chunk
-  writeString('data');
-  setUint32(length - pos - 4);
-  
-  for (let i = 0; i < audioBuffer.numberOfChannels; i++) {
-    channels.push(audioBuffer.getChannelData(i));
-  }
-  
-  while (offset < audioBuffer.length) {
-    for (let i = 0; i < numOfChan; i++) {
-      let sample = Math.max(-1, Math.min(1, channels[i][offset]));
-      sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0;
-      view.setInt16(pos, sample, true);
+
+    function setUint16(data: number) {
+      view.setUint16(pos, data, true);
       pos += 2;
     }
-    offset++;
+
+    function setUint32(data: number) {
+      view.setUint32(pos, data, true);
+      pos += 4;
+    }
+
+    // RIFF chunk descriptor
+    writeString('RIFF');
+    setUint32(length - 8);
+    writeString('WAVE');
+
+    // FMT sub-chunk
+    writeString('fmt ');
+    setUint32(16); // Subchunk1Size (16 for PCM)
+    setUint16(1);  // AudioFormat (1 for PCM)
+    setUint16(numOfChan);
+    setUint32(sampleRate);
+    setUint32(sampleRate * 2 * numOfChan); // ByteRate
+    setUint16(numOfChan * 2);              // BlockAlign
+    setUint16(16);                         // BitsPerSample
+
+    // Data sub-chunk
+    writeString('data');
+    setUint32(length - pos - 4);
+
+    for (let i = 0; i < audioBuffer.numberOfChannels; i++) {
+      channels.push(audioBuffer.getChannelData(i));
+    }
+
+    while (offset < audioBuffer.length) {
+      for (let i = 0; i < numOfChan; i++) {
+        let sample = Math.max(-1, Math.min(1, channels[i][offset]));
+        sample = (0.5 + sample < 0 ? sample * 32768 : sample * 32767) | 0;
+        view.setInt16(pos, sample, true);
+        pos += 2;
+      }
+      offset++;
+    }
+
+    return new Blob([outBuffer], { type: 'audio/wav' });
+  } finally {
+    await audioCtx.close().catch(() => {});
   }
-  
-  audioCtx.close();
-  return new Blob([outBuffer], { type: 'audio/wav' });
 };
 
 /**

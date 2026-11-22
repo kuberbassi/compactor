@@ -124,7 +124,11 @@ export const compressVideo = async (
   onLog: (msg: string) => void,
   onProgress: (p: number) => void
 ): Promise<VideoCompressResult> => {
-  const { getDesktopCapabilities, runFfmpegWithDesktop } = await import('../desktopBridge');
+  const {
+    buildHardwareVideoEncoderArgs,
+    getDesktopCapabilities,
+    runFfmpegWithDesktop,
+  } = await import('../desktopBridge');
   const desktopCaps = await getDesktopCapabilities();
 
   const WASM_SAFE_BYTES = 1.9 * 1024 * 1024 * 1024;
@@ -144,28 +148,30 @@ export const compressVideo = async (
   const intermediateOutputNames: string[] = [];
 
   // Native desktop streaming fast-path: skips FFmpeg.wasm & fetchFile() completely (supports 3GB+ videos)
-  if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg && !options.watermark) {
-    const duration = options.duration && options.duration > 0 ? options.duration : 600;
-    const activeIntervals = getActiveIntervals(duration, options.segments, options.compileMode);
-    if (activeIntervals.length === 0) {
-      throw new Error('No portions selected to keep. Adjust your trim settings.');
-    }
-
+  const earlyDuration = options.duration && options.duration > 0 ? options.duration : 600;
+  const earlyActiveIntervals = getActiveIntervals(earlyDuration, options.segments, options.compileMode);
+  if (
+    desktopCaps.isDesktop &&
+    desktopCaps.hasFfmpeg &&
+    !options.watermark &&
+    earlyActiveIntervals.length === 1
+  ) {
+    const duration = earlyDuration;
+    const activeIntervals = earlyActiveIntervals;
+    const effectiveDurationSecs = activeIntervals.reduce((acc, curr) => acc + (curr.end - curr.start), 0);
     const totalBitrateBps = duration > 0 ? (file.size * 8) / duration : 2000000;
     const audioBps = options.removeAudio ? 0 : 96000;
     const originalVideoBitrateKbps = Math.max(100, Math.round((totalBitrateBps - audioBps) / 1000));
-    const args: string[] = ['-fflags', '+genpts'];
+    const prefixArgs: string[] = ['-fflags', '+genpts'];
 
     if (activeIntervals.length === 1) {
       const { start, end } = activeIntervals[0];
-      args.push(
+      prefixArgs.push(
         '-i', inputName,
         '-ss', start.toString(),
         '-t', Math.max(0.001, end - start).toString(),
         '-avoid_negative_ts', 'make_zero'
       );
-    } else {
-      args.push('-i', inputName);
     }
 
     const isAudio = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
@@ -174,6 +180,9 @@ export const compressVideo = async (
       : isAudio
         ? `audio/${options.format === 'mp3' ? 'mpeg' : options.format}`
         : `video/${options.format}`;
+
+    const args: string[] = [...prefixArgs];
+    let fallbackArgs: string[] | undefined;
 
     if (options.format === 'gif') {
       const gifFrameRate = Math.min(30, Math.max(5, options.frameRate || 15));
@@ -188,22 +197,34 @@ export const compressVideo = async (
       const tf = buildVideoTransformFilters(options);
       if (tf.length > 0) args.push('-vf', tf.join(','));
       const effectiveCrf = Math.min(42, Math.max(18, options.crf));
-      if (options.format === 'mp4') {
-        args.push('-vcodec', 'libx264', '-crf', effectiveCrf.toString(), '-preset', options.preset || 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart');
-      } else if (options.format === 'webm') {
-        args.push('-vcodec', 'libvpx-vp9', '-crf', effectiveCrf.toString(), '-b:v', `${originalVideoBitrateKbps}k`);
-      } else {
-        args.push('-vcodec', 'libx264', '-crf', effectiveCrf.toString(), '-preset', options.preset || 'veryfast', '-pix_fmt', 'yuv420p');
+      const hwPlan = buildHardwareVideoEncoderArgs(desktopCaps, {
+        format: options.format,
+        crf: effectiveCrf,
+        preset: options.preset || 'veryfast',
+        videoBitrateKbps: originalVideoBitrateKbps,
+      });
+      const tailArgs: string[] = [];
+      if (options.removeAudio) tailArgs.push('-an');
+      else tailArgs.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k');
+      if (options.removeMetadata) tailArgs.push('-map_metadata', '-1');
+      tailArgs.push('-y', outputName);
+
+      if (hwPlan.encoderName !== 'libx264' && hwPlan.encoderName !== 'libvpx-vp9') {
+        fallbackArgs = [...args, ...hwPlan.fallbackVideoArgs, ...tailArgs];
       }
-      if (options.removeAudio) args.push('-an');
-      else args.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k');
+      args.push(...hwPlan.videoArgs, ...tailArgs);
     }
 
-    if (options.removeMetadata) args.push('-map_metadata', '-1');
-    args.push('-y', outputName);
+    if (options.format === 'gif' || isAudio) {
+      if (options.removeMetadata) args.push('-map_metadata', '-1');
+      args.push('-y', outputName);
+    }
 
     onLog(`Streaming ${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB video to native desktop FFmpeg...`);
-    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress);
+    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress, {
+      fallbackArgs,
+      durationSecs: effectiveDurationSecs > 0 ? effectiveDurationSecs : duration,
+    });
     if (nativeBlob) {
       const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
       return {
@@ -437,9 +458,11 @@ export const compressVideo = async (
       ? `audio/${options.format === 'mp3' ? 'mpeg' : options.format}`
       : `video/${options.format}`;
 
-  if (!watermarkName) {
-    const { runFfmpegWithDesktop } = await import('../desktopBridge');
-    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType);
+  if (!watermarkName && desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+    const effectiveDurationSecs = activeIntervals.reduce((acc, curr) => acc + (curr.end - curr.start), 0);
+    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress, {
+      durationSecs: effectiveDurationSecs > 0 ? effectiveDurationSecs : duration,
+    });
     if (nativeBlob) {
       onLog('Processed with native desktop FFmpeg');
       const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
@@ -649,29 +672,100 @@ export const transcodeFormatLossless = async (
   onLog: (msg: string) => void,
   onProgress: (p: number) => void
 ): Promise<{ blob: Blob; url: string; name: string }> => {
-  const ffmpeg = await getFFmpeg(onLog, onProgress);
   const inputExt = file.name.split('.').pop()?.toLowerCase() || 'mp4';
   const inputName = `input_transcode.${inputExt}`;
   const outputName = `output_transcode.${targetFormat}`;
 
-  await ffmpeg.writeFile(inputName, await fetchFile(file));
+  let mimeType = `video/${targetFormat}`;
+  if (targetFormat === 'mp3') mimeType = 'audio/mpeg';
+  else if (['wav', 'aac', 'ogg', 'flac', 'opus', 'm4a'].includes(targetFormat)) mimeType = `audio/${targetFormat}`;
+  else if (targetFormat === 'mov') mimeType = 'video/quicktime';
+  else if (targetFormat === 'mkv') mimeType = 'video/x-matroska';
 
-  // Try fast copy remux first (no quality loss, <1 second execution)
-  let success = false;
   const copyArgs = ['-i', inputName];
-
   if (targetFormat === 'mp4') {
-    // Copy video and transcode audio to aac (since standard mp4 doesn't support Opus/vorbis audio tracks natively)
     copyArgs.push('-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k');
   } else if (targetFormat === 'mp3') {
-    copyArgs.push('-vn', '-c:a', 'libmp3lame', '-q:a', '0', '-ar', '44100'); // highest quality VBR mp3 at standard 44.1kHz
+    copyArgs.push('-vn', '-c:a', 'libmp3lame', '-q:a', '0', '-ar', '44100');
   } else if (targetFormat === 'wav') {
-    copyArgs.push('-vn', '-c:a', 'pcm_s16le', '-ar', '44100'); // lossless WAV PCM
+    copyArgs.push('-vn', '-c:a', 'pcm_s16le', '-ar', '44100');
   } else {
     copyArgs.push('-c', 'copy');
   }
   copyArgs.push(outputName);
 
+  const buildFallbackArgs = (videoArgsOverride?: string[]) => {
+    const fb = ['-i', inputName];
+    if (['mp4', 'mov', 'mkv', 'avi'].includes(targetFormat)) {
+      if (videoArgsOverride) {
+        fb.push(...videoArgsOverride, '-c:a', 'aac', '-b:a', '192k');
+      } else {
+        fb.push('-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-c:a', 'aac', '-b:a', '192k');
+      }
+    } else if (['mpeg', 'mpg', 'vob', 'ts', 'm2ts'].includes(targetFormat)) {
+      fb.push('-c:v', 'mpeg2video', '-q:v', '2', '-c:a', 'mp2', '-b:a', '192k');
+    } else if (targetFormat === 'gif') {
+      fb.push('-vf', 'fps=15,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse');
+    } else if (targetFormat === 'webm') {
+      fb.push('-threads', '0', '-c:v', 'libvpx-vp9', '-crf', '20', '-b:v', '0', '-row-mt', '1', '-c:a', 'libopus');
+    } else if (targetFormat === 'mp3') {
+      fb.push('-vn', '-c:a', 'libmp3lame', '-q:a', '0', '-ar', '44100', '-af', 'aresample=async=1:first_pts=0');
+    } else if (targetFormat === 'wav') {
+      fb.push('-vn', '-c:a', 'pcm_s16le', '-ar', '44100');
+    } else if (targetFormat === 'aac') {
+      fb.push('-vn', '-c:a', 'aac', '-b:a', '256k', '-ar', '44100');
+    } else if (targetFormat === 'flac') {
+      fb.push('-vn', '-c:a', 'flac');
+    } else if (targetFormat === 'ogg' || targetFormat === 'opus') {
+      fb.push('-vn', '-c:a', 'libopus', '-b:a', '160k');
+    } else {
+      fb.push('-c', 'copy');
+    }
+    fb.push('-y', outputName);
+    return fb;
+  };
+
+  const {
+    buildHardwareVideoEncoderArgs,
+    getDesktopCapabilities,
+    runFfmpegWithDesktop,
+  } = await import('../desktopBridge');
+  const desktopCaps = await getDesktopCapabilities();
+  if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+    const hwPlan = buildHardwareVideoEncoderArgs(desktopCaps, {
+      format: targetFormat,
+      crf: 18,
+      preset: 'fast',
+    });
+    const desktopCopyArgs = [...copyArgs.slice(0, -1), '-y', outputName];
+    const desktopFallback = buildFallbackArgs(
+      ['mp4', 'mov', 'mkv', 'avi'].includes(targetFormat) ? hwPlan.videoArgs : undefined,
+    );
+    onLog(`Running native desktop transcode to ${targetFormat.toUpperCase()}...`);
+    const nativeBlob = await runFfmpegWithDesktop(
+      file,
+      inputName,
+      outputName,
+      desktopCopyArgs,
+      mimeType,
+      onProgress,
+      { fallbackArgs: desktopFallback },
+    );
+    if (nativeBlob) {
+      const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+      return {
+        blob: nativeBlob,
+        url: URL.createObjectURL(nativeBlob),
+        name: `${originalNameWithoutExt}_converted.${targetFormat}`,
+      };
+    }
+  }
+
+  const ffmpeg = await getFFmpeg(onLog, onProgress);
+  await ffmpeg.writeFile(inputName, await fetchFile(file));
+
+  // Try fast copy remux first (no quality loss, <1 second execution)
+  let success = false;
   try {
     onLog(`Attempting lossless copy-transcode to ${targetFormat.toUpperCase()}...`);
     await ffmpeg.exec(copyArgs);
@@ -681,44 +775,13 @@ export const transcodeFormatLossless = async (
   }
 
   if (!success) {
-    // Lossless / highest quality fallback encoding arguments
-    const fallbackArgs = ['-i', inputName];
-    if (['mp4', 'mov', 'mkv', 'avi'].includes(targetFormat)) {
-      fallbackArgs.push('-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-c:a', 'aac', '-b:a', '192k');
-    } else if (['mpeg', 'mpg', 'vob', 'ts', 'm2ts'].includes(targetFormat)) {
-      fallbackArgs.push('-c:v', 'mpeg2video', '-q:v', '2', '-c:a', 'mp2', '-b:a', '192k');
-    } else if (targetFormat === 'gif') {
-      fallbackArgs.push('-vf', 'fps=15,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse');
-    } else if (targetFormat === 'webm') {
-      fallbackArgs.push('-c:v', 'libvpx-vp9', '-crf', '20', '-b:v', '0', '-c:a', 'libopus');
-    } else if (targetFormat === 'mp3') {
-      fallbackArgs.push('-vn', '-c:a', 'libmp3lame', '-q:a', '0', '-ar', '44100', '-af', 'aresample=async=1:first_pts=0');
-    } else if (targetFormat === 'wav') {
-      fallbackArgs.push('-vn', '-c:a', 'pcm_s16le', '-ar', '44100');
-    } else if (targetFormat === 'aac') {
-      fallbackArgs.push('-vn', '-c:a', 'aac', '-b:a', '256k', '-ar', '44100');
-    } else if (targetFormat === 'flac') {
-      fallbackArgs.push('-vn', '-c:a', 'flac');
-    } else if (targetFormat === 'ogg' || targetFormat === 'opus') {
-      fallbackArgs.push('-vn', '-c:a', 'libopus', '-b:a', '160k');
-    } else {
-      // standard fallback
-      fallbackArgs.push('-c', 'copy');
-    }
-    fallbackArgs.push(outputName);
-    
-    await ffmpeg.exec(fallbackArgs);
+    const fallbackArgs = buildFallbackArgs();
+    await ffmpeg.exec(fallbackArgs.filter((a) => a !== '-y'));
   }
 
   const data = await ffmpeg.readFile(outputName);
   await ffmpeg.deleteFile(inputName);
   await ffmpeg.deleteFile(outputName);
-
-  let mimeType = `video/${targetFormat}`;
-  if (targetFormat === 'mp3') mimeType = 'audio/mpeg';
-  else if (['wav', 'aac', 'ogg', 'flac', 'opus', 'm4a'].includes(targetFormat)) mimeType = `audio/${targetFormat}`;
-  else if (targetFormat === 'mov') mimeType = 'video/quicktime';
-  else if (targetFormat === 'mkv') mimeType = 'video/x-matroska';
 
   const blob = new Blob([data as any], { type: mimeType });
   const url = URL.createObjectURL(blob);

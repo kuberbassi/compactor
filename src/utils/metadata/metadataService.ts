@@ -1,5 +1,8 @@
 import { fetchFile } from '@ffmpeg/util';
 import { getFFmpeg } from '../ffmpeg/core';
+import { getDesktopCapabilities, runFfmpegWithDesktop } from '../desktopBridge';
+import { getBrowserVideoProcessingLimitBytes } from '../mediaFiles';
+import { extractBoundedMediaProbeBytes } from './largeFileProbe';
 import type {
   MetadataReadResult,
   FriendlyMetadataValues,
@@ -55,9 +58,10 @@ export const readAnyMetadata = async (
     };
   }
 
-  // Audio / Video media probed via FFmpeg
+  // Audio / Video media probed via FFmpeg (using bounded header slicing for multi-GB files)
   if (capabilities.readEngine === 'ffmpeg') {
-    onLog('Initializing media container probe...');
+    onLog(file.size > 64 * 1024 * 1024 ? 'Probing large media headers without loading payload...' : 'Initializing media container probe...');
+    const { bytes: probeBytes, isBoundedSlice } = await extractBoundedMediaProbeBytes(file, containerFormat);
     const ffmpeg = await getFFmpeg(onLog);
     const inputExt = containerFormat || 'mp3';
     const inputName = createJobName('meta_probe_in', inputExt);
@@ -71,7 +75,7 @@ export const readAnyMetadata = async (
     ffmpeg.on('log', logListener);
 
     try {
-      await ffmpeg.writeFile(inputName, await fetchFile(file));
+      await ffmpeg.writeFile(inputName, probeBytes);
 
       try {
         await ffmpeg.exec(['-i', inputName]);
@@ -90,7 +94,7 @@ export const readAnyMetadata = async (
       let coverBlob: Blob | null = null;
 
       // Extract cover art if audio format with potential artwork
-      if (capabilities.canEditCoverArt) {
+      if (capabilities.canEditCoverArt && !isBoundedSlice) {
         try {
           onLog('Inspecting file for embedded album artwork...');
           const exitCode = await ffmpeg.exec([
@@ -173,56 +177,34 @@ export const writeAnyMetadata = async (
     return await writeJpegMetadata(file, updates);
   }
 
-  // Audio / Video via FFmpeg
+  // Audio / Video via FFmpeg (desktop chunked native pipeline for multi-GB support, WASM fallback)
   if (capabilities.writeEngine === 'ffmpeg') {
-    const ffmpeg = await getFFmpeg(onLog, onProgress);
     const containerFormat = getFormatKey(file.name);
     const inputName = createJobName('meta_write_in', containerFormat);
     const outputName = createJobName('meta_write_out', containerFormat);
-    let coverName = '';
+    const originalNameWithoutExt = file.name.lastIndexOf('.') >= 0
+      ? file.name.substring(0, file.name.lastIndexOf('.'))
+      : file.name;
+    const newName = `${originalNameWithoutExt}_tagged.${containerFormat}`;
 
-    try {
-      await ffmpeg.writeFile(inputName, await fetchFile(file));
-
-      const args = ['-i', inputName];
-
-      if (capabilities.canEditCoverArt && newCoverBlob instanceof Blob) {
-        coverName = createJobName('meta_write_cover', 'jpg');
-        await ffmpeg.writeFile(coverName, await fetchFile(newCoverBlob));
-        args.push('-i', coverName);
-        args.push(
-          '-map',
-          '0:a',
-          '-map',
-          '1:0',
-          '-c',
-          'copy',
-          '-disposition:v:0',
-          'attached_pic'
-        );
+    const buildMetadataArgs = (coverFileName?: string): string[] => {
+      const metaArgs: string[] = ['-i', inputName];
+      if (coverFileName) {
+        metaArgs.push('-i', coverFileName, '-map', '0:a', '-map', '1:0', '-c', 'copy', '-disposition:v:0', 'attached_pic');
         if (containerFormat === 'mp3') {
-          args.push(
-            '-metadata:s:v',
-            'title=Album cover',
-            '-metadata:s:v',
-            'comment=Cover (front)'
-          );
+          metaArgs.push('-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)');
         }
       } else if (capabilities.canEditCoverArt && newCoverBlob === null) {
-        // Strip attached cover stream while preserving audio
-        args.push('-map', '0:a', '-c', 'copy');
+        metaArgs.push('-map', '0:a', '-c', 'copy');
       } else {
-        // Keep all streams
-        args.push('-map', '0', '-c', 'copy');
+        metaArgs.push('-map', '0', '-c', 'copy');
       }
 
-      // Authoritative tag mapping
       const addMeta = (field: string, val?: string) => {
         if (val !== undefined) {
-          args.push('-metadata', `${field}=${val}`);
-          // Also set stream-level metadata for OGG/OPUS where container tags get discarded
+          metaArgs.push('-metadata', `${field}=${val}`);
           if (['ogg', 'opus'].includes(containerFormat)) {
-            args.push(`-metadata:s:a:0`, `${field}=${val}`);
+            metaArgs.push('-metadata:s:a:0', `${field}=${val}`);
           }
         }
       };
@@ -244,12 +226,51 @@ export const writeAnyMetadata = async (
       }
       if (updates.copyright !== undefined) addMeta('copyright', updates.copyright);
       if (updates.track !== undefined) addMeta('track', updates.track);
-
       if (containerFormat === 'mp3') {
-        args.push('-id3v2_version', '3', '-write_id3v1', '1');
+        metaArgs.push('-id3v2_version', '3', '-write_id3v1', '1');
+      }
+      metaArgs.push('-y', outputName);
+      return metaArgs;
+    };
+
+    const canUseDesktopDirect = !(capabilities.canEditCoverArt && newCoverBlob instanceof Blob);
+    if (canUseDesktopDirect) {
+      const desktopCaps = await getDesktopCapabilities();
+      if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+        onLog('Writing metadata tags via native desktop FFmpeg stream copy...');
+        const desktopBlob = await runFfmpegWithDesktop(
+          file,
+          inputName,
+          outputName,
+          buildMetadataArgs(),
+          file.type || 'application/octet-stream',
+          onProgress,
+        );
+        if (desktopBlob) {
+          return { blob: desktopBlob, url: URL.createObjectURL(desktopBlob), name: newName };
+        }
+      }
+    }
+
+    const browserLimit = getBrowserVideoProcessingLimitBytes();
+    if (file.size > browserLimit) {
+      throw new Error(
+        `Saving metadata changes in-browser supports files up to ${Math.round(browserLimit / (1024 * 1024))} MB; metadata inspection works for any file size.`,
+      );
+    }
+
+    const ffmpeg = await getFFmpeg(onLog, onProgress);
+    let coverName = '';
+
+    try {
+      await ffmpeg.writeFile(inputName, await fetchFile(file));
+
+      if (capabilities.canEditCoverArt && newCoverBlob instanceof Blob) {
+        coverName = createJobName('meta_write_cover', 'jpg');
+        await ffmpeg.writeFile(coverName, await fetchFile(newCoverBlob));
       }
 
-      args.push('-y', outputName);
+      const args = buildMetadataArgs(coverName || undefined);
 
       onLog(`Writing metadata tags via FFmpeg stream copy...`);
       const exitCode = await ffmpeg.exec(args);
@@ -302,41 +323,64 @@ export const stripAnyMetadata = async (
     return await stripJpegMetadata(file);
   }
 
-  // Audio / Video via FFmpeg
+  // Audio / Video via FFmpeg (desktop chunked native pipeline for multi-GB support, WASM fallback)
   if (capabilities.writeEngine === 'ffmpeg') {
-    const ffmpeg = await getFFmpeg(onLog, onProgress);
     const containerFormat = getFormatKey(file.name);
     const inputName = createJobName('meta_strip_in', containerFormat);
     const outputName = createJobName('meta_strip_out', containerFormat);
+    const originalNameWithoutExt = file.name.lastIndexOf('.') >= 0
+      ? file.name.substring(0, file.name.lastIndexOf('.'))
+      : file.name;
+    const newName = `${originalNameWithoutExt}_clean.${containerFormat}`;
+
+    const args = ['-i', inputName];
+    if (capabilities.canEditCoverArt) {
+      args.push('-map', '0:a');
+    } else {
+      args.push('-map', '0');
+    }
+    args.push(
+      '-map_metadata',
+      '-1',
+      '-map_metadata:s',
+      '-1',
+      '-map_chapters',
+      '-1',
+      '-fflags',
+      '+bitexact',
+      '-c',
+      'copy',
+      '-y',
+      outputName,
+    );
+
+    const desktopCaps = await getDesktopCapabilities();
+    if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+      onLog('Stripping metadata tags via native desktop FFmpeg stream copy...');
+      const desktopBlob = await runFfmpegWithDesktop(
+        file,
+        inputName,
+        outputName,
+        args,
+        file.type || 'application/octet-stream',
+        onProgress,
+      );
+      if (desktopBlob) {
+        return { blob: desktopBlob, url: URL.createObjectURL(desktopBlob), name: newName };
+      }
+    }
+
+    const browserLimit = getBrowserVideoProcessingLimitBytes();
+    if (file.size > browserLimit) {
+      throw new Error(
+        `Stripping metadata in-browser supports files up to ${Math.round(browserLimit / (1024 * 1024))} MB; metadata inspection works for any file size.`,
+      );
+    }
+
+    const ffmpeg = await getFFmpeg(onLog, onProgress);
 
     try {
       await ffmpeg.writeFile(inputName, await fetchFile(file));
-
-      const args = ['-i', inputName];
-
-      if (capabilities.canEditCoverArt) {
-        // Strip attached cover stream while preserving audio streams
-        args.push('-map', '0:a');
-      } else {
-        // Keep streams without cover drops
-        args.push('-map', '0');
-      }
-
-      // Strip global tags, stream tags, chapters, and bitexact flags
-      args.push(
-        '-map_metadata',
-        '-1',
-        '-map_metadata:s',
-        '-1',
-        '-map_chapters',
-        '-1',
-        '-fflags',
-        '+bitexact',
-        '-c',
-        'copy',
-        '-y',
-        outputName
-      );
 
       onLog(`Stripping all container & stream metadata tags...`);
       const exitCode = await ffmpeg.exec(args);

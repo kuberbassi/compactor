@@ -55,4 +55,53 @@ describe('ImageTools workflow', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:image-result-1');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:image-result-2');
   });
+
+  it('keeps Edit highlighted in To PDF, reorders queue via drag across all tabs, and pans fit-to-view previews', async () => {
+    const { container } = render(
+      <ImageTools initialTab="compress" onGoHome={vi.fn()} onSelectTool={vi.fn()} onUploadSuccess={vi.fn()} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const first = new File(['first'], 'first.png', { type: 'image/png' });
+    const second = new File(['second'], 'second.png', { type: 'image/png' });
+
+    fireEvent.change(input, { target: { files: [first, second] } });
+    expect(await screen.findByRole('button', { name: 'Select image 2: second.png' })).toBeVisible();
+
+    // Queue items can be dragged and reordered directly inside standard editing tabs (Compress).
+    const listItems = container.querySelectorAll('.image-queue-strip__item');
+    expect(listItems).toHaveLength(2);
+    expect(listItems[0]).toHaveAttribute('draggable', 'true');
+    expect(listItems[1]).toHaveAttribute('draggable', 'true');
+
+    const dataTransfer = {
+      effectAllowed: 'move',
+      dropEffect: 'move',
+      setData: vi.fn(),
+      getData: vi.fn(() => '0'),
+    };
+    fireEvent.dragStart(listItems[0], { dataTransfer });
+    fireEvent.dragOver(listItems[1], { dataTransfer });
+    fireEvent.drop(listItems[1], { dataTransfer });
+
+    const reorderedLabels = Array.from(container.querySelectorAll('.image-queue-strip__thumb')).map((el) =>
+      el.getAttribute('aria-label'),
+    );
+    expect(reorderedLabels).toEqual(['Select image 1: second.png', 'Select image 2: first.png']);
+
+    // Preview viewport pans freely even when image fits inside the viewport without scroll overflow.
+    const viewport = container.querySelector('.image-preview-viewport') as HTMLDivElement;
+    const panSpace = container.querySelector('.image-preview-pan-space') as HTMLDivElement;
+    fireEvent.mouseDown(viewport, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 165, clientY: 145 });
+    fireEvent.mouseUp(document);
+    expect(panSpace.style.transform).toBe('translate3d(65px, 45px, 0)');
+
+    fireEvent.doubleClick(viewport);
+    expect(panSpace.style.transform).toBe('');
+
+    // Switching to To PDF keeps the Edit mode button highlighted in the mode switcher.
+    fireEvent.click(screen.getByRole('tab', { name: 'To PDF' }));
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    expect(editButtons.every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true);
+  });
 });

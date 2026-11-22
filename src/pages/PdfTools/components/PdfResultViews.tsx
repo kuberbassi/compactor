@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Card, CardTitle, CardDescription } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
-import { Download, RefreshCw, Archive } from 'lucide-react';
+import { Download, RefreshCw, Archive, ShieldCheck } from 'lucide-react';
 import { formatBytes } from '../../../utils/image';
 import { downloadAll, downloadAsZip, shareResult } from '../../../utils/batch';
 import type { CompressionResult } from '../pdfToolsConfig';
 import type { PdfFileInfo } from './LivePdfPreview';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
+import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import CallChip from '../../../components/CallChip';
+import AnimatedContent from '../../../components/AnimatedContent';
+import { WarmTooltip, WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export interface PdfResultViewsProps {
   resultUrl: string | null;
@@ -32,6 +35,19 @@ export const PdfResultViews: React.FC<PdfResultViewsProps> = ({
   onRetryCompression,
   onReset,
 }) => {
+  useEffect(() => {
+    if (compressionResults.length > 0) {
+      const doneCount = compressionResults.filter(r => r.url).length;
+      if (doneCount > 0) {
+        notifyExportSuccess('PDF batch exported', `${doneCount} of ${compressionResults.length} documents ready.`);
+      }
+    } else if (extractedImages.length > 0) {
+      notifyExportSuccess('PDF pages exported', `${extractedImages.length} page images ready.`);
+    } else if (resultUrl) {
+      notifyExportSuccess('PDF exported', `${resultName} (${formatBytes(resultSize)})`);
+    }
+  }, [compressionResults, extractedImages.length, resultName, resultSize, resultUrl]);
+
   return (
     <>
       {/* BULK COMPRESSION RESULTS */}
@@ -198,56 +214,66 @@ export const PdfResultViews: React.FC<PdfResultViewsProps> = ({
 
       {/* SINGLE FILE EXPORT RESULT */}
       {resultUrl && extractedImages.length === 0 && (
-        <div className="pdf-export-result-wrap">
-          <Card className="pdf-export-result pdf-export-result--single w-full max-w-xl mx-auto p-6 space-y-5 bg-[#171817] border border-[var(--hw-border-strong)] rounded-none shadow-2xl">
-            <div className="flex items-center justify-between">
-              <CallChip
-                icon="terminal"
-                name="bash"
-                argument="pdf-engine 0 errors"
-                status="done"
-                size={28}
-                radius={0}
-                surfaceColor="#151615"
-                doneColor="#2ce583"
-                className="font-mono text-xs"
-              />
-              <span className="font-mono text-[11px] text-zinc-500 uppercase">Local Export</span>
-            </div>
-
-            <div className="text-left space-y-1">
-              <CardTitle className="text-lg font-bold font-mono text-white tracking-tight">Export ready</CardTitle>
-              <CardDescription className="text-xs text-zinc-400 font-mono">Document processed client-side. Zero server uploads.</CardDescription>
-            </div>
-
-            <div className="pdf-export-result__file flex items-center gap-3 p-3.5 bg-[#141514] border border-[var(--hw-border)] text-left">
-              <div className="w-10 h-10 bg-[#1b1c1b] border border-[var(--hw-border-strong)] flex items-center justify-center text-zinc-200 font-bold text-xs uppercase flex-shrink-0 font-mono">
-                {resultName.endsWith('.md') ? 'MD' : 'PDF'}
-              </div>
-              <div className="truncate flex-1 min-w-0">
-                <span className="block text-xs font-bold truncate text-white font-mono">{resultName}</span>
-                <span className="text-[10px] text-zinc-400 uppercase mt-0.5 block font-mono">
-                  Output Size: {formatBytes(resultSize)}
+        <div className="result-workbench-wrap">
+          <AnimatedContent distance={14} duration={0.28} ease="power2.out" trigger="mount" animateOpacity>
+            <section className="result-workbench-card" aria-label="PDF export result">
+              <div className="result-workbench-card__topbar">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="result-workbench-card__kicker">00 // EXPORT COMPLETE</span>
+                  <CallChip
+                    icon="file"
+                    name="pdf"
+                    argument={`${resultName.endsWith('.md') ? 'MD' : 'PDF'} · ${formatBytes(resultSize)}`}
+                    status="done"
+                    size={24}
+                    radius={0}
+                    surfaceColor="#151615"
+                    doneColor="#2ce583"
+                    className="font-mono text-[11px]"
+                  />
+                </div>
+                <span className="result-workbench-card__local">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#2ce583]" aria-hidden="true" />
+                  0 B UPLOADED · LOCAL
                 </span>
               </div>
-            </div>
 
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-2">
-              <Button 
-                variant="outline" 
-                onClick={onReset}
-                className="rounded-none h-10 text-xs border-[var(--hw-border)] bg-transparent text-zinc-400 hover:text-white cursor-pointer font-mono"
-              >
-                  <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Start again
-              </Button>
-              <ResultDownloadButton
-                result={{ url: resultUrl, name: resultName }}
-                className="pdf-export-result__primary inline-flex items-center justify-center gap-2 font-bold px-6 py-2.5 text-xs cursor-pointer font-mono rounded-none bg-white text-black hover:bg-zinc-200"
-              >
-                Download file
-              </ResultDownloadButton>
-            </div>
-          </Card>
+              <header className="result-workbench-card__header">
+                <div className="w-10 h-10 bg-[#141514] border border-[var(--hw-border-strong)] flex items-center justify-center text-zinc-200 font-bold text-xs uppercase shrink-0 font-mono">
+                  {resultName.endsWith('.md') ? 'MD' : 'PDF'}
+                </div>
+                <div>
+                  <h2>Export ready</h2>
+                  <p>Document processed client-side in your local sandbox.</p>
+                </div>
+              </header>
+
+              <dl className="result-workbench-card__metrics">
+                <div><dt>FORMAT</dt><dd>{resultName.endsWith('.md') ? 'MARKDOWN' : 'PDF'}</dd></div>
+                <div><dt>OUTPUT SIZE</dt><dd>{formatBytes(resultSize)}</dd></div>
+                <div><dt>STATUS</dt><dd className="is-accent">READY</dd></div>
+              </dl>
+
+              <div className="result-workbench-card__filebar">
+                <div className="min-w-0">
+                  <strong title={resultName}>{resultName}</strong>
+                  <span>{formatBytes(resultSize)} · Local export</span>
+                </div>
+                <WarmTooltipGroup delay={220} warmWindow={500}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <WarmTooltip content="Process another PDF" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+                      <Button variant="outline" onClick={onReset} className="result-workbench-card__btn-secondary">
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Start again
+                      </Button>
+                    </WarmTooltip>
+                    <ResultDownloadButton result={{ url: resultUrl, name: resultName }} className="result-workbench-card__btn-primary">
+                      Download file
+                    </ResultDownloadButton>
+                  </div>
+                </WarmTooltipGroup>
+              </div>
+            </section>
+          </AnimatedContent>
         </div>
       )}
     </>

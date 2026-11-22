@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SimpleNav from '../components/ui/SimpleNav';
+import { Footer } from '../components/Common/Footer';
 
 describe('SimpleNav Component', () => {
   it('renders brand logo brandmark text', () => {
@@ -48,5 +49,14 @@ describe('SimpleNav Component', () => {
     expect(menu).toHaveTextContent('Convert');
     expect(menu).not.toHaveTextContent('Find a tool');
     expect(menu).not.toHaveTextContent('Compress PDF');
+  });
+
+  it('renders navbar-matched brand lockup in Footer', () => {
+    render(<Footer onNavigate={vi.fn()} />);
+    const logo = document.querySelector('.footer-v2__logo');
+    expect(logo).toBeInTheDocument();
+    expect(logo?.querySelector('.footer-v2__logo-icon-cell .brand-mark')).toBeInTheDocument();
+    expect(logo?.querySelector('.footer-v2__logo-wordmark-cell strong')?.textContent).toBe('compactor');
+    expect(logo?.querySelector('.footer-v2__logo-wordmark-cell small')?.textContent).toBe('FILE WORKSPACE');
   });
 });

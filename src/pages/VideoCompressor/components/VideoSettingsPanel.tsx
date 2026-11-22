@@ -2,11 +2,12 @@ import React from 'react';
 import {
   FlipHorizontal,
   FlipVertical,
+  RotateCcw,
+  RotateCw,
 } from 'lucide-react';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
 import GlideSelect from '../../../components/GlideSelect';
-import JellyRadio from '../../../components/JellyRadio';
 import ScrubField from '../../../components/ScrubField';
 import SquishSwitch from '../../../components/SquishSwitch';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
@@ -162,7 +163,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   max={38}
                   step={1}
                   size="sm"
-                  accent="#2ce583"
+                  accent="#ececed"
                   chipColor="#151615"
                   onChange={(v) => setCrf(Math.round(v))}
                   className="w-full font-mono text-xs"
@@ -298,21 +299,19 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">
                   <span className="ribbon-group__label">Frame Rate</span>
-                  {[10, 15, 24, 30].map((fps) => (
-                    <button
-                      key={fps}
-                      type="button"
-                      onClick={() => setGifFps(fps)}
-                      aria-pressed={gifFps === fps}
-                      className={`h-7 px-2 text-xs font-mono font-semibold border transition-all cursor-pointer ${
-                        gifFps === fps
-                          ? 'bg-white text-zinc-950 border-white font-bold'
-                          : 'bg-[#151615] border-[var(--hw-border)] text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {fps} FPS
-                    </button>
-                  ))}
+                  <div className="ribbon-segmented" role="group" aria-label="Frame Rate">
+                    {[10, 15, 24, 30].map((fps) => (
+                      <button
+                        key={fps}
+                        type="button"
+                        onClick={() => setGifFps(fps)}
+                        aria-pressed={gifFps === fps}
+                        className={`ribbon-segmented__item ${gifFps === fps ? 'is-active' : ''}`}
+                      >
+                        {fps} FPS
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </>
             )}
@@ -321,34 +320,35 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
               <>
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">
-                  <span className="ribbon-group__label">Rotate</span>
-                  <JellyRadio
-                    items={[
-                      { value: '0', label: '0°' },
-                      { value: '90', label: '90°' },
-                      { value: '180', label: '180°' },
-                      { value: '270', label: '270°' },
-                    ]}
-                    value={String(rotation)}
-                    onChange={(val) => setRotation(Number(val) as 0 | 90 | 180 | 270)}
-                    chipColor="#151615"
-                    activeColor="#ececed"
-                    textColor="#8e908f"
-                    activeTextColor="#151615"
-                    size="sm"
-                    radius={0}
-                    className="font-mono text-xs"
-                  />
-                </div>
-
-                <span className="ribbon-divider" />
-
-                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Transform</span>
+                  <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => setRotation(((rotation + 270) % 360) as 0 | 90 | 180 | 270)}
+                      className="ribbon-action-btn"
+                      aria-label="Rotate left"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Rotate L</span>
+                    </button>
+                  </WarmTooltip>
+                  <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => setRotation(((rotation + 90) % 360) as 0 | 90 | 180 | 270)}
+                      className="ribbon-action-btn"
+                      aria-label="Rotate right"
+                    >
+                      <RotateCw className="w-3.5 h-3.5" />
+                      <span>Rotate R</span>
+                    </button>
+                  </WarmTooltip>
                   <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setFlipH(!flipH)}
                       aria-pressed={flipH}
+                      aria-label="Flip horizontally"
                       className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
                     >
                       <FlipHorizontal className="w-3.5 h-3.5" />
@@ -360,12 +360,26 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       type="button"
                       onClick={() => setFlipV(!flipV)}
                       aria-pressed={flipV}
+                      aria-label="Flip vertically"
                       className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
                     >
                       <FlipVertical className="w-3.5 h-3.5" />
                       <span>Flip V</span>
                     </button>
                   </WarmTooltip>
+                  {(rotation !== 0 || flipH || flipV) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRotation(0);
+                        setFlipH(false);
+                        setFlipV(false);
+                      }}
+                      className="ribbon-reset-btn"
+                    >
+                      {rotation ? `Reset (${rotation}°)` : 'Reset'}
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -375,53 +389,61 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
         {/* ═══ 4. AUDIO & METADATA TAB ══════════════════════════════════════ */}
         {activeTab === 'audio' && (
           <div className="ribbon-toolbar-row">
-            <div className="ribbon-toggle-chip">
-              <SquishSwitch
-                checked={extractAudio}
-                onChange={setExtractAudio}
-                ariaLabel="Extract Audio Only"
-                width={36}
-                height={18}
-                radius={9}
-                trackColor="#27272a"
-                trackOnColor="#f5f5f5"
-                thumbColor="#71717a"
-                thumbOnColor="#151615"
-              />
-              <span>Extract Audio Only</span>
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Audio Track</span>
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={extractAudio}
+                  onChange={setExtractAudio}
+                  ariaLabel="Extract Audio Only"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
+                <span>Extract Audio Only</span>
+              </div>
+
+              <div className={`ribbon-toggle-chip ${extractAudio ? 'opacity-40 pointer-events-none' : ''}`}>
+                <SquishSwitch
+                  checked={removeAudio}
+                  onChange={setRemoveAudio}
+                  disabled={extractAudio}
+                  ariaLabel="Mute Audio Track"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
+                <span>Mute Audio Track</span>
+              </div>
             </div>
 
-            <div className={`ribbon-toggle-chip ${extractAudio ? 'opacity-40 pointer-events-none' : ''}`}>
-              <SquishSwitch
-                checked={removeAudio}
-                onChange={setRemoveAudio}
-                disabled={extractAudio}
-                ariaLabel="Mute Audio Track"
-                width={36}
-                height={18}
-                radius={9}
-                trackColor="#27272a"
-                trackOnColor="#f5f5f5"
-                thumbColor="#71717a"
-                thumbOnColor="#151615"
-              />
-              <span>Mute Audio Track</span>
-            </div>
+            <span className="ribbon-divider" />
 
-            <div className="ribbon-toggle-chip">
-              <SquishSwitch
-                checked={removeMetadata}
-                onChange={setRemoveMetadata}
-                ariaLabel="Strip Metadata"
-                width={36}
-                height={18}
-                radius={9}
-                trackColor="#27272a"
-                trackOnColor="#f5f5f5"
-                thumbColor="#71717a"
-                thumbOnColor="#151615"
-              />
-              <span>Strip Metadata</span>
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Privacy</span>
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={removeMetadata}
+                  onChange={setRemoveMetadata}
+                  ariaLabel="Strip Metadata"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
+                <span>Strip Metadata</span>
+              </div>
             </div>
 
             {extractAudio && (

@@ -118,15 +118,18 @@ export const compressAudio = async (
   onLog: (msg: string) => void,
   onProgress: (p: number) => void
 ): Promise<VideoCompressResult> => {
-  const ffmpeg = await getFFmpeg(onLog, onProgress);
-  const inputName = 'input_audio';
+  const { getDesktopCapabilities, runFfmpegWithDesktop } = await import('../desktopBridge');
+  const desktopCaps = await getDesktopCapabilities();
+  const inputExt = file.name.split('.').pop()?.toLowerCase() || 'audio';
+  const inputName = `input_audio.${inputExt}`;
   const outputName = `output_audio.${options.format}`;
 
-  await ffmpeg.writeFile(inputName, await fetchFile(file));
-
-  // Determine Duration
+  // Determine Duration without bootstrapping FFmpeg.wasm if already known and Desktop FFmpeg is ready
+  let ffmpeg: Awaited<ReturnType<typeof getFFmpeg>> | null = null;
   let duration = options.duration;
   if (duration === undefined || duration <= 0) {
+    ffmpeg = await getFFmpeg(onLog, onProgress);
+    await ffmpeg.writeFile(inputName, await fetchFile(file));
     onLog("Reading audio duration from stream metadata...");
     let accumulatedLogs = '';
     const tempLogListener = ({ message }: { message: string }) => {
@@ -147,6 +150,9 @@ export const compressAudio = async (
       const secs = parseFloat(durationMatch[3]);
       duration = hours * 3600 + mins * 60 + secs;
       onLog(`Parsed audio duration: ${duration.toFixed(2)}s`);
+    } else if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+      duration = 3600;
+      onLog('Proceeding with native desktop FFmpeg stream processing...');
     } else {
       throw new Error('Could not read the audio duration. Try a supported audio file.');
     }
@@ -231,19 +237,34 @@ export const compressAudio = async (
   if (options.format === 'ogg') mimeType = 'audio/ogg';
   if (options.format === 'm4a') mimeType = 'audio/x-m4a';
 
-  const { runFfmpegWithDesktop } = await import('../desktopBridge');
-  const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType);
-  if (nativeBlob) {
-    onLog('Processed with native desktop FFmpeg');
-    const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
-    const newName = `${originalNameWithoutExt}_optimized.${options.format}`;
-    return {
-      blob: nativeBlob,
-      url: URL.createObjectURL(nativeBlob),
-      name: newName,
-      originalSize: file.size,
-      newSize: nativeBlob.size,
-    };
+  if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+    const nativeArgs = options.channels ? args : ['-threads', '0', ...args];
+    const nativeBlob = await runFfmpegWithDesktop(
+      file,
+      inputName,
+      outputName,
+      nativeArgs.includes('-y') ? nativeArgs : [...nativeArgs.slice(0, -1), '-y', outputName],
+      mimeType,
+      onProgress,
+      { durationSecs: effectiveDuration },
+    );
+    if (nativeBlob) {
+      onLog('Processed with native desktop FFmpeg');
+      const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+      const newName = `${originalNameWithoutExt}_optimized.${options.format}`;
+      return {
+        blob: nativeBlob,
+        url: URL.createObjectURL(nativeBlob),
+        name: newName,
+        originalSize: file.size,
+        newSize: nativeBlob.size,
+      };
+    }
+  }
+
+  if (!ffmpeg) {
+    ffmpeg = await getFFmpeg(onLog, onProgress);
+    await ffmpeg.writeFile(inputName, await fetchFile(file));
   }
 
   onLog(`Starting Audio FFmpeg: ffmpeg ${args.join(' ')}`);

@@ -722,4 +722,5 @@ const WarmTooltip: React.FC<WarmTooltipProps> = ({
   );
 };
 
+export { WarmTooltip };
 export default WarmTooltip;

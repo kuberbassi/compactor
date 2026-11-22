@@ -14,7 +14,10 @@ describe('desktopBridge in browser/non-Tauri environment', () => {
       isDesktop: false,
       engineVersion: 'web-wasm',
       hasFfmpeg: false,
+      hasFfprobe: false,
       hasLibreOffice: false,
+      hwVideoEncoders: [],
+      cpuThreads: expect.any(Number),
     });
 
     const dummyDocx = new File(['hello'], 'doc.docx', {

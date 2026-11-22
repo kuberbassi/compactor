@@ -19,6 +19,8 @@ export interface CallChipProps {
   name?: string;
   argument?: string;
   status?: CallChipStatus;
+  /** Determinate completion percentage (`0` to `100`). When provided, fills cleanly to that exact ratio. */
+  progress?: number;
   expectedMs?: number;
   size?: number;
   radius?: number;
@@ -36,9 +38,6 @@ export interface CallChipProps {
   style?: CSSProperties;
 }
 
-type Glyph = 'tool' | 'check' | 'retry';
-
-const HOLD_AT = 0.9;
 const SHAKE = [0, -1, 1, -0.66, 0.66, -0.33, 0];
 const ICONS: Record<CallChipIcon, typeof CommandLineIcon> = {
   terminal: CommandLineIcon,
@@ -50,23 +49,23 @@ const WORDS: Record<CallChipStatus, string> = { running: 'running', done: 'done'
 
 const fmt = (ms: number) => (ms < 10000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const glyphOf = (s: CallChipStatus): Glyph => (s === 'done' ? 'check' : s === 'error' ? 'retry' : 'tool');
 
 const CallChip: React.FC<CallChipProps> = ({
   icon = 'terminal',
   name = 'bash',
   argument = 'npm test',
   status = 'running',
+  progress,
   expectedMs = 2500,
   size = 34,
   radius = 10,
   color = 'currentColor',
   surfaceColor = '#27272a',
-  progressColor = 'currentColor',
-  progressOpacity = 0.08,
-  doneColor = '#22c55e',
+  progressColor = '#2ce583',
+  progressOpacity = 0.2,
+  doneColor = '#2ce583',
   errorColor = '#ef4444',
-  washOpacity = 0.14,
+  washOpacity = 0.16,
   shake = 6,
   showTimer = true,
   onRetry,
@@ -75,6 +74,7 @@ const CallChip: React.FC<CallChipProps> = ({
 }) => {
   const rootRef = useRef<HTMLSpanElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
   const mountedRef = useRef(false);
   const fraction = useRef(0);
@@ -85,25 +85,33 @@ const CallChip: React.FC<CallChipProps> = ({
   const [mounted, setMounted] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [announce, setAnnounce] = useState('');
-  const roll = useRef<{ cur: Glyph; prev: Glyph | null }>({ cur: glyphOf(status), prev: null });
-  if (glyphOf(status) !== roll.current.cur) roll.current = { cur: glyphOf(status), prev: roll.current.cur };
+
+  const hasDeterminateProgress = typeof progress === 'number' && Number.isFinite(progress);
+  const clampedPct = hasDeterminateProgress ? Math.max(0, Math.min(100, progress)) : null;
 
   const setFraction = (f: number, instant: boolean) => {
-    const fill = fillRef.current;
-    if (!fill) return;
-    fraction.current = f;
-    if (instant) fill.style.transition = 'none';
-    fill.style.transform = `scaleX(${f})`;
-    if (instant) {
-      void fill.getBoundingClientRect();
-      fill.style.transition = '';
-    }
+    const safeF = Math.max(0, Math.min(1, f));
+    fraction.current = safeF;
+    [fillRef.current, barRef.current].forEach(el => {
+      if (!el) return;
+      if (instant) el.style.transition = 'none';
+      el.style.transform = `scaleX(${safeF})`;
+      if (instant) {
+        void el.getBoundingClientRect();
+        el.style.transition = '';
+      }
+    });
   };
+
   const apply = (s: CallChipStatus, animate: boolean) => {
     if (s === 'running') {
       shakeAnim.current?.cancel();
-      setFraction(0, true);
-      if (animate) setFraction(HOLD_AT, false);
+      if (clampedPct !== null) {
+        setFraction(Math.max(0.03, clampedPct / 100), !animate);
+      } else {
+        setFraction(0, true);
+        if (animate) setFraction(0.85, false);
+      }
     } else if (s === 'done') {
       setFraction(1, !animate);
     } else if (s === 'error') {
@@ -116,23 +124,26 @@ const CallChip: React.FC<CallChipProps> = ({
           { duration: 450, composite: 'add' }
         );
       }
-    } else setFraction(0, true);
+    } else {
+      setFraction(0, true);
+    }
   };
 
   useEffect(() => {
     mountedRef.current = true;
     setMounted(true);
-    apply(statusRef.current, statusRef.current === 'running');
+    apply(statusRef.current, true);
     return () => {
       mountedRef.current = false;
       shakeAnim.current?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
   useLayoutEffect(() => {
     if (mountedRef.current) apply(status, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, clampedPct]);
 
   useEffect(() => {
     const write = (ms: number) => {
@@ -163,15 +174,16 @@ const CallChip: React.FC<CallChipProps> = ({
       write(performance.now() - startedAt);
     };
   }, [status]);
+
   useEffect(() => {
     const ms = showTimer && clock.current.ms ? Math.round(clock.current.ms) : 0;
     const when = status === 'done' && ms ? ` in ${ms} ms` : status === 'error' && ms ? ` after ${ms} ms` : '';
-    setAnnounce(`${name} ${argument}, ${WORDS[status] ?? status}${when}`);
+    const pctText = clampedPct !== null && status === 'running' ? ` ${Math.round(clampedPct)}%` : '';
+    setAnnounce(`${name} ${argument}, ${WORDS[status] ?? status}${pctText}${when}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, clampedPct]);
 
-  const font = Math.max(11, Math.round(size * 0.38));
-  const glyphState = (g: Glyph) => (g === roll.current.cur ? 'in' : g === roll.current.prev ? 'out' : undefined);
+  const font = Math.max(11, Math.round(size * 0.36));
   const toolIcon = typeof icon === 'string' ? (ICONS[icon as CallChipIcon] ?? ICONS.terminal) : null;
   const iconSize = font + 2;
 
@@ -188,8 +200,8 @@ const CallChip: React.FC<CallChipProps> = ({
         {
           '--cc-size': `${size}px`,
           '--cc-font': `${font}px`,
-          '--cc-pad': `${Math.round(size * 0.35)}px`,
-          '--cc-gap': `${Math.round(font * 0.55)}px`,
+          '--cc-pad': `${Math.round(size * 0.34)}px`,
+          '--cc-gap': `${Math.round(font * 0.5)}px`,
           '--cc-radius': `${radius}px`,
           '--cc-color': color,
           '--cc-surface': surfaceColor,
@@ -198,50 +210,76 @@ const CallChip: React.FC<CallChipProps> = ({
           '--cc-done': doneColor,
           '--cc-error': errorColor,
           '--cc-wash-pct': `${washOpacity * 100}%`,
-          '--cc-expected': `${expectedMs}ms`,
+          '--cc-expected': `${hasDeterminateProgress ? 220 : expectedMs}ms`,
           ...style
         } as CSSProperties
       }
     >
+      {/* Determinate / Active Green Fill Backdrop */}
       <span
         ref={fillRef}
-        className="pointer-events-none absolute inset-0 origin-left scale-x-0 [clip-path:inset(0_0_0_0)] [background:color-mix(in_srgb,var(--cc-progress)_var(--cc-progress-pct),transparent)] group-data-[status=running]:[transition:transform_var(--cc-expected)_linear] group-data-[status=done]:[clip-path:inset(100%_0_0_0)] group-data-[status=done]:[background:color-mix(in_srgb,var(--cc-done)_var(--cc-wash-pct),transparent)] group-data-[status=done]:[transition:transform_200ms_cubic-bezier(0.23,1,0.32,1),background-color_120ms_ease,clip-path_400ms_cubic-bezier(0.23,1,0.32,1)_200ms] group-data-[status=error]:[background:color-mix(in_srgb,var(--cc-error)_var(--cc-wash-pct),transparent)] group-data-[status=error]:[transition:background-color_200ms_ease] motion-reduce:group-data-[status=done]:[clip-path:inset(0_0_0_0)] motion-reduce:group-data-[status=done]:[transition:background-color_120ms_ease] group-not-data-[mounted]:transition-none!"
+        className="pointer-events-none absolute inset-0 origin-left scale-x-0 will-change-transform [background:color-mix(in_srgb,var(--cc-progress)_var(--cc-progress-pct),transparent)] group-data-[status=running]:[transition:transform_var(--cc-expected)_cubic-bezier(0.22,1,0.36,1)] group-data-[status=done]:[background:color-mix(in_srgb,var(--cc-done)_var(--cc-wash-pct),transparent)] group-data-[status=done]:[transition:transform_200ms_cubic-bezier(0.23,1,0.32,1),background-color_120ms_ease] group-data-[status=error]:[background:color-mix(in_srgb,var(--cc-error)_var(--cc-wash-pct),transparent)] group-not-data-[mounted]:transition-none!"
         aria-hidden="true"
       />
+
+      {/* Crisp Bottom Progress Beam Track */}
       <span
-        className="relative flex-none overflow-hidden [width:calc(var(--cc-font)+2px)] [height:calc(var(--cc-font)+2px)]"
+        ref={barRef}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left scale-x-0 will-change-transform [background:var(--cc-progress)] [box-shadow:0_0_8px_var(--cc-progress)] group-data-[status=running]:[transition:transform_var(--cc-expected)_cubic-bezier(0.22,1,0.36,1)] group-data-[status=done]:[background:var(--cc-done)] group-data-[status=error]:[background:var(--cc-error)] group-not-data-[mounted]:transition-none!"
+        aria-hidden="true"
+      />
+
+      {/* Crisp Hardware LED / State Glyph (zero motion blur) */}
+      <span
+        className="relative flex-none flex items-center justify-center [width:calc(var(--cc-font)+2px)] [height:calc(var(--cc-font)+2px)]"
         aria-hidden="true"
       >
-        <span
-          className="absolute inset-0 grid place-items-center opacity-0 blur-[3px] [transform:translateY(70%)] data-[state=in]:opacity-100 data-[state=in]:blur-0 data-[state=in]:[transform:none] data-[state=in]:[transition:opacity_240ms_cubic-bezier(0.23,1,0.32,1),transform_240ms_cubic-bezier(0.23,1,0.32,1),filter_240ms_cubic-bezier(0.23,1,0.32,1)] data-[state=out]:[transform:translateY(-70%)] data-[state=out]:[transition:opacity_160ms_cubic-bezier(0.23,1,0.32,1),transform_160ms_cubic-bezier(0.23,1,0.32,1),filter_160ms_cubic-bezier(0.23,1,0.32,1)] group-data-[status=done]:data-[state=in]:[color:var(--cc-done)] group-data-[status=error]:data-[state=in]:[color:var(--cc-error)] motion-reduce:[transform:none]! motion-reduce:[filter:none]! group-not-data-[mounted]:transition-none!"
-          data-state={glyphState('tool')}
-        >
-          {toolIcon ? <HugeiconsIcon icon={toolIcon} size={iconSize} strokeWidth={1.8} /> : icon}
-        </span>
-        <span
-          className="absolute inset-0 grid place-items-center opacity-0 blur-[3px] [transform:translateY(70%)] data-[state=in]:opacity-100 data-[state=in]:blur-0 data-[state=in]:[transform:none] data-[state=in]:[transition:opacity_240ms_cubic-bezier(0.23,1,0.32,1),transform_240ms_cubic-bezier(0.23,1,0.32,1),filter_240ms_cubic-bezier(0.23,1,0.32,1)] data-[state=out]:[transform:translateY(-70%)] data-[state=out]:[transition:opacity_160ms_cubic-bezier(0.23,1,0.32,1),transform_160ms_cubic-bezier(0.23,1,0.32,1),filter_160ms_cubic-bezier(0.23,1,0.32,1)] group-data-[status=done]:data-[state=in]:[color:var(--cc-done)] group-data-[status=error]:data-[state=in]:[color:var(--cc-error)] motion-reduce:[transform:none]! motion-reduce:[filter:none]! group-not-data-[mounted]:transition-none!"
-          data-state={glyphState('check')}
-        >
-          <HugeiconsIcon icon={Tick02Icon} size={iconSize} strokeWidth={2.2} />
-        </span>
-        <span
-          className="absolute inset-0 grid place-items-center opacity-0 blur-[3px] [transform:translateY(70%)] data-[state=in]:opacity-100 data-[state=in]:blur-0 data-[state=in]:[transform:none] data-[state=in]:[transition:opacity_240ms_cubic-bezier(0.23,1,0.32,1),transform_240ms_cubic-bezier(0.23,1,0.32,1),filter_240ms_cubic-bezier(0.23,1,0.32,1)] data-[state=out]:[transform:translateY(-70%)] data-[state=out]:[transition:opacity_160ms_cubic-bezier(0.23,1,0.32,1),transform_160ms_cubic-bezier(0.23,1,0.32,1),filter_160ms_cubic-bezier(0.23,1,0.32,1)] group-data-[status=done]:data-[state=in]:[color:var(--cc-done)] group-data-[status=error]:data-[state=in]:[color:var(--cc-error)] motion-reduce:[transform:none]! motion-reduce:[filter:none]! group-not-data-[mounted]:transition-none!"
-          data-state={glyphState('retry')}
-        >
-          <HugeiconsIcon icon={RefreshIcon} size={iconSize} strokeWidth={2} />
-        </span>
+        {status === 'running' ? (
+          <span className="relative flex items-center justify-center w-2.5 h-2.5">
+            <span className="absolute inset-0 bg-[#2ce583]/35 animate-ping" />
+            <span className="relative w-1.5 h-1.5 bg-[#2ce583] shadow-[0_0_6px_#2ce583]" />
+          </span>
+        ) : status === 'done' ? (
+          <span className="text-[var(--cc-done)] flex items-center justify-center">
+            <HugeiconsIcon icon={Tick02Icon} size={iconSize} strokeWidth={2.2} />
+          </span>
+        ) : status === 'error' ? (
+          <span className="text-[var(--cc-error)] flex items-center justify-center">
+            <HugeiconsIcon icon={RefreshIcon} size={iconSize} strokeWidth={2} />
+          </span>
+        ) : (
+          <span className="opacity-80 flex items-center justify-center">
+            {toolIcon ? <HugeiconsIcon icon={toolIcon} size={iconSize} strokeWidth={1.8} /> : icon}
+          </span>
+        )}
       </span>
-      <span className="relative font-medium" aria-hidden="true">
+
+      <span className="relative flex-none font-semibold tracking-tight" aria-hidden="true">
         {name}
       </span>
-      <span className="relative opacity-[0.72]" aria-hidden="true">
+      <span className="relative min-w-0 flex-1 truncate opacity-80" aria-hidden="true">
         {argument}
       </span>
+
+      {clampedPct !== null && status === 'running' ? (
+        <span
+          className="relative min-w-[4.5ch] w-[4.5ch] flex-none text-right font-mono font-bold tabular-nums text-[#2ce583]"
+          aria-hidden="true"
+        >
+          {Math.round(clampedPct)}%
+        </span>
+      ) : null}
+
       {showTimer ? (
-        <span ref={timerRef} className="relative min-w-[6ch] text-right tabular-nums opacity-50" aria-hidden="true">
+        <span
+          ref={timerRef}
+          className={`relative flex-none text-right tabular-nums opacity-55 ${status === 'running' ? 'min-w-[7.5ch] w-[7.5ch]' : 'min-w-[2ch]'}`}
+          aria-hidden="true"
+        >
           0 ms
         </span>
       ) : null}
+
       {status === 'error' && onRetry ? (
         <button
           type="button"

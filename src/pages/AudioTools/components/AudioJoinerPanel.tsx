@@ -1,100 +1,322 @@
-import React from 'react';
-import { ArrowDown, ArrowUp, Layers, Trash2 } from 'lucide-react';
-import { FileUploader } from '../../../components/Common/FileUploader';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Layers, Pause, Play, Plus, Trash2, Upload } from 'lucide-react';
+import HoldButton from '../../../components/HoldButton';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
-import SlideCommit from '../../../components/SlideCommit';
 
-export interface AudioJoinerPanelProps {
+interface AudioJoinerPanelProps {
   file: File;
   joinFiles: File[];
   setJoinFiles: React.Dispatch<React.SetStateAction<File[]>>;
   onFilesSelected: (files: File[]) => void;
   onRunJoin: () => void;
   onReset: () => void;
+  errorBanner?: ReactNode;
   activeTool: string;
   onSelectTool: (toolId: string) => void;
+  processing?: boolean;
+  progress?: number;
+  statusText?: string;
 }
 
-export const AudioJoinerPanel: React.FC<AudioJoinerPanelProps> = ({
-  file, joinFiles, setJoinFiles, onFilesSelected, onRunJoin, onReset, activeTool, onSelectTool,
-}) => {
-  const totalSize = joinFiles.reduce((total, track) => total + track.size, 0);
-  const sequenceTitle = joinFiles.length === 0
-    ? 'Select tracks to start a sequence'
-    : joinFiles.length === 1
-      ? 'Add one more track'
-      : `${joinFiles.length} tracks ready to join`;
+export function AudioJoinerPanel({
+  file,
+  joinFiles,
+  setJoinFiles,
+  onFilesSelected,
+  onRunJoin,
+  onReset,
+  errorBanner,
+  activeTool,
+  onSelectTool,
+  processing = false,
+  progress = 0,
+  statusText = '',
+}: AudioJoinerPanelProps) {
+  const totalBytes = joinFiles.reduce((sum, item) => sum + item.size, 0);
+  const canJoin = joinFiles.length >= 2;
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const auditionAudioRef = useRef<HTMLAudioElement | null>(null);
+  const auditionUrlRef = useRef<string | null>(null);
+  const [playingTrackKey, setPlayingTrackKey] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState<boolean>(false);
+
+  const stopAudition = () => {
+    if (auditionAudioRef.current) {
+      auditionAudioRef.current.pause();
+      auditionAudioRef.current = null;
+    }
+    if (auditionUrlRef.current) {
+      URL.revokeObjectURL(auditionUrlRef.current);
+      auditionUrlRef.current = null;
+    }
+    setPlayingTrackKey(null);
+  };
+
+  useEffect(() => () => stopAudition(), []);
+
+  const toggleAuditionTrack = (track: File, trackKey: string) => {
+    if (playingTrackKey === trackKey) {
+      stopAudition();
+      return;
+    }
+    stopAudition();
+    const url = URL.createObjectURL(track);
+    auditionUrlRef.current = url;
+    const audio = new Audio(url);
+    audio.onended = () => stopAudition();
+    audio.play().catch(() => stopAudition());
+    auditionAudioRef.current = audio;
+    setPlayingTrackKey(trackKey);
+  };
+
   const moveTrack = (index: number, direction: -1 | 1) => {
-    const next = [...joinFiles];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
-    setJoinFiles(next);
+    const target = index + direction;
+    if (target < 0 || target >= joinFiles.length) return;
+    setJoinFiles(prev => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const reverseOrder = () => {
+    setJoinFiles(prev => [...prev].reverse());
+  };
+
+  const removeTrack = (index: number) => {
+    stopAudition();
+    setJoinFiles(prev => prev.filter((_, itemIndex) => itemIndex !== index));
   };
 
   return (
     <AudioEditorFrame
-      file={file}
+      file={joinFiles[0] ?? file}
       activeTool={activeTool}
       onSelectTool={onSelectTool}
       onChangeFile={onReset}
+      errorBanner={errorBanner}
+      metaText={`${joinFiles.length} track${joinFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)} → WAV`}
       className="audio-join-editor"
       controls={
-        <section className="ribbon-toolbar-row audio-join-controls">
-          <div className="ribbon-group audio-join-controls__heading">
-            <span className="ribbon-group__label audio-section-label">Track queue</span>
-            <strong className="text-xs font-mono text-white">{joinFiles.length}</strong>
+        <section className="ribbon-toolbar-row audio-join-controls" aria-label="Track sequence controls">
+          <div className="ribbon-group">
+            <span className="ribbon-group__label">Queue</span>
+            <span className="font-mono text-xs text-zinc-100 tabular-nums">
+              {joinFiles.length} {joinFiles.length === 1 ? 'track' : 'tracks'}
+            </span>
           </div>
+
           <span className="ribbon-divider" />
-          <div className="audio-join-controls__list flex items-center gap-2 overflow-x-auto py-0.5">
-            {joinFiles.map((track, index) => (
-              <article key={`${track.name}:${track.size}:${track.lastModified}:${index}`} className="flex items-center gap-2 px-2.5 py-1 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono shrink-0">
-                <span className="audio-queue-index text-[10px] font-bold px-1.5 py-0.5 bg-white/10 text-white">{index + 1}</span>
-                <div className="flex items-center gap-1.5"><strong className="truncate max-w-[140px] text-zinc-200" title={track.name}>{track.name}</strong><small className="text-zinc-500">{formatBytes(track.size)}</small></div>
-                <nav className="flex items-center gap-0.5" aria-label={`Reorder ${track.name}`}>
-                  <button type="button" className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer" disabled={index === 0} onClick={() => moveTrack(index, -1)} aria-label="Move up"><ArrowUp className="w-3 h-3" /></button>
-                  <button type="button" className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer" disabled={index === joinFiles.length - 1} onClick={() => moveTrack(index, 1)} aria-label="Move down"><ArrowDown className="w-3 h-3" /></button>
-                  <button type="button" className="p-1 text-zinc-400 hover:text-rose-400 cursor-pointer" onClick={() => setJoinFiles(current => current.filter((_, itemIndex) => itemIndex !== index))} aria-label="Remove track"><Trash2 className="w-3 h-3" /></button>
-                </nav>
-              </article>
-            ))}
+
+          <div className="ribbon-group">
+            <span className="ribbon-group__label">Output</span>
+            <span className="font-mono text-xs text-zinc-200">Seamless PCM WAV</span>
+          </div>
+
+          <span className="ribbon-divider" />
+
+          <div className="ribbon-group">
+            <span className="ribbon-group__label">Sequence</span>
+            <button
+              type="button"
+              onClick={reverseOrder}
+              disabled={joinFiles.length < 2 || processing}
+              className="ribbon-action-btn"
+              title="Reverse merge track order"
+            >
+              Reverse order
+            </button>
+          </div>
+
+          <div className="ribbon-group ml-auto">
+            <button
+              type="button"
+              onClick={() => addInputRef.current?.click()}
+              disabled={processing}
+              className="ribbon-action-btn"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add tracks</span>
+            </button>
           </div>
         </section>
       }
-      action={
-        <SlideCommit
-          label={joinFiles.length < 2 ? 'Join tracks' : `Join ${joinFiles.length} tracks`}
-          doneLabel="Merging..."
-          disabled={joinFiles.length < 2}
-          onConfirm={onRunJoin}
-          trackColor="#141514"
-          handleColor="#ececed"
-          successColor="#2ce583"
-          width={210}
-          height={36}
-          radius={0}
-          className="font-mono text-xs shrink-0"
-        />
-      }
+      action={{
+        label: joinFiles.length < 2 ? 'Join tracks' : `Join ${joinFiles.length} tracks`,
+        onClick: onRunJoin,
+        processing,
+        progress,
+        processingLabel: 'ffmpeg',
+        processingDetail: statusText || 'Stitching audio...',
+      }}
     >
-      <section className="audio-join-preview">
-        <div className="audio-preview-heading">
-          <div><span>Merge sequence</span><h2>{sequenceTitle}</h2></div>
-          <Layers aria-hidden="true" />
+      {/* 01 // Telemetry Ledger */}
+      <div className="audio-ledger-grid grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]">
+        <div className="bg-[#181918] px-3.5 py-2.5">
+          <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Tracks queued</span>
+          <strong className="font-mono text-sm text-zinc-100 tabular-nums">{joinFiles.length}</strong>
         </div>
-        <div className="audio-join-summary">
-          <article><span>Tracks</span><strong>{joinFiles.length}</strong><small>In playback order</small></article>
-          <article><span>Source size</span><strong>{formatBytes(totalSize)}</strong><small>Before joining</small></article>
+        <div className="bg-[#181918] px-3.5 py-2.5">
+          <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Combined size</span>
+          <strong className="font-mono text-sm text-zinc-100 tabular-nums">{formatBytes(totalBytes)}</strong>
         </div>
-        <FileUploader
+        <div className="bg-[#181918] px-3.5 py-2.5">
+          <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Export format</span>
+          <strong className="font-mono text-sm text-zinc-100">WAV Stitch</strong>
+        </div>
+        <div className="bg-[#181918] px-3.5 py-2.5">
+          <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Pipeline state</span>
+          <strong className={`font-mono text-sm ${canJoin ? 'text-[#2ce583]' : 'text-[#f5b82e]'}`}>
+            {canJoin ? 'Ready to merge' : 'Need 2+ tracks'}
+          </strong>
+        </div>
+      </div>
+
+      {/* 02 // Ordered Hardware Sequence List */}
+      <section className="audio-workbench-card border border-[var(--hw-border)] bg-[#181918]" aria-label="Queued audio tracks">
+        <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--hw-border)] bg-[#141514]">
+          <div className="flex items-center gap-2">
+            <Layers className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+            <span className="font-mono text-[11px] font-semibold tracking-wider text-zinc-300 uppercase">
+              Playback &amp; stitch sequence
+            </span>
+          </div>
+          <span className="font-mono text-[11px] text-zinc-500">Top-to-bottom sequential join</span>
+        </header>
+
+        <div className="divide-y divide-[var(--hw-border)] max-h-[280px] overflow-y-auto">
+          {joinFiles.map((track, index) => {
+            const ext = track.name.split('.').pop()?.toUpperCase() || 'AUDIO';
+            const trackKey = `${track.name}-${track.size}-${track.lastModified}-${index}`;
+            const isPlaying = playingTrackKey === trackKey;
+            return (
+              <article
+                key={trackKey}
+                className="audio-join-row flex items-center justify-between gap-3 px-4 py-2.5 bg-[#181918] hover:bg-[#1e201e] transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="inline-flex items-center justify-center w-6 h-6 bg-[#141514] border border-[var(--hw-border)] font-mono text-[11px] text-zinc-300 tabular-nums shrink-0">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleAuditionTrack(track, trackKey)}
+                    aria-label={isPlaying ? `Pause ${track.name}` : `Preview ${track.name}`}
+                    className={`w-7 h-7 flex items-center justify-center border shrink-0 cursor-pointer transition-colors ${
+                      isPlaying
+                        ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
+                        : 'bg-[#141514] text-zinc-300 hover:text-white border-[var(--hw-border)]'
+                    }`}
+                  >
+                    {isPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current ml-0.5" />}
+                  </button>
+                  <div className="min-w-0">
+                    <strong className="block text-xs font-mono text-zinc-100 truncate" title={track.name}>
+                      {track.name}
+                    </strong>
+                    <small className="block font-mono text-[11px] text-zinc-400">
+                      {ext} · {formatBytes(track.size)}
+                    </small>
+                  </div>
+                </div>
+
+                <nav className="flex items-center gap-1.5 shrink-0" aria-label={`Reorder or remove ${track.name}`}>
+                  <button
+                    type="button"
+                    disabled={index === 0 || processing}
+                    onClick={() => moveTrack(index, -1)}
+                    aria-label={`Move ${track.name} up`}
+                    className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] disabled:opacity-30 cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === joinFiles.length - 1 || processing}
+                    onClick={() => moveTrack(index, 1)}
+                    aria-label={`Move ${track.name} down`}
+                    className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] disabled:opacity-30 cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <HoldButton
+                    holdTime={550}
+                    onHold={() => removeTrack(index)}
+                    size="sm"
+                    radius={0}
+                    backgroundColor="#1a1416"
+                    fillColor="#7f1d1d"
+                    textColor="#fda4af"
+                    fillTextColor="#ffffff"
+                    doneLabel="Removed"
+                    aria-label={`Hold to remove ${track.name}`}
+                    className="!h-7 !px-2 border border-rose-500/30 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </HoldButton>
+                </nav>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 03 // Compact Full-Width Studio Track Adder */}
+      <section
+        onDragOver={e => {
+          e.preventDefault();
+          setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={e => {
+          e.preventDefault();
+          setIsDragOver(false);
+          const dropped = Array.from(e.dataTransfer.files || []);
+          if (dropped.length > 0) onFilesSelected(dropped);
+        }}
+        className={`audio-append-box border border-dashed px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors ${
+          isDragOver
+            ? 'border-[#ececed] bg-[#1e201e]'
+            : 'border-[var(--hw-border-strong)] bg-[#141514] hover:border-zinc-500'
+        }`}
+      >
+        <input
+          ref={addInputRef}
+          type="file"
           accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.opus"
           multiple
-          compact
-          label={joinFiles.length ? 'Add another track' : 'Select audio tracks'}
-          subLabel="Choose files or drop them here"
-          onFilesSelected={onFilesSelected}
-          maxSizeMB={150}
+          className="hidden"
+          onChange={e => {
+            const picked = Array.from(e.target.files || []);
+            if (picked.length > 0) onFilesSelected(picked);
+            e.target.value = '';
+          }}
         />
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-9 h-9 border border-[var(--hw-border)] bg-[#181918] flex items-center justify-center text-zinc-300 shrink-0">
+            <Upload className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <strong className="block font-mono text-xs sm:text-sm font-semibold text-white">
+              Append more tracks to stitch order
+            </strong>
+            <span className="block font-mono text-[11px] text-zinc-400">
+              Drag &amp; drop MP3, WAV, AAC, FLAC, M4A, or OPUS files
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => addInputRef.current?.click()}
+          disabled={processing}
+          className="h-8 px-4 bg-[#ececed] hover:bg-white text-[#151615] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40"
+        >
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Choose files</span>
+        </button>
       </section>
     </AudioEditorFrame>
   );
-};
+}

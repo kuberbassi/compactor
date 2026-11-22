@@ -27,6 +27,10 @@ export interface HoldButtonProps {
   disabled?: boolean;
   onHold?: () => void;
   onTap?: () => void;
+  onMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
+  draggable?: boolean;
+  title?: string;
+  'aria-label'?: string;
   className?: string;
 }
 
@@ -105,6 +109,10 @@ const HoldButton: React.FC<HoldButtonProps> = ({
   disabled = false,
   onHold,
   onTap,
+  onMouseDown,
+  draggable,
+  title,
+  'aria-label': ariaLabel,
   className = ''
 }) => {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -315,6 +323,9 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       ref={buttonRef}
       type="button"
       disabled={disabled}
+      title={title}
+      aria-label={ariaLabel}
+      draggable={draggable}
       className={`hb-root group relative isolate m-0 inline-grid cursor-pointer touch-manipulation select-none place-items-center border-0 font-medium leading-none tracking-[0.01em] outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [background:var(--hb-bg)] [border-radius:var(--hb-radius)] [color:var(--hb-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] [transition:transform_160ms_var(--hb-ease-out),background-color_160ms_ease,box-shadow_var(--hb-release)_var(--hb-ease-out)] [@media(hover:hover)_and_(pointer:fine)]:enabled:hover:[background:color-mix(in_srgb,var(--hb-bg)_92%,#fff)] data-[phase=holding]:data-[input=pointer]:[transform:scale(var(--hb-press))] data-[glow=true]:data-[phase=holding]:shadow-[${GLOW}] data-[glow=true]:data-[phase=done]:shadow-[${GLOW}] data-[glow=true]:data-[phase=holding]:[transition:transform_160ms_var(--hb-ease-out),background-color_160ms_ease,box-shadow_var(--hb-hold)_linear] focus-visible:[outline:2px_solid_var(--hb-fill)] focus-visible:outline-offset-[3px] disabled:pointer-events-none disabled:cursor-default disabled:opacity-50 contrast-more:[outline:1px_solid_var(--hb-text)] ${SIZES[size] || SIZES.md}${className ? ` ${className}` : ''}`}
       data-phase={phase}
       data-input={input ?? undefined}
@@ -322,6 +333,7 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       data-glow={glow ? 'true' : undefined}
       aria-describedby={hintId}
       style={cssVars}
+      onMouseDown={onMouseDown}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={e => endPointer(e)}

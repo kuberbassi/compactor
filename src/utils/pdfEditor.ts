@@ -85,9 +85,12 @@ export type PdfEditorPreferences = {
   fontSize: number;
   textColor: string;
   fontFamily: string;
-  textAlign: 'left' | 'center' | 'right';
+  textAlign: 'left' | 'center' | 'right' | 'justify';
+  lineHeight?: number;
   isBold: boolean;
   isItalic: boolean;
+  isUnderline?: boolean;
+  isStrikethrough?: boolean;
   redactText: string;
   redactStyle: 'blackout' | 'whiteout' | 'custom-text';
   watermarkText: string;

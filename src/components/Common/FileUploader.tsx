@@ -1,7 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { FileUp, AlertCircle, ClipboardPaste, HardDrive, ShieldCheck } from 'lucide-react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
+import { FileUp, AlertCircle, ClipboardPaste, HardDrive } from 'lucide-react';
 import { isTauriDesktop } from '../../utils/desktopBridge';
-import CursorGrid from '../CursorGrid';
+import AnimatedContent from '../AnimatedContent';
+import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
+
+const CursorGrid = lazy(() => import('../CursorGrid'));
+const StrokeText = lazy(() => import('../StrokeText'));
 
 interface FileUploaderProps {
   accept: string;
@@ -12,6 +16,24 @@ interface FileUploaderProps {
   maxSizeMB?: number;
   enableClipboard?: boolean;
   compact?: boolean;
+  watermarkLabel?: string;
+  modeSwitcher?: React.ReactNode;
+  toolTitle?: string;
+  toolDescription?: string;
+  toolEngine?: string;
+}
+
+function inferWatermarkLabel(label: string, accept: string): string {
+  const combined = `${label} ${accept}`.toLowerCase();
+  if (combined.includes('convert')) return 'CONVERT';
+  if (combined.includes('metadata') || combined.includes('exif')) return 'METADATA';
+  if (combined.includes('archive') || combined.includes('zip') || combined.includes('hash') || combined.includes('checksum')) return 'ARCHIVE';
+  if (combined.includes('audio') || combined.includes('mp3') || combined.includes('wav')) return 'AUDIO';
+  if (combined.includes('poster')) return 'POSTER';
+  if (combined.includes('pdf') || combined.includes('.pdf')) return 'PDF';
+  if (combined.includes('image') || combined.includes('jpeg') || combined.includes('png')) return 'IMAGES';
+  if (combined.includes('video') || combined.includes('mp4') || combined.includes('webm')) return 'VIDEO';
+  return 'WORKBENCH';
 }
 
 export const FileUploader: React.FC<FileUploaderProps> = ({
@@ -22,13 +44,27 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   subLabel = "Select or drag files here",
   maxSizeMB = 500,
   enableClipboard = true,
-  compact = false
+  compact = false,
+  watermarkLabel,
+  modeSwitcher,
+  toolTitle,
+  toolDescription,
+  toolEngine,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resolvedWatermark = (watermarkLabel || inferWatermarkLabel(label, accept)).toUpperCase();
+  const resolvedToolTitle = toolTitle || (isTauriDesktop() ? 'Desktop sandbox' : 'Browser sandbox');
+  const resolvedToolDescription = toolDescription || 'Files stay in memory on your device and are processed locally.';
+  const resolvedToolEngine = toolEngine || (isTauriDesktop() ? 'Desktop Native' : 'In-Browser Local');
 
   const effectiveMaxSizeMB = isTauriDesktop() ? Infinity : maxSizeMB;
+  const maxSizeLabel = effectiveMaxSizeMB === Infinity
+    ? 'No limit'
+    : effectiveMaxSizeMB >= 1024
+    ? `${Math.round(effectiveMaxSizeMB / 1024)} GB`
+    : `${effectiveMaxSizeMB} MB`;
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -178,17 +214,6 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
         onClick={(e) => e.stopPropagation()}
       />
 
-      <span className="upload-dropzone__reticle upload-dropzone__reticle--tl" aria-hidden="true" />
-      <span className="upload-dropzone__reticle upload-dropzone__reticle--tr" aria-hidden="true" />
-      <span className="upload-dropzone__reticle upload-dropzone__reticle--bl" aria-hidden="true" />
-      <span className="upload-dropzone__reticle upload-dropzone__reticle--br" aria-hidden="true" />
-
-      <div className="upload-dropzone__eyebrow">
-        <em className="hw-index">/ 01</em>
-        <ShieldCheck aria-hidden="true" />
-        <span>LOCAL DOCUMENT WORKSPACE</span>
-      </div>
-
       <div className="upload-dropzone__icon">
         <FileUp aria-hidden="true" />
       </div>
@@ -198,20 +223,26 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
         <p>{subLabel}</p>
       </div>
 
-      <div className="upload-dropzone__actions">
-        <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
-          <HardDrive aria-hidden="true" />
-          <span>Choose {multiple ? 'files' : 'file'}</span>
-          {!compact && <kbd>Ctrl O</kbd>}
-        </button>
-        {!compact && enableClipboard && (
-          <span className="upload-dropzone__paste-hint">
-            <ClipboardPaste aria-hidden="true" />
-            <span>or paste</span>
-            <kbd>Ctrl V</kbd>
-          </span>
-        )}
-      </div>
+      <WarmTooltipGroup delay={260} warmWindow={500}>
+        <div className="upload-dropzone__actions">
+          <WarmTooltip content="Browse files on this device" shortcut={!compact ? 'Ctrl O' : undefined} side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+            <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
+              <HardDrive aria-hidden="true" />
+              <span>Choose {multiple ? 'files' : 'file'}</span>
+              {!compact && <kbd>Ctrl O</kbd>}
+            </button>
+          </WarmTooltip>
+          {!compact && enableClipboard && (
+            <WarmTooltip content="Paste file from clipboard" shortcut="Ctrl V" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+              <span className="upload-dropzone__paste-hint">
+                <ClipboardPaste aria-hidden="true" />
+                <span>Paste</span>
+                <kbd>Ctrl V</kbd>
+              </span>
+            </WarmTooltip>
+          )}
+        </div>
+      </WarmTooltipGroup>
 
       {compact && (
         <div className="upload-dropzone__meta">
@@ -220,8 +251,6 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
           {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
         </div>
       )}
-
-      <p className="upload-dropzone__privacy">Nothing is uploaded. Processing starts only after you choose a file.</p>
     </div>
   );
 
@@ -242,21 +271,24 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   return (
     <div className="upload-workbench-wrap w-full">
       <div className="upload-page-cursor-bg" aria-hidden="true">
-        <CursorGrid
-          cellSize={56}
-          color="#ff4d2e"
-          gridColor="#ffffff"
-          radius={180}
-          falloff="smooth"
-          highlight="area"
-          gridStyle="lines"
-          gridOpacity={0.055}
-          maxOpacity={0.28}
-          fillOpacity={0.04}
-          spotlight={0.22}
-          edgeFade={0}
-          intro={false}
-        />
+        <Suspense fallback={null}>
+          <CursorGrid
+            cellSize={56}
+            color="#ff4d2e"
+            gridColor="#ffffff"
+            radius={180}
+            falloff="smooth"
+            highlight="area"
+            gridStyle="lines"
+            gridOpacity={0.075}
+            maxOpacity={0.28}
+            fillOpacity={0.04}
+            spotlight={0.22}
+            ambient={0.14}
+            edgeFade={0}
+            intro={false}
+          />
+        </Suspense>
       </div>
 
       {error && (
@@ -266,56 +298,92 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
         </div>
       )}
 
-      <div className="upload-workbench">
-        <div className="upload-workbench__main">{dropzoneEl}</div>
+      <div className="upload-workbench__hero">
+        <div className="upload-workbench__watermark" aria-hidden="true">
+          <Suspense fallback={null}>
+            <StrokeText
+              text={resolvedWatermark}
+              strokeColor="rgba(255, 255, 255, 0.2)"
+              fillColor="rgba(255, 255, 255, 0.04)"
+              strokeWidth={2.2}
+              drawDuration={1.1}
+              fillDelay={0.2}
+              fontSize={260}
+              fontWeight={900}
+              fontFamily="Inter, system-ui, sans-serif"
+              letterSpacing={-9}
+              className="upload-workbench__watermark-stroke"
+            />
+          </Suspense>
+        </div>
 
-        <aside className="upload-workbench__rail" aria-label="Workspace specifications">
-          <div className="upload-workbench__rail-block">
-            <div className="upload-workbench__rail-head">
-              <span>01 // ENVIRONMENT</span>
-              <span className="upload-dropzone__status">
-                <i aria-hidden="true" />
-                <span>{isTauriDesktop() ? 'NATIVE' : 'LOCAL'}</span>
-              </span>
-            </div>
-            <strong>On-device sandbox</strong>
-            <p>Files stay in memory on your machine with zero server uploads or retention.</p>
+        {modeSwitcher && (
+          <div className="upload-workbench__mode-slot">
+            {modeSwitcher}
           </div>
-
-          <div className="upload-workbench__rail-block">
-            <div className="upload-workbench__rail-head">
-              <span>02 // ACCEPTED FORMATS</span>
-            </div>
-            <div className="upload-workbench__format-list">
-              {(acceptedTokens.length > 0 ? acceptedTokens : ['ALL FILES']).map(token => (
-                <span key={token}>{token}</span>
-              ))}
-            </div>
-          </div>
-
-          <div className="upload-workbench__rail-block upload-workbench__rail-grid">
-            <div>
-              <span>SIZE CAP</span>
-              <strong>{effectiveMaxSizeMB !== Infinity ? `${effectiveMaxSizeMB} MB` : 'No limit'}</strong>
-            </div>
-            <div>
-              <span>NETWORK</span>
-              <strong>0 B sent</strong>
-            </div>
-          </div>
-
-          <div className="upload-workbench__rail-block">
-            <div className="upload-workbench__rail-head">
-              <span>03 // INPUT CONTROLS</span>
-            </div>
-            <div className="upload-workbench__shortcuts">
-              <div><span>Drag &amp; drop</span><kbd>Anywhere</kbd></div>
-              <div><span>File picker</span><kbd>Ctrl O</kbd></div>
-              {enableClipboard && <div><span>Clipboard</span><kbd>Ctrl V</kbd></div>}
-            </div>
-          </div>
-        </aside>
+        )}
       </div>
+
+      <AnimatedContent distance={14} duration={0.28} ease="power2.out" trigger="mount" animateOpacity className="w-full">
+        <div className="upload-workbench">
+          <div className="upload-workbench__main">{dropzoneEl}</div>
+
+          <aside className="upload-workbench__rail" aria-label="Workspace specifications">
+            <div className="upload-workbench__rail-block">
+              <div className="upload-workbench__rail-head">
+                <span>01 // ACTIVE TOOL</span>
+                <span className="upload-dropzone__status">
+                  <i aria-hidden="true" />
+                  <span>{isTauriDesktop() ? 'NATIVE' : 'LOCAL'}</span>
+                </span>
+              </div>
+              <strong>{resolvedToolTitle}</strong>
+              <p>{resolvedToolDescription}</p>
+            </div>
+
+            <div className="upload-workbench__rail-block">
+              <div className="upload-workbench__rail-head">
+                <span>02 // ACCEPTED FORMATS</span>
+              </div>
+              <div className="upload-workbench__format-list">
+                {(acceptedTokens.length > 0 ? acceptedTokens : ['ALL FILES']).map(token => (
+                  <span key={token}>{token}</span>
+                ))}
+              </div>
+            </div>
+
+            <div className="upload-workbench__rail-block">
+              <div className="upload-workbench__rail-head">
+                <span>03 // TOOL SPECS &amp; INPUTS</span>
+              </div>
+              <div className="upload-workbench__shortcuts">
+                <div>
+                  <span>Pipeline</span>
+                  <kbd>{resolvedToolEngine}</kbd>
+                </div>
+                <div>
+                  <span>Max file size</span>
+                  <kbd>{maxSizeLabel}</kbd>
+                </div>
+                <div>
+                  <span>Selection</span>
+                  <kbd>{multiple ? 'Multiple' : 'Single'}</kbd>
+                </div>
+                <div>
+                  <span>File picker</span>
+                  <kbd>Ctrl O</kbd>
+                </div>
+                {enableClipboard && (
+                  <div>
+                    <span>Clipboard</span>
+                    <kbd>Ctrl V</kbd>
+                  </div>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </AnimatedContent>
     </div>
   );
 };

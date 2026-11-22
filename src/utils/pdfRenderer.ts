@@ -5,22 +5,52 @@ import { isCanvasBlank } from './canvasBlankCheck';
 // Bundle worker locally via Vite asset import to ensure zero network/CORS blocks
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
+/** Releases PDF.js document caches and worker memory cleanly after processing. */
+export async function disposePdfResources(
+  pdfDoc: pdfjsLib.PDFDocumentProxy | null,
+  loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null,
+): Promise<void> {
+  const doc = pdfDoc as unknown as { cleanup?: () => Promise<void> | void; destroy?: () => Promise<void> } | null;
+  const task = loadingTask as unknown as { destroy?: () => Promise<void> } | null;
+  try {
+    await doc?.cleanup?.();
+  } catch {
+    // Ignore PDF cleanup error
+  }
+  try {
+    await doc?.destroy?.();
+  } catch {
+    // Ignore PDF destroy error
+  }
+  try {
+    await task?.destroy?.();
+  } catch {
+    // Ignore loadingTask destroy error
+  }
+}
+
 /** Returns whether at least one page has an embedded, selectable text layer. */
 export const hasSelectablePdfText = async (file: File): Promise<boolean> => {
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+  let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   try {
-    const loadingTask = pdfjsLib.getDocument({
+    loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(await file.arrayBuffer()),
       verbosity: 0,
     });
-    const pdfDoc = await loadingTask.promise;
+    pdfDoc = await loadingTask.promise;
     for (let index = 1; index <= pdfDoc.numPages; index += 1) {
-      const textContent = await (await pdfDoc.getPage(index)).getTextContent();
+      const page = await pdfDoc.getPage(index);
+      const textContent = await page.getTextContent();
+      page.cleanup?.();
       if (textContent.items.some(item => 'str' in item && typeof item.str === 'string' && item.str.trim().length > 0)) {
         return true;
       }
     }
   } catch (error) {
     console.warn('Unable to inspect the PDF text layer:', error);
+  } finally {
+    await disposePdfResources(pdfDoc, loadingTask);
   }
   return false;
 };
@@ -36,13 +66,15 @@ export const renderPdfThumbnails = async (
   onThumbnail?: (pageIndex: number, thumbnailUrl: string, width: number, height: number) => void,
   onBlankPageAssessment?: (pageIndex: number, isBlank: boolean | null) => void
 ): Promise<string[]> => {
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+  let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   try {
     const arrayBuffer = await file.arrayBuffer();
-    const loadingTask = pdfjsLib.getDocument({ 
+    loadingTask = pdfjsLib.getDocument({ 
       data: new Uint8Array(arrayBuffer),
       verbosity: 0,
     });
-    const pdfDoc = await loadingTask.promise;
+    pdfDoc = await loadingTask.promise;
 
     const numPages = Math.min(pdfDoc.numPages, maxPages);
     const thumbnails: string[] = [];
@@ -50,11 +82,12 @@ export const renderPdfThumbnails = async (
     for (let i = 1; i <= numPages; i++) {
       let renderedWidth = 0;
       let renderedHeight = 0;
+      let page: Awaited<ReturnType<pdfjsLib.PDFDocumentProxy['getPage']>> | null = null;
+      const canvas = document.createElement('canvas');
       try {
-        const page = await pdfDoc.getPage(i);
+        page = await pdfDoc.getPage(i);
         const viewport = page.getViewport({ scale });
 
-        const canvas = document.createElement('canvas');
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         renderedWidth = canvas.width;
@@ -92,6 +125,10 @@ export const renderPdfThumbnails = async (
         console.warn(`Failed rendering high-res page ${i}:`, pageErr);
         thumbnails.push('');
         onBlankPageAssessment?.(i - 1, null);
+      } finally {
+        page?.cleanup?.();
+        canvas.width = 0;
+        canvas.height = 0;
       }
 
       if (onProgress) {
@@ -106,6 +143,8 @@ export const renderPdfThumbnails = async (
   } catch (err) {
     console.error("Failed to render PDF page thumbnails:", err);
     return [];
+  } finally {
+    await disposePdfResources(pdfDoc, loadingTask);
   }
 };
 
@@ -113,13 +152,15 @@ export const renderPdfThumbnails = async (
  * Extracts 100% REAL text layer contents from PDF pages using PDF.js and formats into Markdown
  */
 export const extractRealPdfMarkdown = async (file: File): Promise<string> => {
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+  let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   try {
     const arrayBuffer = await file.arrayBuffer();
-    const loadingTask = pdfjsLib.getDocument({ 
+    loadingTask = pdfjsLib.getDocument({ 
       data: new Uint8Array(arrayBuffer),
       verbosity: 0,
     });
-    const pdfDoc = await loadingTask.promise;
+    pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
 
     let markdown = `# ${file.name.replace('.pdf', '')}\n\n`;
@@ -127,6 +168,7 @@ export const extractRealPdfMarkdown = async (file: File): Promise<string> => {
     for (let i = 1; i <= numPages; i++) {
       const page = await pdfDoc.getPage(i);
       const textContent = await page.getTextContent();
+      page.cleanup?.();
       
       markdown += `## Page ${i}\n\n`;
 
@@ -165,6 +207,8 @@ export const extractRealPdfMarkdown = async (file: File): Promise<string> => {
   } catch (err) {
     console.error("Failed to extract PDF text streams:", err);
     return `# Document Extraction Notice\n\nCould not extract text layer. Document may be a scanned image or raster page.`;
+  } finally {
+    await disposePdfResources(pdfDoc, loadingTask);
   }
 };
 
@@ -178,41 +222,52 @@ export const renderPdfPagesToImages = async (
 ): Promise<{ pageNumber: number; blob: Blob; url: string }[]> => {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ 
-      data: new Uint8Array(arrayBuffer),
-      verbosity: 0,
-    });
-  const pdfDoc = await loadingTask.promise;
-  const numPages = pdfDoc.numPages;
-  const results: { pageNumber: number; blob: Blob; url: string }[] = [];
+    data: new Uint8Array(arrayBuffer),
+    verbosity: 0,
+  });
+  let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
+  try {
+    pdfDoc = await loadingTask.promise;
+    const numPages = pdfDoc.numPages;
+    const results: { pageNumber: number; blob: Blob; url: string }[] = [];
 
-  for (let i = 1; i <= numPages; i++) {
-    const page = await pdfDoc.getPage(i);
-    const viewport = page.getViewport({ scale: dpiScale });
+    for (let i = 1; i <= numPages; i++) {
+      const page = await pdfDoc.getPage(i);
+      const viewport = page.getViewport({ scale: dpiScale });
 
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
 
-    const context = canvas.getContext('2d', { alpha: false });
-    if (context) {
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
+      try {
+        const context = canvas.getContext('2d', { alpha: false });
+        if (context) {
+          context.fillStyle = '#ffffff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
 
-      const renderTask = page.render({ canvasContext: context!, viewport } as any);
-      await renderTask.promise;
+          const renderTask = page.render({ canvasContext: context!, viewport } as any);
+          await renderTask.promise;
 
-      const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-      const blob = await new Promise<Blob>((resolve) => {
-        canvas.toBlob((b) => resolve(b!), mime, format === 'jpg' ? Math.max(0.1, Math.min(1, jpegQuality)) : 0.95);
-      });
+          const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+          const blob = await new Promise<Blob>((resolve) => {
+            canvas.toBlob((b) => resolve(b!), mime, format === 'jpg' ? Math.max(0.1, Math.min(1, jpegQuality)) : 0.95);
+          });
 
-      results.push({
-        pageNumber: i,
-        blob,
-        url: URL.createObjectURL(blob),
-      });
+          results.push({
+            pageNumber: i,
+            blob,
+            url: URL.createObjectURL(blob),
+          });
+        }
+      } finally {
+        page.cleanup?.();
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     }
-  }
 
-  return results;
+    return results;
+  } finally {
+    await disposePdfResources(pdfDoc, loadingTask);
+  }
 };

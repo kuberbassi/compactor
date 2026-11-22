@@ -15,8 +15,14 @@
 
 use std::collections::HashMap;
 
+#[cfg(feature = "parallel")]
+use rayon::prelude::*;
+
 use crate::quantize;
 use crate::{CoreError, CoreResult};
+
+const MAX_PNG_DIM: u32 = 16_384;
+const MAX_PNG_PIXELS: usize = 128_000_000;
 
 /// How hard to try. Higher effort = smaller files, more CPU time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,10 +71,20 @@ pub fn encode_rgba(rgba: &[u8], width: u32, height: u32, opts: PngOptions) -> Co
     if width == 0 || height == 0 {
         return Err(CoreError::InvalidInput("image has zero width or height".into()));
     }
+    if width > MAX_PNG_DIM || height > MAX_PNG_DIM {
+        return Err(CoreError::InvalidInput(format!(
+            "image dimensions {width}x{height} exceed safety ceiling ({MAX_PNG_DIM}px)"
+        )));
+    }
     let (w, h) = (width as usize, height as usize);
-    let expected = w
+    let pixel_count = w
         .checked_mul(h)
-        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| CoreError::InvalidInput("image dimensions overflow".into()))?;
+    if pixel_count > MAX_PNG_PIXELS {
+        return Err(CoreError::InvalidInput("image pixel count exceeds memory ceiling".into()));
+    }
+    let expected = pixel_count
+        .checked_mul(4)
         .ok_or_else(|| CoreError::InvalidInput("image dimensions overflow".into()))?;
     if rgba.len() != expected {
         return Err(CoreError::InvalidInput(format!(
@@ -95,22 +111,39 @@ pub fn encode_rgba(rgba: &[u8], width: u32, height: u32, opts: PngOptions) -> Co
     };
     let level = if opts.effort == Effort::Fast { 6 } else { 10 };
 
-    // Encode every (colour mode x filter) combination, keep the smallest.
-    let mut best: Option<(Vec<u8>, Vec<u8>, &Image)> = None; // (filtered, idat, image)
+    let mut pairs: Vec<(&Image, FilterStrategy)> = Vec::new();
     for image in &candidates {
         for &strategy in strategies {
-            // For palette / sub-byte images, filtering rarely helps; the
-            // heuristic already handles that, so skip redundant fixed passes.
             if image.bit_depth < 8 && strategy != FilterStrategy::Heuristic {
                 continue;
             }
+            pairs.push((image, strategy));
+        }
+    }
+
+    #[cfg(feature = "parallel")]
+    let best: Option<(Vec<u8>, Vec<u8>, &Image)> = pairs
+        .into_par_iter()
+        .map(|(image, strategy)| {
+            let filtered = filter_image(image, strategy);
+            let idat = miniz_oxide::deflate::compress_to_vec_zlib(&filtered, level);
+            (filtered, idat, image)
+        })
+        .reduce_with(|a, b| if a.1.len() <= b.1.len() { a } else { b });
+
+    #[cfg(not(feature = "parallel"))]
+    let best: Option<(Vec<u8>, Vec<u8>, &Image)> = {
+        let mut best: Option<(Vec<u8>, Vec<u8>, &Image)> = None;
+        for (image, strategy) in pairs {
             let filtered = filter_image(image, strategy);
             let idat = miniz_oxide::deflate::compress_to_vec_zlib(&filtered, level);
             if best.as_ref().map_or(true, |(_, b, _)| idat.len() < b.len()) {
                 best = Some((filtered, idat, image));
             }
         }
-    }
+        best
+    };
+
     let (filtered, mut idat, image) = best.expect("at least one candidate is always produced");
 
     #[cfg(feature = "zopfli")]

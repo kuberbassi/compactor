@@ -325,19 +325,6 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
                   pdfIsEncrypted={pdfIsEncrypted}
                 />
               </div>
-              <div className="p-3 border-t border-[var(--hw-border)] bg-[#171817] shrink-0">
-                <SlideCommit
-                  label={getActionLabel()}
-                  doneLabel="Exporting..."
-                  disabled={isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock')}
-                  onConfirm={onRunAction}
-                  trackColor="#151615"
-                  handleColor="#ececed"
-                  successColor="#2ce583"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
             </>
           ) : (
             <div className="pdf-sidebar-rail">
@@ -350,9 +337,9 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
                         type="button"
                         onClick={() => setCurrentPageIndex(i)}
                         title={`Go to page ${i + 1}`}
-                        className={`w-7 h-7 rounded-md flex items-center justify-center text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                        className={`w-7 h-7 flex items-center justify-center font-mono text-[10px] font-bold transition-all cursor-pointer ${
                           currentPageIndex === i
-                            ? 'border border-zinc-300 bg-zinc-200 text-zinc-950 shadow-sm'
+                            ? 'border border-[#ececed] bg-[#ececed] text-[#151615]'
                             : 'text-zinc-400 hover:text-white hover:bg-white/10'
                         }`}
                       >
@@ -545,6 +532,31 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
           />}
         </main>
       </div>
+
+      <footer className="workspace-bottom-strip">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">
+          <span className="inline-flex items-center gap-2 text-zinc-200">
+            <i className={`w-1.5 h-1.5 ${isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock') ? 'bg-[#f5b82e]' : 'bg-[#2ce583]'} inline-block`} aria-hidden="true" />
+            Page {currentPageIndex + 1} of {singleFile.pageCount}
+          </span>
+          <span className="hidden sm:inline text-zinc-600">|</span>
+          <span className="hidden sm:inline truncate max-w-[20rem]">{singleFile.file.name}</span>
+          <span className="hidden md:inline text-zinc-500">· {formatBytes(singleFile.file.size)}</span>
+        </div>
+        <div className="workspace-bottom-strip__actions">
+          <SlideCommit
+            label={getActionLabel()}
+            doneLabel="Exporting..."
+            disabled={isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock')}
+            onConfirm={onRunAction}
+            trackColor="#151615"
+            handleColor="#ececed"
+            successColor="#2ce583"
+            radius={0}
+            className="font-mono text-xs"
+          />
+        </div>
+      </footer>
     </section>
   );
 };

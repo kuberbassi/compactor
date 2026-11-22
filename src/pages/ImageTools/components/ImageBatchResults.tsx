@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Eye, Archive, Share2, Check, ArrowRight, X } from 'lucide-react';
 import { formatBytes } from '../../../utils/image';
 import type { ImageProcessResult } from '../../../utils/image';
 import { downloadAll, shareResult, downloadAsZip } from '../../../utils/batch';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
+import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import CallChip from '../../../components/CallChip';
+import HoldButton from '../../../components/HoldButton';
+import AnimatedContent from '../../../components/AnimatedContent';
+import { WarmTooltip, WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export interface ImageBatchResultsProps {
   results: ImageProcessResult[];
@@ -32,6 +36,15 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
   const totalNew = results.reduce((acc, r) => acc + r.newSize, 0);
   const savedSize = Math.max(0, totalOrig - totalNew);
   const savedPercent = totalOrig > 0 ? Math.round((savedSize / totalOrig) * 100) : 0;
+
+  useEffect(() => {
+    if (results.length > 0) {
+      notifyExportSuccess(
+        results.length === 1 ? 'Image exported' : `${results.length} images exported`,
+        savedSize > 0 ? `Saved ${formatBytes(savedSize)} (${savedPercent}% smaller)` : 'Ready to download'
+      );
+    }
+  }, [results.length, savedPercent, savedSize]);
   const remainingPercent = Math.max(4, Math.min(100, 100 - savedPercent));
   const rankBadge =
     savedPercent >= 70
@@ -47,6 +60,14 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
   return (
     <div className="image-batch-results flex-1 overflow-y-auto px-6 pb-8 pt-5 space-y-6 max-w-5xl mx-auto w-full">
       {/* Gamified Result Hero Deck */}
+      <AnimatedContent
+        distance={14}
+        direction="vertical"
+        duration={0.28}
+        ease="power2.out"
+        trigger="mount"
+        animateOpacity
+      >
       <div className="result-hero-deck space-y-5">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
           <div className="space-y-2">
@@ -78,33 +99,41 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => downloadAll(results)}
-              className="workbench-primary-cta inline-flex items-center gap-2 px-5 py-2.5 text-xs cursor-pointer"
-            >
-              <Download className="w-4 h-4" /> Download All
-            </button>
-            {results.length > 1 && (
-              <button
-                type="button"
-                onClick={() => downloadAsZip(results, 'optimized-images.zip').catch(console.error)}
-                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
-              >
-                <Archive className="w-4 h-4" /> Download ZIP
-              </button>
-            )}
-            {results.length === 1 && (
-              <button
-                type="button"
-                onClick={() => shareResult(results[0]).catch(console.error)}
-                className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
-              >
-                <Share2 className="w-4 h-4" /> Share
-              </button>
-            )}
-          </div>
+          <WarmTooltipGroup delay={220} warmWindow={500}>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <WarmTooltip content={results.length > 1 ? `Download all ${results.length} files` : 'Download optimized image'} side="bottom">
+                <button
+                  type="button"
+                  onClick={() => downloadAll(results)}
+                  className="workbench-primary-cta inline-flex items-center gap-2 px-5 py-2.5 text-xs cursor-pointer"
+                >
+                  <Download className="w-4 h-4" /> Download All
+                </button>
+              </WarmTooltip>
+              {results.length > 1 && (
+                <WarmTooltip content="Bundle all optimized images in one ZIP" side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => downloadAsZip(results, 'optimized-images.zip').catch(console.error)}
+                    className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
+                  >
+                    <Archive className="w-4 h-4" /> Download ZIP
+                  </button>
+                </WarmTooltip>
+              )}
+              {results.length === 1 && (
+                <WarmTooltip content="Share optimized file" side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => shareResult(results[0]).catch(console.error)}
+                    className="inline-flex items-center gap-2 border border-white/15 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-semibold px-4 py-2.5 text-xs transition-all cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" /> Share
+                  </button>
+                </WarmTooltip>
+              )}
+            </div>
+          </WarmTooltipGroup>
         </div>
 
         {/* Visual Before/After Compression Gauge */}
@@ -118,6 +147,7 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
           </div>
         </div>
       </div>
+      </AnimatedContent>
 
       {/* Individual Result Cards */}
       <div className="space-y-3">
@@ -211,13 +241,25 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
                 <h3 className="text-sm font-bold text-white">{selectedForCompare.name}</h3>
                 <span className="text-xs text-zinc-400">Before vs After comparison</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedForCompare(null)}
-                className="w-8 h-8 rounded-lg border border-white/10 bg-zinc-900 text-zinc-400 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+              <HoldButton
+                size="sm"
+                radius={8}
+                holdTime={380}
+                resetAfter={250}
+                backgroundColor="#18181b"
+                fillColor="#ff4d2e"
+                textColor="#a1a1aa"
+                fillTextColor="#ffffff"
+                icon={<X className="w-4 h-4" />}
+                doneIcon={<X className="w-4 h-4" />}
+                doneLabel={null}
+                onHold={() => setSelectedForCompare(null)}
+                aria-label="Close comparison"
+                title="Hold to close"
+                className="!h-8 !w-8 !px-0 border border-white/10"
               >
-                <X className="w-4 h-4" />
-              </button>
+                {null}
+              </HoldButton>
             </div>
 
             <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">

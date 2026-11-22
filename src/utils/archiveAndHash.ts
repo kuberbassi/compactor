@@ -1,4 +1,9 @@
 import { unzipSync, zip } from 'fflate';
+import {
+  computeFileHashesWithRust,
+  createZipWithRust,
+  inspectZipWithRust,
+} from './rustCore';
 
 export interface ZipEntryInfo {
   name: string;
@@ -55,13 +60,27 @@ export async function createZipArchive(
   }
 
   const namedFiles = deduplicateFileNames(files);
-  const inputMap: Record<string, [Uint8Array, { level: ZipCompressionLevel }]> = {};
+  const entryBuffers: Array<{ name: string; bytes: Uint8Array }> = [];
   let totalInputBytes = 0;
 
   for (const { name, file } of namedFiles) {
     const buffer = await file.arrayBuffer();
     totalInputBytes += buffer.byteLength;
-    inputMap[name] = [new Uint8Array(buffer), { level }];
+    entryBuffers.push({ name, bytes: new Uint8Array(buffer) });
+  }
+
+  const rustZip = await createZipWithRust(entryBuffers, level);
+  if (rustZip) {
+    return {
+      blob: rustZip,
+      totalInputBytes,
+      entryCount: namedFiles.length,
+    };
+  }
+
+  const inputMap: Record<string, [Uint8Array, { level: ZipCompressionLevel }]> = {};
+  for (const entry of entryBuffers) {
+    inputMap[entry.name] = [entry.bytes, { level }];
   }
 
   const zipped = await new Promise<Uint8Array>((resolve, reject) => {
@@ -87,6 +106,18 @@ export async function inspectZipArchive(input: File | Uint8Array): Promise<ZipEn
   const bytes = ArrayBuffer.isView(input)
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
     : new Uint8Array(await input.arrayBuffer());
+
+  const rustEntries = await inspectZipWithRust(bytes);
+  if (rustEntries) {
+    return rustEntries
+      .map((entry) => ({
+        name: sanitizeArchiveEntryPath(entry.name),
+        size: entry.size,
+        data: entry.data,
+      }))
+      .filter((entry) => entry.name.length > 0);
+  }
+
   const rawEntries = unzipSync(bytes);
   const entries: ZipEntryInfo[] = [];
 
@@ -116,6 +147,20 @@ function bufferToHex(buffer: ArrayBuffer): string {
 }
 
 export async function computeFileHashes(input: File | Blob | Uint8Array, fileName = 'file'): Promise<FileHashDigest> {
+  const name = !ArrayBuffer.isView(input) && input instanceof File && input.name ? input.name : fileName;
+
+  // Prefer streaming constant-memory Rust/Desktop single-pass multi-hash engine first
+  const rustDigests = await computeFileHashesWithRust(input);
+  if (rustDigests) {
+    return {
+      sha256: rustDigests.sha256,
+      sha1: rustDigests.sha1,
+      sha512: rustDigests.sha512,
+      size: rustDigests.size,
+      name,
+    };
+  }
+
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error('Web Crypto API is not available in this environment.');
@@ -123,7 +168,6 @@ export async function computeFileHashes(input: File | Blob | Uint8Array, fileNam
 
   let arrayBuffer: ArrayBuffer;
   let size: number;
-  let name = fileName;
 
   if (ArrayBuffer.isView(input)) {
     const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
@@ -134,9 +178,6 @@ export async function computeFileHashes(input: File | Blob | Uint8Array, fileNam
   } else {
     arrayBuffer = await input.arrayBuffer();
     size = input.size;
-    if (input instanceof File && input.name) {
-      name = input.name;
-    }
   }
 
   const [sha256Buf, sha1Buf, sha512Buf] = await Promise.all([

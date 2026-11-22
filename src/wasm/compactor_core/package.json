@@ -2,7 +2,7 @@
   "name": "compactor-core",
   "type": "module",
   "description": "Shared processing core for Compactor (web via WASM, desktop via Tauri, Android via UniFFI).",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "files": [
     "compactor_core_bg.wasm",

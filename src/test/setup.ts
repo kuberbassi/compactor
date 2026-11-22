@@ -38,3 +38,12 @@ if (typeof globalThis.DOMMatrix === 'undefined') {
 if (typeof globalThis.Path2D === 'undefined') {
   globalThis.Path2D = class Path2D {} as any;
 }
+
+if (typeof Range !== 'undefined') {
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as unknown as DOMRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+  }
+}

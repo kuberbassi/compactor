@@ -3,6 +3,7 @@ import { ArrowRight, Search, ShieldCheck, X } from 'lucide-react';
 import { COMPACT_TOOL_GROUPS, COMPACT_TOOLS } from './compactTools';
 import { CompactShell } from './components/CompactShell';
 import { isDirectToolSearchMatch, searchTools } from '../utils/toolSearch';
+import HoldButton from '../components/HoldButton';
 
 interface CompactHomeProps {
   onSelectTool: (toolId: string) => void;
@@ -31,7 +32,27 @@ export function CompactHome({ onSelectTool }: CompactHomeProps) {
         <Search aria-hidden="true" />
         <span className="sr-only">Search phone tools</span>
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Try “word to pdf” or “compress image”" />
-        {query ? <button type="button" onClick={() => setQuery('')} aria-label="Clear tool search"><X aria-hidden="true" /></button> : null}
+        {query ? (
+          <HoldButton
+            size="sm"
+            radius={0}
+            holdTime={350}
+            resetAfter={200}
+            backgroundColor="#181918"
+            fillColor="#ff4d2e"
+            textColor="#a8aba8"
+            fillTextColor="#ffffff"
+            icon={<X aria-hidden="true" />}
+            doneIcon={<X aria-hidden="true" />}
+            doneLabel={null}
+            onHold={() => setQuery('')}
+            aria-label="Clear tool search"
+            title="Hold to clear"
+            className="!h-7 !w-7 !px-0"
+          >
+            {null}
+          </HoldButton>
+        ) : null}
       </label>
       {smartMatch ? <p className="compact-search-hint" role="status">Closest match: <strong>{visibleTools[0].route.title}</strong></p> : null}
 

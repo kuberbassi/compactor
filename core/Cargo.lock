@@ -142,7 +142,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "compactor-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "color_quant",
  "crc32fast",
@@ -150,6 +150,8 @@ dependencies = [
  "lopdf",
  "miniz_oxide 0.8.9",
  "png 0.17.16",
+ "rayon",
+ "sha2",
  "wasm-bindgen",
  "zopfli",
 ]
@@ -668,6 +670,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

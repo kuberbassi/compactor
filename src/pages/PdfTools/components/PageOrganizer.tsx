@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Crop, FileMinus2, FileText, Hash, LoaderCircle, PanelLeft, PanelLeftClose, RotateCcw, RotateCw, Trash2, ZoomIn } from 'lucide-react';
 import { SlideCommit } from '../../../components/SlideCommit';
+import HoldButton from '../../../components/HoldButton';
 import { formatBytes } from '../../../utils/image';
 import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
 import { WorkspaceZoomControls } from '../../../components/Workspace/WorkspaceControls';
@@ -106,43 +107,6 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
 
   return (
     <section className={`pdf-organizer ${isPagePanelCollapsed ? 'is-page-panel-collapsed' : ''}`} aria-label="Organize PDF pages">
-      {/* ── Native Office Ribbon Tabs ── */}
-      <div className="pdf-organizer__ribbon-tabs h-7 px-3 flex items-center gap-1 bg-[#171817] border-b border-[var(--hw-border)] text-xs select-none">
-        <button
-          type="button"
-          onClick={() => setActiveRibbonTab('home')}
-          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
-            activeRibbonTab === 'home'
-              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
-              : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          Home
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveRibbonTab('layout')}
-          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
-            activeRibbonTab === 'layout'
-              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
-              : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          Layout
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveRibbonTab('tools')}
-          className={`h-6 px-3 rounded-t text-xs font-semibold transition-all cursor-pointer ${
-            activeRibbonTab === 'tools'
-              ? 'bg-[#1b1c1b] text-white border-t border-x border-[rgba(255,255,255,0.12)] font-bold'
-              : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          Tools
-        </button>
-      </div>
-
       <EditorCommandBar className="pdf-organizer__commandbar">
         <div className="pdf-organizer__file">
           <FileText aria-hidden="true" />
@@ -153,42 +117,147 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
         </div>
         <div className="pdf-organizer__header-actions">
           {toolSelector}
-          <div className="pdf-organizer__commands" aria-label="Page commands">
-            <button type="button" onClick={() => onRotateAll(-90)} title="Rotate every page left"><RotateCcw aria-hidden="true" /><span>All</span></button>
-            <button type="button" onClick={() => onRotateAll(90)} title="Rotate every page right"><RotateCw aria-hidden="true" /><span>All</span></button>
+          <div className="pdf-organizer__commands" aria-label="Organizer commands">
             <span className="pdf-organizer__separator" />
-            <button
-              type="button"
-              className={`pdf-organizer__blank-status is-${visibleBlankStatus}`}
-              onClick={onRemoveBlankPages}
-              disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
-              title={visibleBlankStatus === 'scanning' ? 'Checking pages while previews load' : visibleBlankStatus === 'ready' ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}` : visibleBlankStatus === 'error' ? 'Blank-page check could not be completed' : 'No blank pages detected'}
-            >
-              {visibleBlankStatus === 'scanning' ? <LoaderCircle aria-hidden="true" /> : visibleBlankStatus === 'none' ? <Check aria-hidden="true" /> : <FileMinus2 aria-hidden="true" />}
-              <span>{visibleBlankStatus === 'scanning' ? 'Checking…' : visibleBlankStatus === 'ready' ? `Blank pages (${blankPageCount})` : visibleBlankStatus === 'error' ? 'Check unavailable' : 'No blank pages'}</span>
+            <button type="button" className="pdf-organizer__change" onClick={onReset}>
+              Change file
             </button>
-            <div className="pdf-organizer__option-group" aria-label="Export options">
-              <button type="button" className={cropEnabled ? 'is-active' : ''} aria-pressed={cropEnabled} onClick={() => onCropEnabledChange(!cropEnabled)} title="Crop margins when exporting">{cropEnabled ? <Check aria-hidden="true" /> : <Crop aria-hidden="true" />}<span>Crop</span></button>
-              {cropEnabled && <label className="pdf-organizer__inline-option"><input type="number" min="0" max="20" value={cropMarginsPct} onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))} aria-label="Crop margin percent" /><span>%</span></label>}
-              <span className="pdf-organizer__option-divider" />
-              <button type="button" className={addPageNumbers ? 'is-active' : ''} aria-pressed={addPageNumbers} onClick={() => onAddPageNumbersChange(!addPageNumbers)} title="Add page numbers when exporting">{addPageNumbers ? <Check aria-hidden="true" /> : <Hash aria-hidden="true" />}<span>Numbers</span></button>
-              {addPageNumbers && (
-                <Select value={pageNumberPosition} onValueChange={value => onPageNumberPositionChange(value as 'top' | 'bottom')}>
-                  <SelectTrigger size="sm" className="pdf-organizer__inline-select" aria-label="Page number position">
-                    <SelectValue>{pageNumberPosition === 'top' ? 'Top' : 'Bottom'}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent align="end" className="pdf-organizer__inline-select-menu">
-                    <SelectItem value="bottom">Bottom</SelectItem>
-                    <SelectItem value="top">Top</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-            <span className="pdf-organizer__separator" />
-            <button type="button" className="pdf-organizer__change" onClick={onReset}>Change file</button>
           </div>
         </div>
       </EditorCommandBar>
+
+      {/* ── Native Office Ribbon Tabs ── */}
+      <div className="workspace-shell__ribbon-tabs-bar pdf-organizer__ribbon-tabs" role="tablist" aria-label="Organizer ribbon tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeRibbonTab === 'home'}
+          onClick={() => setActiveRibbonTab('home')}
+          className={`workspace-shell__ribbon-tab ${activeRibbonTab === 'home' ? 'is-active' : ''}`}
+        >
+          Home
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeRibbonTab === 'layout'}
+          onClick={() => setActiveRibbonTab('layout')}
+          className={`workspace-shell__ribbon-tab ${activeRibbonTab === 'layout' ? 'is-active' : ''}`}
+        >
+          Layout & Margins
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeRibbonTab === 'tools'}
+          onClick={() => setActiveRibbonTab('tools')}
+          className={`workspace-shell__ribbon-tab ${activeRibbonTab === 'tools' ? 'is-active' : ''}`}
+        >
+          Cleanup & Info
+        </button>
+      </div>
+
+      {/* ── Active Ribbon Control Shelf ── */}
+      <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Page organizer ribbon">
+        <div className="ribbon-toolbar-strip">
+          <div className="ribbon-toolbar-row">
+            {activeRibbonTab === 'home' && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Rotate All</span>
+                  <button type="button" onClick={() => onRotateAll(-90)} className="ribbon-action-btn" title="Rotate every page left">
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Left 90°</span>
+                  </button>
+                  <button type="button" onClick={() => onRotateAll(90)} className="ribbon-action-btn" title="Rotate every page right">
+                    <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Right 90°</span>
+                  </button>
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Quick Cleanup</span>
+                  <button
+                    type="button"
+                    className={`ribbon-action-btn ${visibleBlankStatus === 'ready' && blankPageCount > 0 ? 'is-active' : ''}`}
+                    onClick={onRemoveBlankPages}
+                    disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
+                    title={visibleBlankStatus === 'scanning' ? 'Checking pages while previews load' : visibleBlankStatus === 'ready' ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}` : visibleBlankStatus === 'error' ? 'Blank-page check could not be completed' : 'No blank pages detected'}
+                  >
+                    {visibleBlankStatus === 'scanning' ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : visibleBlankStatus === 'none' ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                    <span>{visibleBlankStatus === 'scanning' ? 'Scanning Blanks…' : visibleBlankStatus === 'ready' ? `Remove Blanks (${blankPageCount})` : visibleBlankStatus === 'error' ? 'Check Unavailable' : 'No Blank Pages'}</span>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {activeRibbonTab === 'layout' && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Crop Margins</span>
+                  <button
+                    type="button"
+                    className={`ribbon-action-btn ${cropEnabled ? 'is-active' : ''}`}
+                    aria-pressed={cropEnabled}
+                    onClick={() => onCropEnabledChange(!cropEnabled)}
+                    title="Crop margins when exporting"
+                  >
+                    {cropEnabled ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Crop className="w-3.5 h-3.5" aria-hidden="true" />}
+                    <span>Enable Crop</span>
+                  </button>
+                  {cropEnabled && (
+                    <label className="pdf-organizer__inline-option">
+                      <input
+                        type="number"
+                        min="0"
+                        max="20"
+                        value={cropMarginsPct}
+                        onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))}
+                        aria-label="Crop margin percent"
+                      />
+                      <span>%</span>
+                    </label>
+                  )}
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Page Numbers</span>
+                  <button
+                    type="button"
+                    className={`ribbon-action-btn ${addPageNumbers ? 'is-active' : ''}`}
+                    aria-pressed={addPageNumbers}
+                    onClick={() => onAddPageNumbersChange(!addPageNumbers)}
+                    title="Add page numbers when exporting"
+                  >
+                    {addPageNumbers ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Hash className="w-3.5 h-3.5" aria-hidden="true" />}
+                    <span>Number Pages</span>
+                  </button>
+                  {addPageNumbers && (
+                    <Select value={pageNumberPosition} onValueChange={value => onPageNumberPositionChange(value as 'top' | 'bottom')}>
+                      <SelectTrigger size="sm" className="pdf-organizer__inline-select" aria-label="Page number position">
+                        <SelectValue>{pageNumberPosition === 'top' ? 'Top' : 'Bottom'}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent align="end" className="pdf-organizer__inline-select-menu">
+                        <SelectItem value="bottom">Bottom</SelectItem>
+                        <SelectItem value="top">Top</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              </>
+            )}
+
+            {activeRibbonTab === 'tools' && (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Workflow</span>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  Drag left thumbnails to reorder · Double-click a page for full preview · Hold trash icon to delete a page
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="pdf-organizer__workspace">
         <EditorSidebar className="pdf-organizer__pages" aria-label="Document pages">
@@ -314,15 +383,6 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
               );
             })}
           </div>
-          <div className="pdf-organizer__sidebar-footer p-2 border-t border-[var(--hw-border)] bg-[#171817]">
-            <SlideCommit
-              label="Slide to Export PDF"
-              doneLabel="Exporting..."
-              onConfirm={onRunOrganize}
-              disabled={pagesList.length === 0}
-              className="w-full"
-            />
-          </div>
         </EditorSidebar>
 
         <main className="pdf-organizer__stage">
@@ -337,7 +397,25 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
                 <button type="button" onClick={() => onRotatePage(selectedPageIndex, 90)} title="Rotate page right"><RotateCw aria-hidden="true" /></button>
                 <button type="button" onClick={() => onPeekPage(selectedPageIndex)} title="Open large preview"><ZoomIn aria-hidden="true" /></button>
                 <span className="pdf-organizer__separator" />
-                <button type="button" className="pdf-organizer__delete" onClick={() => onDeletePage(selectedPageIndex)} title="Remove page"><Trash2 aria-hidden="true" /></button>
+                <HoldButton
+                  size="sm"
+                  radius={0}
+                  holdTime={400}
+                  resetAfter={250}
+                  backgroundColor="#181918"
+                  fillColor="#ff4d4d"
+                  textColor="#a8aba8"
+                  fillTextColor="#ffffff"
+                  icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  doneLabel={null}
+                  onHold={() => onDeletePage(selectedPageIndex)}
+                  title="Hold to remove page"
+                  aria-label="Remove page"
+                  className="pdf-organizer__delete !h-7 !w-7 !px-0"
+                >
+                  {null}
+                </HoldButton>
               </div>
               <div ref={stageRef} className="pdf-organizer__stage-scroll">
                 <button
@@ -362,6 +440,31 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
         </main>
       </div>
 
+      <footer className="workspace-bottom-strip">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">
+          <span className="inline-flex items-center gap-2 text-zinc-200">
+            <i className={`w-1.5 h-1.5 ${pagesList.length > 0 ? 'bg-[#2ce583]' : 'bg-[#f5b82e]'} inline-block`} aria-hidden="true" />
+            {pagesList.length} {pagesList.length === 1 ? 'page' : 'pages'} ready
+          </span>
+          <span className="hidden sm:inline text-zinc-600">|</span>
+          <span className="hidden sm:inline">Selected: Page {selectedPageIndex + 1}</span>
+          {cropEnabled && <span className="hidden md:inline text-zinc-500">· Crop {cropMarginsPct}%</span>}
+          {addPageNumbers && <span className="hidden md:inline text-zinc-500">· Numbers ({pageNumberPosition})</span>}
+        </div>
+        <div className="workspace-bottom-strip__actions">
+          <SlideCommit
+            label="Slide to Export PDF"
+            doneLabel="Exporting..."
+            onConfirm={onRunOrganize}
+            disabled={pagesList.length === 0}
+            trackColor="#151615"
+            handleColor="#ececed"
+            successColor="#2ce583"
+            radius={0}
+            className="font-mono text-xs"
+          />
+        </div>
+      </footer>
     </section>
   );
 };

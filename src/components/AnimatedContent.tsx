@@ -97,7 +97,8 @@ const AnimatedContent = ({
     let scroller: Element | string | null = container || document.getElementById('snap-main-container') || null;
     if (typeof scroller === 'string') scroller = document.querySelector(scroller);
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const hasMatchMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+    const reduce = !hasMatchMedia || (window.matchMedia('(prefers-reduced-motion: reduce)').matches ?? false);
 
     const ctx = gsap.context(() => {
       const targets: Element[] = stagger > 0 && el.children.length ? Array.from(el.children) : [el];
@@ -109,6 +110,7 @@ const AnimatedContent = ({
       gsap.set(el, { visibility: 'visible' });
 
       if (reduce) {
+        gsap.set(targets, { opacity: 1, clearProps: 'filter,transform,maskImage,webkitMaskImage' });
         callbacksRef.current.onComplete?.();
         return;
       }
@@ -116,14 +118,16 @@ const AnimatedContent = ({
       const from: gsap.TweenVars = {
         [axis]: distance * sign,
         scale,
-        opacity: animateOpacity ? initialOpacity : 1
+        opacity: animateOpacity ? initialOpacity : 1,
+        force3D: true,
       };
       const to: gsap.TweenVars = {
         [axis]: 0,
         scale: 1,
         opacity: 1,
         duration,
-        ease
+        ease,
+        force3D: true,
       };
 
       if (blur > 0) {

@@ -1,6 +1,6 @@
 [package]
 name = "compactor-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -15,12 +15,16 @@ crate-type = ["cdylib", "rlib"]
 default = ["zopfli"]
 # Slowest/strongest deflate, only used at Effort::Max.
 zopfli = ["dep:zopfli"]
+# Multi-core parallel execution on native targets (desktop / CLI).
+parallel = ["dep:rayon"]
 
 [dependencies]
 miniz_oxide = "0.8"
 crc32fast = "1"
 color_quant = "1.1"
 zopfli = { version = "0.8", optional = true }
+rayon = { version = "1.12", optional = true }
+sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lopdf = "0.35"
 

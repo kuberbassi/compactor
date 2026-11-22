@@ -3,9 +3,17 @@
  * Lazily initializes the WASM module once and exposes typed helpers with safe fallbacks.
  */
 
+import { registerManagedResource, touchManagedResource } from './resourceManager';
+
 type RustCoreModule = typeof import('../wasm/compactor_core/compactor_core');
 
+const RUST_RESOURCE_ID = 'rust-core-wasm';
 let initPromise: Promise<RustCoreModule | null> | null = null;
+let rustRegistered = false;
+
+export const releaseRustCore = () => {
+  initPromise = null;
+};
 
 /**
  * Maps a 0.0..=1.0 UI quality slider value to a PNG palette color budget.
@@ -25,6 +33,17 @@ export const pngColorsForQuality = (quality: number): number => {
  * Returns `null` if WebAssembly initialization fails (e.g. in restricted test environments).
  */
 export const loadRustCore = (): Promise<RustCoreModule | null> => {
+  if (!rustRegistered) {
+    rustRegistered = true;
+    registerManagedResource({
+      id: RUST_RESOURCE_ID,
+      label: 'Compactor Rust Core WASM',
+      idleTimeoutMs: 45_000,
+      release: releaseRustCore,
+    });
+  }
+  touchManagedResource(RUST_RESOURCE_ID);
+
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
@@ -125,6 +144,11 @@ export const processImageBytesWithRust = async (
     dpi?: number;
     downsampleByDpi?: boolean;
     formatMime?: string;
+    cropLeftPct?: number;
+    cropTopPct?: number;
+    cropWidthPct?: number;
+    cropHeightPct?: number;
+    scanFilter?: string;
   }
 ): Promise<Uint8Array | null> => {
   const q = Math.max(1, Math.min(100, Math.round(options.quality <= 1 ? options.quality * 100 : options.quality)));
@@ -142,6 +166,11 @@ export const processImageBytesWithRust = async (
       dpi: options.dpi,
       downsampleByDpi: options.downsampleByDpi,
       format: options.formatMime,
+      cropLeftPct: options.cropLeftPct,
+      cropTopPct: options.cropTopPct,
+      cropWidthPct: options.cropWidthPct,
+      cropHeightPct: options.cropHeightPct,
+      scanFilter: options.scanFilter,
     });
     if (desktopOut) return desktopOut.bytes;
   }
@@ -149,19 +178,51 @@ export const processImageBytesWithRust = async (
   const core = await loadRustCore();
   if (!core) return null;
 
-  return core.processImageBytes(
-    input,
-    q,
-    options.maxWidth ?? 0,
-    options.maxHeight ?? 0,
-    options.rotation ?? 0,
-    Boolean(options.flipH),
-    Boolean(options.flipV),
-    Boolean(options.grayscale),
-    options.dpi ?? 0,
-    Boolean(options.downsampleByDpi),
-    options.formatMime ?? 'preserve'
-  );
+  const hasExtendedOptions =
+    options.cropLeftPct !== undefined ||
+    options.cropTopPct !== undefined ||
+    options.cropWidthPct !== undefined ||
+    options.cropHeightPct !== undefined ||
+    Boolean(options.scanFilter && options.scanFilter !== 'original');
+
+  try {
+    if (hasExtendedOptions && typeof core.processImageBytesV2 === 'function') {
+      return core.processImageBytesV2(
+        input,
+        q,
+        options.maxWidth ?? 0,
+        options.maxHeight ?? 0,
+        options.rotation ?? 0,
+        Boolean(options.flipH),
+        Boolean(options.flipV),
+        Boolean(options.grayscale),
+        options.dpi ?? 0,
+        Boolean(options.downsampleByDpi),
+        options.formatMime ?? 'preserve',
+        options.cropLeftPct ?? 0,
+        options.cropTopPct ?? 0,
+        options.cropWidthPct ?? 100,
+        options.cropHeightPct ?? 100,
+        options.scanFilter ?? 'original',
+      );
+    }
+
+    return core.processImageBytes(
+      input,
+      q,
+      options.maxWidth ?? 0,
+      options.maxHeight ?? 0,
+      options.rotation ?? 0,
+      Boolean(options.flipH),
+      Boolean(options.flipV),
+      Boolean(options.grayscale),
+      options.dpi ?? 0,
+      Boolean(options.downsampleByDpi),
+      options.formatMime ?? 'preserve'
+    );
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -228,12 +289,38 @@ export const mergePdfsWithRust = async (buffers: Uint8Array[]): Promise<Blob | n
  * Reorders, filters, and rotates PDF pages via Rust (`lopdf`).
  * Returns `null` if WASM is unavailable or parsing fails.
  */
+export const pdfPageCountWithRust = async (bytes: Uint8Array): Promise<number | null> => {
+  const { isTauriDesktop, pdfPageCountWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopCount = await pdfPageCountWithDesktop(bytes);
+    if (desktopCount !== null) return desktopCount;
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.pdfPageCount !== 'function') return null;
+  try {
+    return core.pdfPageCount(bytes);
+  } catch {
+    return null;
+  }
+};
+
 export const reorganizePdfWithRust = async (
   bytes: Uint8Array,
   commands: Array<{ pageNum1Based: number; rotDelta: number }>
 ): Promise<Blob | null> => {
+  if (commands.length === 0) return null;
+
+  const { isTauriDesktop, reorganizePdfWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await reorganizePdfWithDesktop(bytes, commands);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
   const core = await loadRustCore();
-  if (!core || commands.length === 0) return null;
+  if (!core) return null;
   try {
     const flat = new Int32Array(commands.length * 2);
     for (let i = 0; i < commands.length; i++) {
@@ -245,4 +332,212 @@ export const reorganizePdfWithRust = async (
   } catch {
     return null;
   }
+};
+
+export const rotateAllPdfPagesWithRust = async (
+  bytes: Uint8Array,
+  degrees: number,
+): Promise<Blob | null> => {
+  const { isTauriDesktop, rotateAllPdfPagesWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await rotateAllPdfPagesWithDesktop(bytes, degrees);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.rotateAllPdfPages !== 'function') return null;
+  try {
+    const out = core.rotateAllPdfPages(bytes, degrees);
+    return new Blob([new Uint8Array(out)], { type: 'application/pdf' });
+  } catch {
+    return null;
+  }
+};
+
+export const extractPdfPagesWithRust = async (
+  bytes: Uint8Array,
+  indicesZeroBased: number[],
+): Promise<Blob | null> => {
+  if (indicesZeroBased.length === 0) return null;
+
+  const { isTauriDesktop, extractPdfPagesWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await extractPdfPagesWithDesktop(bytes, indicesZeroBased);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.extractPdfPages !== 'function') return null;
+  try {
+    const out = core.extractPdfPages(bytes, new Uint32Array(indicesZeroBased));
+    return new Blob([new Uint8Array(out)], { type: 'application/pdf' });
+  } catch {
+    return null;
+  }
+};
+
+export const cropPdfMarginsWithRust = async (
+  bytes: Uint8Array,
+  marginPct: number,
+): Promise<Blob | null> => {
+  const { isTauriDesktop, cropPdfMarginsWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await cropPdfMarginsWithDesktop(bytes, marginPct);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/pdf' });
+    }
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.cropPdfMargins !== 'function') return null;
+  try {
+    const out = core.cropPdfMargins(bytes, marginPct);
+    return new Blob([new Uint8Array(out)], { type: 'application/pdf' });
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Streams a Blob, File, or Uint8Array through native Desktop/WASM single-pass SHA-256 + SHA-1 + SHA-512
+ * hashing in constant ~4-8 MB RAM so multi-GB files never exhaust WebView or browser memory.
+ */
+export const computeFileHashesWithRust = async (
+  input: Blob | Uint8Array,
+): Promise<{ sha256: string; sha1: string; sha512: string; size: number } | null> => {
+  const { isTauriDesktop, hashFileWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopHash = await hashFileWithDesktop(input);
+    if (desktopHash) {
+      return {
+        sha256: desktopHash.sha256,
+        sha1: desktopHash.sha1,
+        sha512: desktopHash.sha512,
+        size: desktopHash.totalBytes,
+      };
+    }
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.WasmHasherSession !== 'function') return null;
+
+  const CHUNK_BYTES = 4 * 1024 * 1024;
+  const session = new core.WasmHasherSession();
+  try {
+    if (ArrayBuffer.isView(input)) {
+      const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+      for (let offset = 0; offset < view.byteLength; offset += CHUNK_BYTES) {
+        session.update(view.subarray(offset, Math.min(view.byteLength, offset + CHUNK_BYTES)));
+      }
+    } else {
+      for (let offset = 0; offset < input.size; offset += CHUNK_BYTES) {
+        const slice = input.slice(offset, Math.min(input.size, offset + CHUNK_BYTES));
+        const chunk = new Uint8Array(await slice.arrayBuffer());
+        session.update(chunk);
+      }
+    }
+
+    const packed = session.finalize();
+    const parts = packed.split('|');
+    if (parts.length !== 4) return null;
+    return {
+      sha256: parts[0],
+      sha1: parts[1],
+      sha512: parts[2],
+      size: Number(parts[3]),
+    };
+  } catch {
+    return null;
+  } finally {
+    try {
+      session.free();
+    } catch {
+      // ignore double-free if Symbol.dispose already reclaimed it
+    }
+  }
+};
+
+export const createZipWithRust = async (
+  entries: Array<{ name: string; bytes: Uint8Array }>,
+  level: number,
+): Promise<Blob | null> => {
+  if (entries.length === 0) return null;
+
+  const { isTauriDesktop, createZipWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopOut = await createZipWithDesktop(entries, level);
+    if (desktopOut) {
+      return new Blob([new Uint8Array(desktopOut)], { type: 'application/zip' });
+    }
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.createZipBytes !== 'function') return null;
+
+  const totalLength = entries.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);
+  if (totalLength > 512 * 1024 * 1024) return null;
+
+  try {
+    const concatenated = new Uint8Array(totalLength);
+    const lengths = new Uint32Array(entries.length);
+    const names = entries.map((e) => e.name);
+    let offset = 0;
+    for (let i = 0; i < entries.length; i++) {
+      concatenated.set(entries[i].bytes, offset);
+      lengths[i] = entries[i].bytes.byteLength;
+      offset += entries[i].bytes.byteLength;
+    }
+    const zipped = core.createZipBytes(names, concatenated, lengths, level);
+    return new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
+  } catch {
+    return null;
+  }
+};
+
+export const inspectZipWithRust = async (
+  bytes: Uint8Array,
+): Promise<Array<{ name: string; size: number; data: Uint8Array }> | null> => {
+  const { isTauriDesktop, inspectZipWithDesktop } = await import('./desktopBridge');
+  if (isTauriDesktop()) {
+    const desktopEntries = await inspectZipWithDesktop(bytes);
+    if (desktopEntries) return desktopEntries;
+  }
+
+  const core = await loadRustCore();
+  if (!core || typeof core.inspectZipBytes !== 'function') return null;
+
+  const framed = core.inspectZipBytes(bytes);
+  if (framed.byteLength < 4) return [];
+  const view = new DataView(framed.buffer, framed.byteOffset, framed.byteLength);
+  const count = view.getUint32(0, true);
+  let offset = 4;
+  const decoder = new TextDecoder();
+  const entries: Array<{ name: string; size: number; data: Uint8Array }> = [];
+
+  for (let i = 0; i < count; i++) {
+    if (offset + 4 > framed.byteLength) {
+      throw new Error('Truncated ZIP entry header.');
+    }
+    const nameLen = view.getUint32(offset, true);
+    offset += 4;
+    if (offset + nameLen + 4 > framed.byteLength) {
+      throw new Error('Truncated ZIP entry name.');
+    }
+    const name = decoder.decode(framed.subarray(offset, offset + nameLen));
+    offset += nameLen;
+    const dataLen = view.getUint32(offset, true);
+    offset += 4;
+    if (offset + dataLen > framed.byteLength) {
+      throw new Error('Truncated ZIP entry payload.');
+    }
+    const data = framed.slice(offset, offset + dataLen);
+    offset += dataLen;
+    entries.push({ name, size: dataLen, data });
+  }
+
+  return entries;
 };

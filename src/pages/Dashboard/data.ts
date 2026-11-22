@@ -6,8 +6,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'video-compressor',
     title: 'Compress a video',
-    subtitle: 'Smaller file size for sharing',
-    description: 'Make video files lighter for WhatsApp (≤16MB), Discord (≤10MB), TikTok, or Instagram.',
+    subtitle: 'MP4 · WebM · MOV',
+    description: 'Make videos smaller for chat or web.',
     category: 'VIDEO',
     tags: ['Discord ≤10MB', 'WhatsApp ≤16MB', 'TikTok & Insta'],
     illustrationType: 'video-compress'
@@ -15,8 +15,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'video-to-audio',
     title: 'Video to audio',
-    subtitle: 'Extract sound from video',
-    description: 'Convert any video file into a standalone MP3 or AAC sound track.',
+    subtitle: 'MP3 · AAC · WAV',
+    description: 'Pull audio track out of a video.',
     category: 'VIDEO',
     tags: ['MP3 / AAC Output', 'Strip Video Track', 'High Quality'],
     illustrationType: 'video-audio'
@@ -24,8 +24,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'video-to-gif',
     title: 'Video to GIF',
-    subtitle: 'Convert clips to animated GIFs',
-    description: 'Turn video clips or segments into smooth, lightweight animated GIFs.',
+    subtitle: 'Animated GIF',
+    description: 'Turn video clips into looping GIFs.',
     category: 'VIDEO',
     tags: ['Animated GIF', 'High Quality Palette', 'Fps Control'],
     illustrationType: 'video-gif'
@@ -33,19 +33,37 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'video-mute',
     title: 'Mute video',
-    subtitle: 'Strip audio channel',
-    description: 'Remove background audio from video files with zero re-encoding loss.',
+    subtitle: 'Strip audio',
+    description: 'Remove sound from video files fast.',
     category: 'VIDEO',
     tags: ['Strip Audio', 'Zero Loss', 'Fast Save'],
     illustrationType: 'video-mute'
+  },
+  {
+    id: 'video-trim',
+    title: 'Trim video',
+    subtitle: 'Clip cutter',
+    description: 'Cut and join segments from a video.',
+    category: 'VIDEO',
+    tags: ['Cut Clip', 'Join Segments', 'Timeline'],
+    illustrationType: 'video-compress'
+  },
+  {
+    id: 'video-convert',
+    title: 'Convert video',
+    subtitle: 'MP4 · MKV · AVI',
+    description: 'Switch video file formats locally.',
+    category: 'VIDEO',
+    tags: ['MP4', 'WebM', 'MOV', 'MKV'],
+    illustrationType: 'video-compress'
   },
 
   // PDF
   {
     id: 'pdf-edit',
     title: 'Edit PDF',
-    subtitle: 'Text, shapes, redaction & watermarks',
-    description: 'Add styled text, shapes, highlights, stamps, signatures, watermarks, and permanent redactions locally.',
+    subtitle: 'Canvas editor',
+    description: 'Add text, shapes, stamps, and redactions.',
     category: 'PDF',
     tags: ['Text & Shapes', 'Redaction', 'Stamps & Watermarks', 'Private Export'],
     illustrationType: 'pdf-edit'
@@ -53,8 +71,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-organize',
     title: 'Organize Pages',
-    subtitle: 'Reorder & rotate pages',
-    description: 'Rearrange, rotate, or delete PDF pages visually with clear thumbnails.',
+    subtitle: 'Page grid',
+    description: 'Reorder, rotate, or delete PDF pages.',
     category: 'PDF',
     tags: ['Visual Page Grid', 'Rotate Pages', 'Extract Selection'],
     illustrationType: 'pdf-organize'
@@ -62,8 +80,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-merge',
     title: 'Merge PDF',
-    subtitle: 'Combine multiple PDF files',
-    description: 'Stitch multiple PDF documents together into a single organized file.',
+    subtitle: 'Multi-file join',
+    description: 'Combine multiple PDFs into one file.',
     category: 'PDF',
     tags: ['Combine Files', 'Drag Reorder', 'Fast Merge'],
     illustrationType: 'pdf-merge'
@@ -71,8 +89,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-split',
     title: 'Split PDF',
-    subtitle: 'Extract page ranges',
-    description: 'Extract specific page ranges or split a large PDF into individual documents.',
+    subtitle: 'Page ranges',
+    description: 'Pull selected pages into new PDFs.',
     category: 'PDF',
     tags: ['Extract Ranges', 'Split by Pages', 'Instant Export'],
     illustrationType: 'pdf-split'
@@ -80,8 +98,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-crop-tool',
     title: 'Crop Margins',
-    subtitle: 'Trim white margins',
-    description: 'Crop unnecessary white borders off PDF pages for cleaner viewing.',
+    subtitle: 'Edge trim',
+    description: 'Trim extra white margins off pages.',
     category: 'PDF',
     tags: ['Crop Margins', 'Custom Bounding', 'All Pages'],
     illustrationType: 'pdf-crop'
@@ -89,26 +107,134 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-compress',
     title: 'Compress PDF',
-    subtitle: 'Reduce document file size',
-    description: 'Shrink PDF file sizes while keeping embedded image & text quality sharp.',
+    subtitle: 'DPI · lossless',
+    description: 'Shrink PDF size while staying sharp.',
     category: 'PDF',
     tags: ['DPI Control', 'Shrink MB Size', 'Vector Quality'],
     illustrationType: 'pdf-compress'
   },
   {
+    id: 'pdf-stamps',
+    title: 'Stamp PDF',
+    subtitle: 'Page stamps',
+    description: 'Stamp Approved, Draft, or Confidential.',
+    category: 'PDF',
+    tags: ['Approved', 'Confidential', 'Draft'],
+    illustrationType: 'pdf-edit'
+  },
+  {
+    id: 'pdf-redact',
+    title: 'Redact PDF',
+    subtitle: 'Permanent hide',
+    description: 'Black out sensitive text for good.',
+    category: 'PDF',
+    tags: ['Redact', 'Blackout', 'Hide'],
+    illustrationType: 'pdf-edit'
+  },
+  {
+    id: 'pdf-flatten-forms',
+    title: 'Flatten Forms',
+    subtitle: 'Lock inputs',
+    description: 'Lock interactive form fields in place.',
+    category: 'PDF',
+    tags: ['Form Fields', 'Static Vector'],
+    illustrationType: 'pdf-protect'
+  },
+  {
+    id: 'pdf-flatten-entire',
+    title: 'Flatten Entire PDF',
+    subtitle: 'Raster pages',
+    description: 'Convert pages to flat uneditable images.',
+    category: 'PDF',
+    tags: ['Flatten', 'Rasterize'],
+    illustrationType: 'pdf-protect'
+  },
+  {
+    id: 'pdf-flatten',
+    title: 'Flatten PDF',
+    subtitle: 'Forms · pages',
+    description: 'Make PDF forms or pages non-editable.',
+    category: 'PDF',
+    tags: ['Flatten', 'Non-editable'],
+    illustrationType: 'pdf-protect'
+  },
+  {
+    id: 'pdf-ocr',
+    title: 'OCR PDF',
+    subtitle: 'Text recognition',
+    description: 'Turn scanned pages into searchable text.',
+    category: 'PDF',
+    tags: ['OCR', 'Searchable PDF'],
+    illustrationType: 'pdf-text'
+  },
+  {
+    id: 'pdf-sign',
+    title: 'Sign PDF',
+    subtitle: 'Quick signature',
+    description: 'Add your signature onto any page.',
+    category: 'PDF',
+    tags: ['Signature', 'Sign Document'],
+    illustrationType: 'pdf-edit'
+  },
+  {
+    id: 'pdf-watermark',
+    title: 'Watermark PDF',
+    subtitle: 'Page overlay',
+    description: 'Overlay angled watermark text on pages.',
+    category: 'PDF',
+    tags: ['Watermark', 'Pattern'],
+    illustrationType: 'pdf-edit'
+  },
+  {
     id: 'pdf-protect',
     title: 'PDF Security',
-    subtitle: 'Protect, unlock, flatten & OCR',
-    description: 'Protect or unlock a PDF, flatten forms or pages, make scans searchable, and remove private metadata.',
+    subtitle: 'Security suite',
+    description: 'Lock, unlock, flatten, OCR & clean info.',
     category: 'PDF',
-    tags: ['Password Protection', 'Unlock PDF', 'Flatten PDF', 'OCR', 'Remove Metadata'],
+    tags: ['Password Protection', 'Unlock PDF', 'Flatten PDF', 'OCR', 'Remove Metadata', 'Make uneditable'],
+    illustrationType: 'pdf-protect'
+  },
+  {
+    id: 'pdf-unlock',
+    title: 'Unlock PDF',
+    subtitle: 'Password clear',
+    description: 'Remove known password from a PDF.',
+    category: 'PDF',
+    tags: ['Unlock', 'Decrypt'],
+    illustrationType: 'pdf-protect'
+  },
+  {
+    id: 'pdf-extract-text',
+    title: 'Extract PDF Text',
+    subtitle: 'Plain .txt',
+    description: 'Pull raw text out of a PDF.',
+    category: 'PDF',
+    tags: ['Extract Text', 'TXT'],
+    illustrationType: 'pdf-text'
+  },
+  {
+    id: 'pdf-remove-blank-pages',
+    title: 'Remove Blank Pages',
+    subtitle: 'Auto cleanup',
+    description: 'Detect and delete empty white pages.',
+    category: 'PDF',
+    tags: ['Blank Pages', 'Clean'],
+    illustrationType: 'pdf-organize'
+  },
+  {
+    id: 'pdf-remove-metadata',
+    title: 'Strip PDF Info',
+    subtitle: 'Privacy clean',
+    description: 'Wipe author, dates & hidden tags.',
+    category: 'PDF',
+    tags: ['Metadata', 'Privacy', 'XMP'],
     illustrationType: 'pdf-protect'
   },
   {
     id: 'pdf-page-numbers',
     title: 'Page Numbers',
-    subtitle: 'Add header or footer numbering',
-    description: 'Number PDF pages automatically with customizable position and font style.',
+    subtitle: 'Header · footer',
+    description: 'Add automatic numbering to pages.',
     category: 'PDF',
     tags: ['Header/Footer', 'Custom Start', 'Page Count'],
     illustrationType: 'pdf-numbers'
@@ -116,8 +242,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-to-image',
     title: 'PDF to Images',
-    subtitle: 'Export to PNG / JPG',
-    description: 'Convert PDF pages into high-resolution 300 DPI PNG or JPEG image files.',
+    subtitle: 'PNG · JPG',
+    description: 'Export PDF pages as sharp images.',
     category: 'PDF',
     tags: ['300 DPI Export', 'PNG & JPG', 'High Quality'],
     illustrationType: 'pdf-images'
@@ -125,8 +251,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-jpg-to-pdf',
     title: 'Images to PDF',
-    subtitle: 'Convert images to PDF',
-    description: 'Combine multiple image files (JPG, PNG) into a single polished PDF document.',
+    subtitle: 'Photo binder',
+    description: 'Turn JPG or PNG photos into a PDF.',
     category: 'IMAGE',
     tags: ['Scan Filter', 'Image to PDF', 'Layout Control'],
     illustrationType: 'pdf-images'
@@ -134,8 +260,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-word-to-pdf',
     title: 'Markdown to PDF',
-    subtitle: 'Write Markdown & export PDF',
-    description: 'Write Markdown with a formatting toolbar, live split preview, templates, and local PDF export.',
+    subtitle: 'Live .md editor',
+    description: 'Write Markdown and export clean PDF.',
     category: 'PDF',
     tags: ['Markdown Editor', 'Rich Toolbar', 'Split Preview', 'PDF Compile'],
     illustrationType: 'pdf-text'
@@ -143,8 +269,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'pdf-to-word',
     title: 'PDF to Markdown',
-    subtitle: 'Extract real text layer',
-    description: 'Extract text layer from PDF documents directly to Markdown (.md).',
+    subtitle: 'Markdown .md',
+    description: 'Extract PDF text into a .md file.',
     category: 'PDF',
     tags: ['Markdown Text', 'Extract Text Layer', 'Real Text'],
     illustrationType: 'pdf-text'
@@ -154,17 +280,53 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'image-optimizer',
     title: 'Image Compressor',
-    subtitle: 'Compress, resize & edit images',
-    description: 'Compress photos, resize dimensions, or blur private details with split-screen preview.',
+    subtitle: 'JPG · PNG · WebP · HEIC',
+    description: 'Compress, resize, crop, or blur photos.',
     category: 'IMAGE',
     tags: ['AVIF / WebP / PNG', 'Split Comparison', 'Pixelating Brush'],
     illustrationType: 'image-edit'
   },
   {
+    id: 'image-resize',
+    title: 'Resize Images',
+    subtitle: 'Width · height',
+    description: 'Scale photos to exact pixel dimensions.',
+    category: 'IMAGE',
+    tags: ['Resize', 'Scale'],
+    illustrationType: 'image-edit'
+  },
+  {
+    id: 'image-crop',
+    title: 'Crop Images',
+    subtitle: 'Ratio · box',
+    description: 'Trim images to any frame or ratio.',
+    category: 'IMAGE',
+    tags: ['Crop', 'Aspect Ratio'],
+    illustrationType: 'image-edit'
+  },
+  {
+    id: 'image-convert',
+    title: 'Convert Images',
+    subtitle: 'Format batch',
+    description: 'Convert between JPG, PNG, WebP, HEIC.',
+    category: 'IMAGE',
+    tags: ['HEIC', 'WebP', 'PNG', 'JPG'],
+    illustrationType: 'image-edit'
+  },
+  {
+    id: 'image-watermark',
+    title: 'Watermark Images',
+    subtitle: 'Batch overlay',
+    description: 'Add text or tile watermarks to photos.',
+    category: 'IMAGE',
+    tags: ['Watermark', 'Overlay'],
+    illustrationType: 'image-edit'
+  },
+  {
     id: 'rasterbator',
     title: 'Make a Poster',
-    subtitle: 'Print big wall posters',
-    description: 'Split one photo across multiple printable A4 or A3 grid pages.',
+    subtitle: 'A4 / A3 wall tiles',
+    description: 'Split big photos into printable poster sheets.',
     category: 'IMAGE',
     tags: ['Multi-Page Grid', 'A4 / A3 Tiles', 'Print Crop Guides'],
     illustrationType: 'poster'
@@ -174,8 +336,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'audio-optimizer',
     title: 'Compress audio',
-    subtitle: 'Reduce audio file size',
-    description: 'Compress MP3, WAV, or FLAC audio files without losing sound quality.',
+    subtitle: 'MP3 · WAV · FLAC',
+    description: 'Trim or compress tracks cleanly.',
     category: 'AUDIO & CONVERT',
     tags: ['MP3 / WAV / FLAC', 'Bitrate Control', 'Lossless Compression', 'Audio Trimming'],
     illustrationType: 'audio-compress'
@@ -183,8 +345,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'audio-joiner',
     title: 'Join Audio',
-    subtitle: 'Merge multiple audio files',
-    description: 'Combine and merge multiple audio tracks sequentially into a single track.',
+    subtitle: 'Track combiner',
+    description: 'Merge multiple audio tracks in order.',
     category: 'AUDIO & CONVERT',
     tags: ['Merge Audio Tracks', 'Reorder Queue', 'WAV / MP3 Output'],
     illustrationType: 'audio-joiner'
@@ -192,8 +354,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'audio-bpm-finder',
     title: 'Find Key & BPM',
-    subtitle: 'Detect Musical Key & Tempo',
-    description: 'Analyze tempo (BPM), musical key and Camelot wheel code 100% client-side.',
+    subtitle: 'Camelot · tempo',
+    description: 'Detect musical key and track BPM.',
     category: 'AUDIO & CONVERT',
     tags: ['BPM Detector', 'Key Identification', 'Camelot Wheel'],
     illustrationType: 'audio-bpm-finder'
@@ -201,8 +363,8 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'audio-pitch-speed',
     title: 'Pitch & Speed',
-    subtitle: 'Transpose Pitch & Tempo',
-    description: 'Adjust pitch (-12 to +12 semitones) and playback speed (0.5x to 2.0x).',
+    subtitle: '-12 to +12 st',
+    description: 'Shift musical key and playback speed.',
     category: 'AUDIO & CONVERT',
     tags: ['Pitch Shift', 'Speed 0.5x-2.0x', 'Semitone Transpose'],
     illustrationType: 'audio-pitch-speed'
@@ -210,19 +372,37 @@ const TOOL_OVERRIDES: ToolItem[] = [
   {
     id: 'universal-converter',
     title: 'Convert a file',
-    subtitle: 'Verified private file converter',
-    description: 'Convert supported documents, images, audio, video, and data with real browser-based engines.',
+    subtitle: 'Multi-format',
+    description: 'Convert docs, video, audio & data files.',
     category: 'AUDIO & CONVERT',
     tags: ['Layout-Preserved Word', 'Scanned PDF OCR', 'Zero Uploads'],
     illustrationType: 'convert'
   },
   {
+    id: 'convert-word-to-pdf',
+    title: 'Word to PDF Converter',
+    subtitle: 'DOCX -> PDF',
+    description: 'Turn Word .docx documents into PDFs.',
+    category: 'AUDIO & CONVERT',
+    tags: ['DOCX', 'Word to PDF'],
+    illustrationType: 'convert'
+  },
+  {
     id: 'metadata-editor',
     title: 'Edit metadata',
-    subtitle: 'Camera EXIF & music tags',
-    description: 'Edit camera details, artist info, or strip private location metadata.',
+    subtitle: 'EXIF · ID3 tags',
+    description: 'View, edit, or strip GPS & file tags.',
     category: 'AUDIO & CONVERT',
     tags: ['Album Artwork', 'Music ID3 Tags', 'Privacy Stripper'],
+    illustrationType: 'metadata'
+  },
+  {
+    id: 'archive-hash-tool',
+    title: 'Archive & Hash',
+    subtitle: 'ZIP · SHA-256',
+    description: 'Create/extract ZIPs or verify file hashes.',
+    category: 'AUDIO & CONVERT',
+    tags: ['ZIP', 'SHA-256', 'Checksum'],
     illustrationType: 'metadata'
   }
 ];

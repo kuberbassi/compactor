@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode 
 import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowRight02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import CallChip from './CallChip';
 
 export type SlideCommitPhase = 'idle' | 'pending' | 'done' | 'error';
 
@@ -26,6 +27,11 @@ export interface SlideCommitProps {
   landingDip?: number;
   holdMs?: number;
   disabled?: boolean;
+  processing?: boolean;
+  processingProgress?: number;
+  processingLabel?: string;
+  processingDetail?: string;
+  processingWidth?: number;
   icon?: ReactNode;
   className?: string;
 }
@@ -97,6 +103,11 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
   landingDip = 0.026,
   holdMs = 1500,
   disabled = false,
+  processing = false,
+  processingProgress,
+  processingLabel = 'export',
+  processingDetail = 'Processing locally...',
+  processingWidth,
   icon,
   className = ''
 }) => {
@@ -326,6 +337,35 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
   const fontSize = clamp(Math.round(height * 0.31), 11, 14);
   const iconSize = Math.round(GRIP * 0.48);
   const done = phase === 'done';
+
+  if (processing) {
+    const strictWidth = processingWidth ?? Math.max(width, 396);
+    const strictBoxStyle: CSSProperties = {
+      width: strictWidth,
+      minWidth: strictWidth,
+      maxWidth: '100%',
+    };
+    return (
+      <div className="inline-flex flex-none items-center overflow-hidden" style={strictBoxStyle}>
+        <CallChip
+          icon="terminal"
+          name={processingLabel}
+          argument={processingDetail}
+          status="running"
+          progress={processingProgress}
+          size={height}
+          radius={r}
+          surfaceColor={trackColor}
+          color="#ececed"
+          progressColor={successColor}
+          progressOpacity={0.22}
+          doneColor={successColor}
+          className={`w-full font-mono text-xs border border-[#2ce583]/35 ${className}`}
+          style={strictBoxStyle}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

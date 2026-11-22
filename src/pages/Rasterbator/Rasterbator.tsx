@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FileUploader } from '../../components/Common/FileUploader';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
-import { ProgressBar } from '../../components/Common/ProgressBar';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import type { WorkspaceToolItem } from '../../components/Workspace/WorkspaceControls';
 import {
@@ -16,6 +15,8 @@ import { PosterSettingsPanel, type PosterTabId } from './components/PosterSettin
 import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
 import SlideCommit from '../../components/SlideCommit';
+import AnimatedContent from '../../components/AnimatedContent';
+import { useViewportPan } from '../../hooks/useViewportPan';
 
 interface RasterbatorProps {
   onGoHome: () => void;
@@ -62,6 +63,9 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [posterZoom, setPosterZoom] = useState(100);
   const posterViewportRef = useRef<HTMLDivElement>(null);
+  const { panOffset, isPanning, handleViewportPanStart, resetPan } = useViewportPan({
+    viewportRef: posterViewportRef,
+  });
 
   useEffect(() => {
     return () => {
@@ -99,6 +103,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     setFile(f);
     setResultUrl(null);
     setErrorMessage(null);
+    resetPan();
     const url = URL.createObjectURL(f);
     setPreviewUrl(url);
 
@@ -227,6 +232,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     setDotSize(HALFTONE_CELL_SIZE);
     setInvertHalftone(false);
     setPosterZoom(100);
+    resetPan();
     setActiveTab('grid');
   };
 
@@ -342,28 +348,30 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
           <FileUploader
             accept="image/jpeg,image/png,image/webp,image/gif"
             label="Select your image for poster printing"
-            subLabel="Drag & drop high-resolution JPEG, PNG, or WebP images"
+            subLabel="Drag & drop high-resolution JPEG, PNG, WebP, or GIF artwork"
+            watermarkLabel="POSTER"
+            modeSwitcher={
+              <ToolModeSwitcher
+                label="Image tools"
+                activeId="rasterbator"
+                options={[
+                  { id: 'image-optimizer', label: 'Edit' },
+                  { id: 'rasterbator', label: 'Poster' },
+                ]}
+                onSelect={onSelectTool}
+              />
+            }
+            toolTitle="Poster Rasterizer"
+            toolDescription="Split artwork across multi-page PDF print tiles with configurable dot halftone grids and paper margins."
+            toolEngine="Poster Tile Engine"
             onFilesSelected={handleFileSelected}
             maxSizeMB={500}
           />
         </div>
       )}
 
-      {/* Processing State - Full Center Screen */}
-      {processing && (
-        <div className="tool-processing-stage">
-          <div className="tool-processing-stage__content">
-            <ProgressBar
-              progress={progress}
-              statusText={statusText}
-              subText="Generating ultra high-resolution tiled vector PDF sheets"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Active Workspace State */}
-      {file && !resultUrl && !processing && (
+      {file && !resultUrl && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
           <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Poster ribbon tabs">
             {POSTER_TABS.map(tab => {
@@ -385,44 +393,46 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
           {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Poster ribbon controls">
-            <PosterSettingsPanel
-              activeTab={activeTab}
-              pageSize={pageSize}
-              orientation={orientation}
-              columns={columns}
-              rows={rows}
-              styleMode={styleMode}
-              lockAspect={lockAspect}
-              showCropMarks={showCropMarks}
-              showSheetNumbers={showSheetNumbers}
-              rotation={rotation}
-              flipH={flipH}
-              flipV={flipV}
-              dotSize={dotSize}
-              invertHalftone={invertHalftone}
-              onPageSizeChange={handlePageSizeChange}
-              onOrientationChange={handleOrientationChange}
-              onColumnsChange={handleColumnsChange}
-              onRowsChange={(r) => setRows(r)}
-              onSwapGrid={handleSwapGrid}
-              onApplyPhysicalWidthPreset={handleApplyPhysicalWidthPreset}
-              setStyleMode={setStyleMode}
-              setLockAspect={(val) => {
-                setLockAspect(val);
-                const eff = getEffectiveImageDims();
-                if (val && eff) recalcRows(columns, eff.width, eff.height, pageSize, orientation);
-              }}
-              setShowCropMarks={setShowCropMarks}
-              setShowSheetNumbers={setShowSheetNumbers}
-              onRotateCW={handleRotateCW}
-              onRotateCCW={handleRotateCCW}
-              onRotate180={handleRotate180}
-              onToggleFlipH={handleToggleFlipH}
-              onToggleFlipV={handleToggleFlipV}
-              onResetTransforms={handleResetTransforms}
-              setDotSize={setDotSize}
-              setInvertHalftone={setInvertHalftone}
-            />
+            <AnimatedContent key={activeTab} distance={8} direction="horizontal" duration={0.18} ease="power2.out" trigger="mount" animateOpacity>
+              <PosterSettingsPanel
+                activeTab={activeTab}
+                pageSize={pageSize}
+                orientation={orientation}
+                columns={columns}
+                rows={rows}
+                styleMode={styleMode}
+                lockAspect={lockAspect}
+                showCropMarks={showCropMarks}
+                showSheetNumbers={showSheetNumbers}
+                rotation={rotation}
+                flipH={flipH}
+                flipV={flipV}
+                dotSize={dotSize}
+                invertHalftone={invertHalftone}
+                onPageSizeChange={handlePageSizeChange}
+                onOrientationChange={handleOrientationChange}
+                onColumnsChange={handleColumnsChange}
+                onRowsChange={(r) => setRows(r)}
+                onSwapGrid={handleSwapGrid}
+                onApplyPhysicalWidthPreset={handleApplyPhysicalWidthPreset}
+                setStyleMode={setStyleMode}
+                setLockAspect={(val) => {
+                  setLockAspect(val);
+                  const eff = getEffectiveImageDims();
+                  if (val && eff) recalcRows(columns, eff.width, eff.height, pageSize, orientation);
+                }}
+                setShowCropMarks={setShowCropMarks}
+                setShowSheetNumbers={setShowSheetNumbers}
+                onRotateCW={handleRotateCW}
+                onRotateCCW={handleRotateCCW}
+                onRotate180={handleRotate180}
+                onToggleFlipH={handleToggleFlipH}
+                onToggleFlipV={handleToggleFlipV}
+                onResetTransforms={handleResetTransforms}
+                setDotSize={setDotSize}
+                setInvertHalftone={setInvertHalftone}
+              />
+            </AnimatedContent>
           </div>
 
           <div className="image-workbench image-workbench--ribbon flex-1 flex flex-col h-full overflow-hidden">
@@ -450,11 +460,15 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                 dotSize={dotSize}
                 invertHalftone={invertHalftone}
                 posterViewportRef={posterViewportRef}
+                panOffset={panOffset}
+                isPanning={isPanning}
+                onPanStart={handleViewportPanStart}
+                onPanReset={resetPan}
               />
 
               {/* Floating Zoom Capsule at Bottom-Right of Canvas */}
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} min={10} max={1600} />
+                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} onReset={resetPan} min={10} max={1600} />
               </div>
             </div>
 
@@ -475,6 +489,10 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                 <SlideCommit
                   label={processing ? 'Generating Poster…' : `Generate (${columns * rows} Pages)`}
                   doneLabel="Poster Compiled"
+                  processing={processing}
+                  processingProgress={progress}
+                  processingLabel="poster"
+                  processingDetail={statusText || 'Tiling poster sheets...'}
                   onConfirm={() => {
                     if (!processing) {
                       generatePoster();

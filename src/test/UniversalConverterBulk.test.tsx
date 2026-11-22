@@ -38,7 +38,16 @@ describe('UniversalConverter bulk queue', () => {
     fireEvent.change(input, { target: { files: [markdown, text] } });
 
     expect((await screen.findAllByText(/2 files · 13 Bytes/i)).length).toBeGreaterThanOrEqual(1);
+
+    // Queue lives in the right-side aside panel and supports drag reordering alongside Move buttons
+    const rightAside = container.querySelector('aside');
+    expect(rightAside).not.toBeNull();
+    const queueItems = rightAside!.querySelectorAll('.converter-queue-item');
+    expect(queueItems).toHaveLength(2);
+    expect(queueItems[0]).toHaveAttribute('draggable', 'true');
+
     const convertButton = screen.getByRole('button', { name: /Convert to PDF/i });
+    expect(container.querySelector('footer.workspace-bottom-strip')).toContainElement(convertButton);
     fireEvent.click(convertButton);
 
     expect(await screen.findByText('Batch conversion complete')).toBeInTheDocument();

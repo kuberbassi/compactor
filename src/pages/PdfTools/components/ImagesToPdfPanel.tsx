@@ -7,6 +7,7 @@ import { formatBytes } from '../../../utils/image';
 import { applyDocumentScanFilter } from '../../../utils/pdf';
 import type { PdfFileInfo } from './LivePdfPreview';
 import SlideCommit from '../../../components/SlideCommit';
+import HoldButton from '../../../components/HoldButton';
 
 export interface ImagesToPdfPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -106,7 +107,22 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
           {toolSelector}
           <div className="pdf-organizer__commands" aria-label="Image conversion commands">
             <span className="pdf-organizer__separator" />
-            {multipleFiles.length > 0 && <button type="button" className="pdf-organizer__change" onClick={onClearAll}>Change files</button>}
+            {multipleFiles.length > 0 && (
+              <HoldButton
+                size="sm"
+                radius={0}
+                holdTime={450}
+                resetAfter={250}
+                backgroundColor="#181918"
+                fillColor="#ff4d4d"
+                textColor="#a8aba8"
+                fillTextColor="#ffffff"
+                onHold={onClearAll}
+                className="pdf-organizer__change font-mono text-[11px] !h-7 !px-2.5"
+              >
+                Change files
+              </HoldButton>
+            )}
           </div>
         </div>
       </EditorCommandBar>
@@ -168,19 +184,6 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
                 </Select>
               </div>
               <label className="pdf-add-files"><input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={event => addInputFiles(event.currentTarget)} /><Plus aria-hidden="true" /> Add images</label>
-              <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
-                <SlideCommit
-                  label="Convert to PDF"
-                  doneLabel="Compiling..."
-                  disabled={!multipleFiles.length}
-                  onConfirm={onRunConvert}
-                  trackColor="#151615"
-                  handleColor="#ececed"
-                  successColor="#2ce583"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
             </div>
           )}
         </EditorSidebar>
@@ -243,15 +246,27 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
                     >
                       <div className="pdf-image-card__header">
                         <b>{index + 1}</b>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveItem(index)}
-                          title="Remove image"
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={380}
+                          resetAfter={250}
+                          backgroundColor="#181918"
+                          fillColor="#ff4d4d"
+                          textColor="#a8aba8"
+                          fillTextColor="#ffffff"
+                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneLabel={null}
+                          onHold={() => onRemoveItem(index)}
+                          title="Hold to remove image"
+                          aria-label={`Remove ${info.file.name}`}
                           onMouseDown={e => e.stopPropagation()}
                           draggable={false}
+                          className="!h-6 !w-6 !px-0"
                         >
-                          <Trash2 aria-hidden="true" />
-                        </button>
+                          {null}
+                        </HoldButton>
                       </div>
                       <ImageQueueThumbnail file={info.file} filter={imgFilter} rotation={rotations[index] || 0} onOpen={() => onPeekImage(index)} />
                       <strong title={info.file.name} className="pointer-events-none select-none">{info.file.name}</strong>
@@ -285,6 +300,30 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
           </section>
         </main>
       </div>
+
+      <footer className="workspace-bottom-strip">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">
+          <span className="inline-flex items-center gap-2 text-zinc-200">
+            <i className={`w-1.5 h-1.5 ${multipleFiles.length > 0 ? 'bg-[#2ce583]' : 'bg-[#f5b82e]'} inline-block`} aria-hidden="true" />
+            {multipleFiles.length} {multipleFiles.length === 1 ? 'image' : 'images'}
+          </span>
+          <span className="hidden sm:inline text-zinc-600">|</span>
+          <span className="hidden sm:inline">{formatBytes(totalBytes)}</span>
+        </div>
+        <div className="workspace-bottom-strip__actions">
+          <SlideCommit
+            label="Convert to PDF"
+            doneLabel="Compiling..."
+            disabled={!multipleFiles.length}
+            onConfirm={onRunConvert}
+            trackColor="#151615"
+            handleColor="#ececed"
+            successColor="#2ce583"
+            radius={0}
+            className="font-mono text-xs"
+          />
+        </div>
+      </footer>
     </section>
   );
 };

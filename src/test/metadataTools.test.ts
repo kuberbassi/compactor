@@ -16,6 +16,7 @@ import {
   readImageMetadata,
 } from '../utils/metadata/imageMetadata';
 import { verifySavedMetadata } from '../utils/metadata/metadataService';
+import { extractIsobmffMetadataProbe, extractBoundedMediaProbeBytes } from '../utils/metadata/largeFileProbe';
 
 describe('Metadata & PDF Utilities', () => {
   it('reads file tags without confusing attached-cover stream tags', () => {
@@ -260,5 +261,57 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'movie.mp4':
     expect(sanitized.make).toBe('Camera Brand');
     expect(sanitized.gpsLatitude).toBeUndefined();
     expect(sanitized.gpsLongitude).toBeUndefined();
+  });
+
+  it('extracts ftyp and trailing moov from a virtual >3GB ISOBMFF file without reading mdat', async () => {
+    const makeAtom = (type: string, payloadLen: number): Uint8Array => {
+      const size = 8 + payloadLen;
+      const buf = new Uint8Array(size);
+      const view = new DataView(buf.buffer);
+      view.setUint32(0, size, false);
+      for (let i = 0; i < 4; i++) buf[4 + i] = type.charCodeAt(i);
+      return buf;
+    };
+
+    const ftyp = makeAtom('ftyp', 12);
+    const mdatHeader = new Uint8Array(16);
+    const mdatView = new DataView(mdatHeader.buffer);
+    const mdatSize = 3_500_000_000;
+    mdatView.setUint32(0, 1, false); // 64-bit extended largesize
+    for (let i = 0; i < 4; i++) mdatHeader[4 + i] = 'mdat'.charCodeAt(i);
+    mdatView.setBigUint64(8, BigInt(mdatSize), false);
+
+    const moov = makeAtom('moov', 24);
+    const totalSize = ftyp.byteLength + mdatSize + moov.byteLength;
+    const mdatStart = ftyp.byteLength;
+    const moovStart = ftyp.byteLength + mdatSize;
+
+    const hugeVirtualFile = {
+      name: 'recording_4k.mp4',
+      size: totalSize,
+      type: 'video/mp4',
+      slice: (start = 0, end = totalSize) => {
+        const len = Math.max(0, end - start);
+        const out = new Uint8Array(len);
+        if (start < ftyp.byteLength) {
+          out.set(ftyp.subarray(start, Math.min(ftyp.byteLength, end)));
+        } else if (start >= mdatStart && start < moovStart && len <= 16) {
+          out.set(mdatHeader.subarray(start - mdatStart, start - mdatStart + len));
+        } else if (start >= moovStart) {
+          out.set(moov.subarray(start - moovStart, Math.min(moov.byteLength, end - moovStart)));
+        }
+        return {
+          arrayBuffer: async () => out.buffer,
+        } as Blob;
+      },
+    } as unknown as File;
+
+    const atomProbe = await extractIsobmffMetadataProbe(hugeVirtualFile);
+    expect(atomProbe).not.toBeNull();
+    expect(atomProbe!.byteLength).toBe(ftyp.byteLength + moov.byteLength);
+
+    const bounded = await extractBoundedMediaProbeBytes(hugeVirtualFile, 'mp4');
+    expect(bounded.isBoundedSlice).toBe(true);
+    expect(bounded.bytes.byteLength).toBe(ftyp.byteLength + moov.byteLength);
   });
 });

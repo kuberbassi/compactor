@@ -1,12 +1,15 @@
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FileUploader } from '../../components/Common/FileUploader';
 import { ProgressBar } from '../../components/Common/ProgressBar';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
-import { PdfEditor } from './PdfEditor';
-import { MarkdownEditor } from './MarkdownEditor';
+import { Skeleton } from '../../components/ui/skeleton';
+import AnimatedContent from '../../components/AnimatedContent';
+
+const PdfEditor = lazy(() => import('./PdfEditor').then(m => ({ default: m.PdfEditor })));
+const MarkdownEditor = lazy(() => import('./MarkdownEditor').then(m => ({ default: m.MarkdownEditor })));
 import {
   mergePdfs,
   extractPdfPages,
@@ -33,6 +36,7 @@ import { createSearchableOcrPdf } from '../../utils/pdfOcr';
 import type { PageOrganizeSpec } from '../../utils/pdf';
 import { downloadAll, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
+import { getOptimalConcurrency, runParallelPool } from '../../utils/parallelPool';
 import {
   FileText,
   ArrowLeft, ArrowRight,
@@ -596,38 +600,50 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
     replaceCompressionResults([]);
     setProcessing(true);
 
-    const results: CompressionResult[] = [];
-    for (let index = 0; index < multipleFiles.length; index++) {
-      const { file } = multipleFiles[index];
-      setProgress(Math.round((index / multipleFiles.length) * 100));
-      setStatusText(`Optimizing ${index + 1} of ${multipleFiles.length}: ${file.name}`);
-      const outputName = `${file.name.replace(/\.pdf$/i, '')}_compressed.pdf`;
-      try {
-        const blob = await compressPdf(file, {
-          preset: compressionPreset,
-          mode: compressionMode,
-          dpi: compressionDpi,
-          targetSizeKB: compressionTargetKB,
-          removeMetadata: removeCompressionMetadata,
-        });
-        results.push({
-          sourceName: file.name,
-          sourceSize: file.size,
-          outputName,
-          outputSize: blob.size,
-          url: URL.createObjectURL(blob),
-        });
-      } catch (error) {
-        console.error(`Compression failed for ${file.name}`, error);
-        results.push({
-          sourceName: file.name,
-          sourceSize: file.size,
-          outputName,
-          outputSize: 0,
-          error: error instanceof Error ? error.message : 'Unable to optimize this PDF',
-        });
-      }
-    }
+    const results = new Array<CompressionResult>(multipleFiles.length);
+    setStatusText(`Optimizing ${multipleFiles.length} PDF file${multipleFiles.length === 1 ? '' : 's'} across CPU threads...`);
+
+    await runParallelPool(
+      multipleFiles,
+      async ({ file }, index) => {
+        const outputName = `${file.name.replace(/\.pdf$/i, '')}_compressed.pdf`;
+        try {
+          const blob = await compressPdf(file, {
+            preset: compressionPreset,
+            mode: compressionMode,
+            dpi: compressionDpi,
+            targetSizeKB: compressionTargetKB,
+            removeMetadata: removeCompressionMetadata,
+          });
+          results[index] = {
+            sourceName: file.name,
+            sourceSize: file.size,
+            outputName,
+            outputSize: blob.size,
+            url: URL.createObjectURL(blob),
+          };
+          return results[index];
+        } catch (error) {
+          console.error(`Compression failed for ${file.name}`, error);
+          results[index] = {
+            sourceName: file.name,
+            sourceSize: file.size,
+            outputName,
+            outputSize: 0,
+            error: error instanceof Error ? error.message : 'Unable to optimize this PDF',
+          };
+          return results[index];
+        }
+      },
+      {
+        concurrency: getOptimalConcurrency(3, true),
+        onProgress: ({ completed, total, index }) => {
+          setProgress(Math.round((completed / total) * 100));
+          const finishedName = multipleFiles[index]?.file.name ?? '';
+          setStatusText(`Optimized ${completed} of ${total}${finishedName ? `: ${finishedName}` : ''}`);
+        },
+      },
+    );
     replaceCompressionResults(results);
     setProgress(100);
     setProcessing(false);
@@ -946,6 +962,15 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
     window.history.pushState(null, '', pathForTool(tool));
   };
 
+  const pdfEmptyModeSwitcher = (
+    <ToolModeSwitcher
+      label="PDF sections"
+      activeId={activePdfSection}
+      options={PDF_MODE_TABS}
+      onSelect={selectPdfMode}
+    />
+  );
+
   const selectWorkflowTool = (tool: string) => {
     setErrorMessage(null);
     setPeekPageIndex(null);
@@ -1000,7 +1025,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
   const activePreviewItems = activeTool === 'pdf-jpg-to-pdf' ? imagePreviewItems : pagesList;
 
   return (
-    <div className={`tool-layout pdf-tool-layout ${hasPdfSession ? 'has-active-session' : 'is-empty-session'} ${isImmersivePdfEditor ? 'pdf-tool-layout--immersive' : ''} ${(singleFile || activeTool === 'pdf-jpg-to-pdf' || (['pdf-merge', 'pdf-compress'].includes(activeTool) && multipleFiles.length > 0)) ? 'pdf-tool-layout--organizer' : ''}`}>
+    <div className={`tool-layout pdf-tool-layout ${hasPdfSession ? 'has-active-session' : 'is-empty-session'} ${isImmersivePdfEditor ? 'pdf-tool-layout--immersive' : ''} ${(!['pdf-edit', 'pdf-redact', 'pdf-word-to-pdf'].includes(activeTool) && (singleFile || activeTool === 'pdf-jpg-to-pdf' || (['pdf-merge', 'pdf-compress'].includes(activeTool) && multipleFiles.length > 0))) ? 'pdf-tool-layout--organizer' : ''}`}>
       <ToolHeader
         title="PDF"
         description={getToolDesc()}
@@ -1028,6 +1053,51 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
       {!processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && (
         <div className={`tool-upload-frame pdf-tool-workspace grid grid-cols-1 gap-6 items-start ${isSidebarCollapsed ? 'is-collapsed' : ''}`}>
           <div className="pdf-tool-main space-y-6 min-w-0 w-full">
+            {hasPdfSession && activePdfSection === 'pdf-organize' && (singleFile || multipleFiles.length > 0 || imageFiles.length > 0 || activeTool === 'pdf-jpg-to-pdf') && (
+              <div className="workspace-shell__ribbon-tabs-bar pdf-tools__mode-ribbon" role="tablist" aria-label="PDF tools ribbon">
+                {[
+                  { id: 'pdf-organize', label: 'Organize' },
+                  { id: 'pdf-merge', label: 'Merge' },
+                  { id: 'pdf-compress', label: 'Compress' },
+                  { id: 'pdf-split', label: 'Split' },
+                  { id: 'pdf-watermark', label: 'Watermark' },
+                  { id: 'pdf-page-numbers', label: 'Numbers' },
+                  { id: 'pdf-protect', label: 'Security' },
+                  { id: 'pdf-crop-tool', label: 'Crop' },
+                  { id: 'pdf-sign', label: 'Sign' },
+                  { id: 'pdf-flatten', label: 'Flatten' },
+                  { id: 'pdf-ocr', label: 'OCR' },
+                  { id: 'pdf-to-image', label: 'Export' },
+                  { id: 'pdf-jpg-to-pdf', label: 'Img → PDF' },
+                  { id: 'pdf-edit', label: 'Edit PDF' },
+                  { id: 'pdf-redact', label: 'Redact' },
+                  { id: 'pdf-word-to-pdf', label: 'Markdown' },
+                ].map(tab => {
+                  const isTabActive =
+                    activeTool === tab.id ||
+                    (tab.id === 'pdf-protect' && ['pdf-unlock', 'pdf-remove-metadata'].includes(activeTool)) ||
+                    (tab.id === 'pdf-flatten' && ['pdf-flatten-forms', 'pdf-flatten-entire'].includes(activeTool));
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isTabActive}
+                      onClick={() => {
+                        if (tab.id === 'pdf-edit' || tab.id === 'pdf-redact' || tab.id === 'pdf-word-to-pdf') {
+                          selectPdfMode(tab.id);
+                        } else {
+                          selectWorkflowTool(tab.id);
+                        }
+                      }}
+                      className={`workspace-shell__ribbon-tab ${isTabActive ? 'is-active' : ''}`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {errorMessage && (
               <ErrorBanner
                 message={errorMessage}
@@ -1043,29 +1113,68 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     accept=".pdf"
                     label={activeTool === 'pdf-redact' ? "Select PDF file to redact sensitive content" : "Select PDF file to edit"}
                     subLabel={activeTool === 'pdf-redact' ? "Draw visual blackout boxes, text censorship overlays & redact sensitive areas with 100% precision" : "Add shapes, annotations, text, lines, border & fill colors, opacity, rotation & side element layers"}
+                    watermarkLabel="PDF"
+                    modeSwitcher={pdfEmptyModeSwitcher}
+                    toolTitle={activeTool === 'pdf-redact' ? 'PDF Redactor' : 'PDF Editor'}
+                    toolDescription={
+                      activeTool === 'pdf-redact'
+                        ? 'Permanently cover sensitive passages with blackout boxes, whiteouts & flattened export.'
+                        : 'Annotate pages with text, shapes, highlights, stamps, digital signatures & watermarks.'
+                    }
+                    toolEngine="PDF.js + pdf-lib"
                     onFilesSelected={handleSingleFileSelected}
                     maxSizeMB={200}
                   />
                 ) : (
-                  <PdfEditor
-                    file={singleFile.file}
-                    mode={activeTool === 'pdf-redact' ? 'redact' : 'edit'}
-                    onGoHome={onGoHome}
-                    onSelectTool={tool => {
-                      setActiveTool(tool);
-                      window.history.pushState(null, '', pathForTool(tool));
-                    }}
-                    onSaveSuccess={() => onUploadSuccess(1)}
-                  />
+                  <Suspense fallback={
+                    <div className="hw-loading-workbench !min-h-[60vh]" role="status" aria-label="Loading PDF editor">
+                      <div className="hw-loading-workbench__status"><span className="hw-loading-workbench__dot" aria-hidden="true" /><span>INITIALIZING PDF CANVAS</span></div>
+                      <Skeleton className="h-11 w-full" />
+                      <div className="grid grid-cols-1 lg:grid-cols-[16rem_1fr] gap-4">
+                        <Skeleton className="h-96 w-full" />
+                        <Skeleton className="h-96 w-full" />
+                      </div>
+                    </div>
+                  }>
+                    <AnimatedContent distance={10} duration={0.24} trigger="mount" animateOpacity className="w-full h-full flex-1 flex flex-col min-h-0">
+                      <PdfEditor
+                        file={singleFile.file}
+                        mode={activeTool === 'pdf-redact' ? 'redact' : 'edit'}
+                        onGoHome={reset}
+                        onSelectTool={tool => {
+                          selectPdfMode(tool);
+                        }}
+                        onSaveSuccess={() => onUploadSuccess(1)}
+                      />
+                    </AnimatedContent>
+                  </Suspense>
                 )}
               </div>
             )}
 
             {/* MARKDOWN EDITOR WORKSPACE */}
             {activeTool === 'pdf-word-to-pdf' && (
-              <MarkdownEditor
-                onExportSuccess={() => onUploadSuccess(1)}
-              />
+              <Suspense fallback={
+                <div className="hw-loading-workbench !min-h-[60vh]" role="status" aria-label="Loading Markdown editor">
+                  <div className="hw-loading-workbench__status"><span className="hw-loading-workbench__dot" aria-hidden="true" /><span>LOADING MARKDOWN STUDIO</span></div>
+                  <Skeleton className="h-11 w-full" />
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <Skeleton className="h-96 w-full" />
+                    <Skeleton className="h-96 w-full" />
+                  </div>
+                </div>
+              }>
+                <AnimatedContent distance={10} duration={0.24} trigger="mount" animateOpacity className="w-full h-full flex-1 flex flex-col min-h-0">
+                  <MarkdownEditor
+                    onGoHome={() => {
+                      reset();
+                      onGoHome();
+                    }}
+                    onSelectTool={selectPdfMode}
+                    onExportSuccess={() => onUploadSuccess(1)}
+                  />
+                </AnimatedContent>
+              </Suspense>
             )}
 
             {/* 1. VISUAL PAGE ORGANIZER WORKSPACE */}
@@ -1076,6 +1185,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     accept=".pdf"
                     label="Choose a PDF to open the tools workspace"
                     subLabel="Upload once, then organize pages or switch to optimization, security, and conversion tools"
+                    watermarkLabel="PDF"
+                    modeSwitcher={pdfEmptyModeSwitcher}
+                    toolTitle="PDF Tools Workbench"
+                    toolDescription={getToolDesc()}
+                    toolEngine="PDF.js + pdf-lib"
                     onFilesSelected={handleSingleFileSelected}
                     maxSizeMB={200}
                   />
@@ -1116,6 +1230,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     multiple={true}
                     label="Upload PDF files to merge"
                     subLabel="Choose multiple PDF documents to compile sequentially in order"
+                    watermarkLabel="PDF"
+                    modeSwitcher={pdfEmptyModeSwitcher}
+                    toolTitle="Merge PDFs"
+                    toolDescription="Combine multiple PDF documents in drag-and-drop sequence into one merged PDF."
+                    toolEngine="pdf-lib Combiner"
                     onFilesSelected={handleMultipleFilesSelected}
                     maxSizeMB={150}
                   />
@@ -1189,6 +1308,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     multiple={true}
                     label="Upload PDF files to compress"
                     subLabel="Reduce file size with custom compression presets"
+                    watermarkLabel="PDF"
+                    modeSwitcher={pdfEmptyModeSwitcher}
+                    toolTitle="Compress PDFs"
+                    toolDescription="Optimize streams losslessly, downsample DPI, or target a custom file size in batches."
+                    toolEngine="Lossless + DPI Engine"
                     onFilesSelected={handleCompressionFilesSelected}
                     maxSizeMB={500}
                   />
@@ -1226,6 +1350,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                     accept=".pdf"
                     label="Upload PDF document to configure"
                     subLabel="Supports stamps, form flattening, redaction & 300 DPI exports"
+                    watermarkLabel="PDF"
+                    modeSwitcher={pdfEmptyModeSwitcher}
+                    toolTitle={activeWorkflowTool?.label || 'PDF Configurator'}
+                    toolDescription={getToolDesc()}
+                    toolEngine="PDF.js + pdf-lib"
                     onFilesSelected={handleSingleFileSelected}
                     maxSizeMB={200}
                   />
@@ -1327,22 +1456,22 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
         />
       )}
 
-      {/* POWERTOYS PEEK MODAL */}
+            {/* POWERTOYS PEEK MODAL */}
       {peekPageIndex !== null && activePreviewItems[peekPageIndex] && createPortal(
         <div
-          className="pdf-peek fixed inset-0 z-[99999] bg-black/60 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 overflow-hidden select-none animate-in fade-in duration-200"
+          className="pdf-peek fixed inset-0 z-[99999] bg-black/75 backdrop-blur-sm flex flex-col justify-between p-4 sm:p-6 overflow-hidden select-none"
           onClick={() => setPeekPageIndex(null)}
         >
           <div
-            className="pdf-peek__header w-full max-w-5xl mx-auto flex items-center justify-between bg-zinc-950/80 backdrop-blur-md border border-zinc-800/80 p-3 rounded-2xl shadow-2xl shrink-0 z-20"
+            className="pdf-peek__header w-full max-w-5xl mx-auto flex items-center justify-between bg-[#151615] border border-[var(--hw-border)] p-3 shadow-2xl shrink-0 z-20"
             onClick={e => e.stopPropagation()}
           >
             <div className="pdf-peek__file flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300 font-bold text-xs">
+              <div className="w-8 h-8 bg-[#181918] border border-[var(--hw-border)] flex items-center justify-center font-mono text-zinc-200 font-bold text-xs">
                 P.{peekPageIndex + 1}
               </div>
               <div className="min-w-0 flex-1">
-                <span className="pdf-peek__title block text-xs font-bold text-white truncate max-w-xs sm:max-w-md">
+                <span className="pdf-peek__title block font-mono text-xs font-bold text-white truncate max-w-xs sm:max-w-md">
                   Page {peekPageIndex + 1} of {activePreviewItems.length} &bull; {activeTool === 'pdf-jpg-to-pdf' ? imageFiles[peekPageIndex]?.file.name : singleFile?.file.name}
                 </span>
               </div>
@@ -1353,7 +1482,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
                 variant="ghost"
                 size="sm"
                 onClick={() => setPeekPageIndex(null)}
-                className="pdf-peek__close h-8 text-xs text-zinc-400 hover:text-white hover:bg-zinc-900 rounded-lg px-3 flex items-center gap-1 whitespace-nowrap"
+                className="pdf-peek__close h-8 font-mono text-xs text-zinc-300 hover:text-white bg-[#181918] hover:bg-[#232523] border border-[var(--hw-border)] px-3 flex items-center gap-1 whitespace-nowrap"
               >
                 <CloseIcon className="w-4 h-4" /> Close (Esc)
               </Button>
@@ -1366,22 +1495,22 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
           >
             <button
               onClick={() => setPeekPageIndex(peekPageIndex > 0 ? peekPageIndex - 1 : activePreviewItems.length - 1)}
-              className="pdf-peek__previous absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-zinc-900/90 border border-zinc-700 text-white flex items-center justify-center shadow-2xl hover:bg-zinc-800 hover:scale-110 active:scale-95 transition-all cursor-pointer"
+              className="pdf-peek__previous absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-[#181918] border border-[var(--hw-border-strong)] text-white flex items-center justify-center shadow-2xl hover:bg-[#262826] transition-colors cursor-pointer"
               aria-label="Previous page"
             >
-              <ArrowLeft className="w-6 h-6" />
+              <ArrowLeft className="w-5 h-5" />
             </button>
 
             <div className="pdf-peek__document w-full h-full flex items-center justify-center p-2">
               <div
-                className="pdf-peek__paper bg-white rounded-xl shadow-2xl border border-zinc-700 overflow-hidden flex items-center justify-center transition-transform duration-300 max-h-[78vh] max-w-[85vw]"
+                className="pdf-peek__paper bg-white shadow-2xl border border-zinc-700 overflow-hidden flex items-center justify-center transition-transform duration-300 max-h-[78vh] max-w-[85vw]"
                 style={{ transform: `rotate(${activePreviewItems[peekPageIndex].rotation}deg)` }}
               >
                 {activePreviewItems[peekPageIndex].thumbnailUrl ? (
                   <img
                     src={activePreviewItems[peekPageIndex].thumbnailUrl}
                     alt={`Page ${peekPageIndex + 1}`}
-                    className="pdf-peek__image max-h-[76vh] w-auto h-auto object-contain block rounded shadow-inner"
+                    className="pdf-peek__image max-h-[76vh] w-auto h-auto object-contain block shadow-inner"
                   />
                 ) : (
                   <div className="w-96 h-[60vh] flex flex-col items-center justify-center text-zinc-600">
@@ -1394,10 +1523,10 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
 
             <button
               onClick={() => setPeekPageIndex(peekPageIndex < activePreviewItems.length - 1 ? peekPageIndex + 1 : 0)}
-              className="pdf-peek__next absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-zinc-900/90 border border-zinc-700 text-white flex items-center justify-center shadow-2xl hover:bg-zinc-800 hover:scale-110 active:scale-95 transition-all cursor-pointer"
+              className="pdf-peek__next absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 bg-[#181918] border border-[var(--hw-border-strong)] text-white flex items-center justify-center shadow-2xl hover:bg-[#262826] transition-colors cursor-pointer"
               aria-label="Next page"
             >
-              <ArrowRight className="w-6 h-6" />
+              <ArrowRight className="w-5 h-5" />
             </button>
           </div>
         </div>,

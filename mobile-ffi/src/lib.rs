@@ -83,6 +83,7 @@ pub fn process_image(
         dpi: options.dpi,
         downsample_by_dpi: options.downsample_by_dpi,
         format: OutputFormat::from_mime(&options.format_mime),
+        ..Default::default()
     };
     let out = process_image_bytes(&bytes, opts)?;
     Ok(MobileImageOutput {

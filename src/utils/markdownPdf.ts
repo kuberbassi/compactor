@@ -45,21 +45,74 @@ export function codeLanguageLabel(language?: string): string {
 }
 
 function inline(tokens: Token[], style: Omit<ContentText, 'text'> = {}): ContentText[] {
-  return tokens.flatMap((token): ContentText[] => {
+  const result: ContentText[] = [];
+  let underlineDepth = 0;
+  let strikeDepth = 0;
+
+  const activeStyle = (): Omit<ContentText, 'text'> => {
+    const decorations: Array<'underline' | 'lineThrough'> = [];
+    if (style.decoration === 'underline' || underlineDepth > 0) decorations.push('underline');
+    if (style.decoration === 'lineThrough' || strikeDepth > 0) decorations.push('lineThrough');
+    if (decorations.length === 0) return style;
+    return {
+      ...style,
+      decoration: decorations.length === 1 ? decorations[0] : (decorations as any),
+    };
+  };
+
+  for (const token of tokens) {
+    const current = activeStyle();
     switch (token.type) {
-      case 'strong': return inline((token as Tokens.Strong).tokens, { ...style, bold: true });
-      case 'em': return inline((token as Tokens.Em).tokens, { ...style, italics: true });
-      case 'del': return inline((token as Tokens.Del).tokens, { ...style, decoration: 'lineThrough' });
-      case 'codespan': return [{ ...style, text: `\u00a0${token.text}\u00a0`, font: 'Mono', color: '#1f2937', background: '#edf0f3' }];
-      case 'br': return [{ ...style, text: '\n' }];
+      case 'strong':
+        result.push(...inline((token as Tokens.Strong).tokens, { ...current, bold: true }));
+        break;
+      case 'em':
+        result.push(...inline((token as Tokens.Em).tokens, { ...current, italics: true }));
+        break;
+      case 'del':
+        result.push(...inline((token as Tokens.Del).tokens, { ...current, decoration: 'lineThrough' }));
+        break;
+      case 'codespan':
+        result.push({ ...current, text: `\u00a0${token.text}\u00a0`, font: 'Mono', color: '#1f2937', background: '#edf0f3' });
+        break;
+      case 'br':
+        result.push({ ...current, text: '\n' });
+        break;
       case 'link': {
         const link = safeMarkdownLink(token.href);
-        return inline((token as Tokens.Link).tokens, link ? { ...style, link, color: PDF_COLORS.link, decoration: 'underline' } : style);
+        result.push(...inline((token as Tokens.Link).tokens, link ? { ...current, link, color: PDF_COLORS.link, decoration: 'underline' } : current));
+        break;
       }
-      case 'image': return [{ ...style, text: `[Image: ${token.text || 'image'}]`, color: PDF_COLORS.muted, italics: true }];
-      default: return 'tokens' in token && token.tokens ? inline(token.tokens, style) : [{ ...style, text: 'text' in token ? token.text : token.raw }];
+      case 'image':
+        result.push({ ...current, text: `[Image: ${token.text || 'image'}]`, color: PDF_COLORS.muted, italics: true });
+        break;
+      case 'html': {
+        const raw = (token.raw || ('text' in token ? token.text : '')).trim();
+        const inlineUnderlineMatch = /^<u\b[^>]*>([\s\S]*?)<\/u>$/i.exec(raw);
+        if (inlineUnderlineMatch) {
+          result.push(...inline(marked.Lexer.lexInline(inlineUnderlineMatch[1], { gfm: true }), { ...current, decoration: 'underline' }));
+        } else if (/^<u\b[^>]*>$/i.test(raw)) {
+          underlineDepth += 1;
+        } else if (/^<\/u>$/i.test(raw)) {
+          underlineDepth = Math.max(0, underlineDepth - 1);
+        } else if (/^<(?:s|del)\b[^>]*>$/i.test(raw)) {
+          strikeDepth += 1;
+        } else if (/^<\/(?:s|del)>$/i.test(raw)) {
+          strikeDepth = Math.max(0, strikeDepth - 1);
+        } else {
+          result.push({ ...current, text: 'text' in token ? token.text : token.raw });
+        }
+        break;
+      }
+      default:
+        if ('tokens' in token && token.tokens) {
+          result.push(...inline(token.tokens, current));
+        } else {
+          result.push({ ...current, text: 'text' in token ? token.text : token.raw });
+        }
     }
-  });
+  }
+  return result;
 }
 
 function blocks(tokens: Token[], settings: MarkdownPdfSettings, images: Images): Content[] {

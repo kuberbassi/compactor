@@ -392,4 +392,42 @@ describe('MetadataEditor Component Workflow', () => {
     });
     expect(screen.queryByDisplayValue('File 1 Title')).not.toBeInTheDocument();
   });
+
+  it('keeps ribbon workspace mounted without old fullscreen loading screen and accepts >3GB files', async () => {
+    const hugeVideo = {
+      name: 'gameplay_4gb.mp4',
+      size: 3_500_000_000,
+      type: 'video/mp4',
+    } as unknown as File;
+
+    let resolveRead!: (value: metadataUtils.MetadataReadResult) => void;
+    vi.mocked(metadataUtils.readAnyMetadata).mockImplementationOnce(
+      () => new Promise<metadataUtils.MetadataReadResult>((resolve) => {
+        resolveRead = resolve;
+      }),
+    );
+
+    const { container } = render(<MetadataEditor onGoHome={() => {}} onUploadSuccess={() => {}} />);
+    const uploaderInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(uploaderInput, { target: { files: [hugeVideo] } });
+
+    expect(await screen.findByText(/Scanning container atoms/i)).toBeInTheDocument();
+    expect(container.querySelector('.tool-processing-stage')).toBeNull();
+    expect(screen.getByText('File & Capabilities')).toBeInTheDocument();
+
+    resolveRead({
+      formatCategory: 'video',
+      containerFormat: 'mp4',
+      entries: [],
+      friendlyValues: { title: 'Big Recording' },
+      coverUrl: null,
+      coverBlob: null,
+      capabilities: metadataUtils.FORMAT_CAPABILITY_REGISTRY.mp4,
+      hasMetadata: true,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Big Recording')).toBeInTheDocument();
+    });
+  });
 });

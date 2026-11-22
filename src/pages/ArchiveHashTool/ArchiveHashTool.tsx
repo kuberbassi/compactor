@@ -25,6 +25,7 @@ import { Input } from '../../components/ui/input';
 import { formatBytes } from '../../utils/image';
 import HoldButton from '../../components/HoldButton';
 import GlideSelect from '../../components/GlideSelect';
+import AnimatedContent from '../../components/AnimatedContent';
 import {
   computeFileHashes,
   createZipArchive,
@@ -210,8 +211,36 @@ export function ArchiveHashTool({
     (activeTab === 'create' && createFiles.length > 0) ||
     (activeTab === 'hash' && Boolean(hashFile));
 
+  const utilityModeSwitcher = (
+    <div className="upload-workbench__mode-stack">
+      <ToolModeSwitcher
+        label="File utilities"
+        activeId="archive-hash-tool"
+        options={[
+          { id: 'universal-converter', label: 'Convert' },
+          { id: 'metadata-editor', label: 'Details' },
+          { id: 'archive-hash-tool', label: 'Archive & Hash' },
+        ]}
+        onSelect={onSelectTool}
+      />
+      <ToolModeSwitcher
+        label="Archive operations"
+        activeId={activeTab}
+        options={[
+          { id: 'extract', label: 'Extract ZIP' },
+          { id: 'create', label: 'Create ZIP' },
+          { id: 'hash', label: 'Verify Hash' },
+        ]}
+        onSelect={(tabId) => {
+          setActiveTab(tabId as ArchiveHashTab);
+          setErrorMessage(null);
+        }}
+      />
+    </div>
+  );
+
   return (
-    <div className={`tool-layout ${hasSession ? 'has-active-session' : 'is-empty-session'}`}>
+    <div className={`tool-layout archive-tool-layout ${hasSession ? 'has-active-session' : 'is-empty-session'}`}>
       <ToolHeader
         title="Archive & File Hash"
         description="Extract or create ZIP archives and verify SHA-256, SHA-1, and SHA-512 checksums locally in your browser."
@@ -247,48 +276,58 @@ export function ArchiveHashTool({
         onGoHome={onGoHome}
       />
 
-      <div className="mb-6 inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-zinc-900/70 p-1">
-        {(
-          [
-            ['extract', 'Extract ZIP', FolderOpen],
-            ['create', 'Create ZIP', Archive],
-            ['hash', 'Verify Hash (SHA-256)', ShieldCheck],
-          ] as const
-        ).map(([tabId, label, Icon]) => {
-          const isActive = activeTab === tabId;
-          return (
-            <button
-              key={tabId}
-              type="button"
-              onClick={() => {
-                setActiveTab(tabId);
-                setErrorMessage(null);
-              }}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
-                isActive
-                  ? 'bg-zinc-100 text-zinc-950 shadow-sm'
-                  : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      {hasSession && (
+        <div className="px-6 pt-5 max-w-5xl w-full mx-auto">
+          <div className="mb-4 inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-zinc-900/70 p-1">
+            {(
+              [
+                ['extract', 'Extract ZIP', FolderOpen],
+                ['create', 'Create ZIP', Archive],
+                ['hash', 'Verify Hash (SHA-256)', ShieldCheck],
+              ] as const
+            ).map(([tabId, label, Icon]) => {
+              const isActive = activeTab === tabId;
+              return (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tabId);
+                    setErrorMessage(null);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-zinc-100 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {errorMessage && (
-        <div className="mb-4">
+        <div className="mb-4 max-w-5xl w-full mx-auto px-6">
           <ErrorBanner message={errorMessage} />
         </div>
       )}
 
       {activeTab === 'extract' && (
-        <div className="space-y-4">
+        <AnimatedContent key="extract" distance={10} duration={0.22} ease="power2.out" trigger="mount" animateOpacity className="w-full">
+          <div className={zipFile ? 'max-w-5xl mx-auto w-full px-6 pb-8 space-y-4' : 'tool-upload-frame'}>
           {!zipFile ? (
             <FileUploader
               onFilesSelected={handleExtractSelect}
               accept=".zip,application/zip,application/x-zip-compressed"
+              watermarkLabel="ARCHIVE"
+              modeSwitcher={utilityModeSwitcher}
+              toolTitle="Extract ZIP Archive"
+              toolDescription="Inspect folder hierarchies, filter entries, and extract files from ZIP archives safely in memory."
+              toolEngine="JSZip Memory Reader"
               label="Drop a ZIP archive to inspect and extract"
               subLabel="Files are unpacked directly in memory with zero uploads"
             />
@@ -373,16 +412,23 @@ export function ArchiveHashTool({
               )}
             </Card>
           )}
-        </div>
+          </div>
+        </AnimatedContent>
       )}
 
       {activeTab === 'create' && (
-        <div className="space-y-4">
+        <AnimatedContent key="create" distance={10} duration={0.22} ease="power2.out" trigger="mount" animateOpacity className="w-full">
+          <div className={createFiles.length > 0 ? 'max-w-5xl mx-auto w-full px-6 pb-8 space-y-4' : 'tool-upload-frame'}>
           {createFiles.length === 0 ? (
             <FileUploader
               onFilesSelected={handleAddCreateFiles}
               accept="*/*"
               multiple
+              watermarkLabel="ARCHIVE"
+              modeSwitcher={utilityModeSwitcher}
+              toolTitle="Create ZIP Archive"
+              toolDescription="Bundle multiple local files with custom archive filenames and balanced to maximum compression."
+              toolEngine="JSZip Deflate Archiver"
               label="Drop files to bundle into a ZIP archive"
               subLabel="Select multiple files of any type — compressed locally"
             />
@@ -413,18 +459,26 @@ export function ArchiveHashTool({
                       }}
                     />
                   </label>
-                  <Button
-                    type="button"
+                  <HoldButton
                     size="sm"
-                    variant="outline"
-                    onClick={() => {
+                    radius={0}
+                    holdTime={450}
+                    resetAfter={250}
+                    backgroundColor="#181918"
+                    fillColor="#ff4d4d"
+                    textColor="#a8aba8"
+                    fillTextColor="#ffffff"
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    doneIcon={<Trash2 className="h-3.5 w-3.5" />}
+                    doneLabel="Cleared"
+                    onHold={() => {
                       setCreateFiles([]);
                       setZipResult(null);
                     }}
+                    className="font-mono text-xs h-8 px-3 border border-[var(--hw-border)]"
                   >
-                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                    Clear
-                  </Button>
+                    Hold to Clear
+                  </HoldButton>
                 </div>
               </div>
 
@@ -510,15 +564,22 @@ export function ArchiveHashTool({
               </div>
             </Card>
           )}
-        </div>
+          </div>
+        </AnimatedContent>
       )}
 
       {activeTab === 'hash' && (
-        <div className="space-y-4">
+        <AnimatedContent key="hash" distance={10} duration={0.22} ease="power2.out" trigger="mount" animateOpacity className="w-full">
+          <div className={hashFile ? 'max-w-5xl mx-auto w-full px-6 pb-8 space-y-4' : 'tool-upload-frame'}>
           {!hashFile ? (
             <FileUploader
               onFilesSelected={handleHashFileSelect}
               accept="*/*"
+              watermarkLabel="ARCHIVE"
+              modeSwitcher={utilityModeSwitcher}
+              toolTitle="Verify File Checksum"
+              toolDescription="Compute SHA-256, SHA-1, and SHA-512 cryptographic digests locally and verify installer hashes."
+              toolEngine="Web Crypto SHA Engine"
               label="Drop any file to compute SHA-256, SHA-1 & SHA-512"
               subLabel="Verify downloads and installers locally using Web Crypto"
             />
@@ -618,7 +679,8 @@ export function ArchiveHashTool({
               )}
             </Card>
           )}
-        </div>
+          </div>
+        </AnimatedContent>
       )}
     </div>
   );

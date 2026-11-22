@@ -9,6 +9,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import HoldButton from '../../../components/HoldButton';
 import { FileUploader } from '../../../components/Common/FileUploader';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
@@ -215,14 +216,26 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                         >
                           <ArrowDown aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveQueueItem(index)}
-                          title="Remove document"
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={380}
+                          resetAfter={250}
+                          backgroundColor="#181918"
+                          fillColor="#ff4d4d"
+                          textColor="#a8aba8"
+                          fillTextColor="#ffffff"
+                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneLabel={null}
+                          onHold={() => onRemoveQueueItem(index)}
+                          title="Hold to remove document"
+                          aria-label="Remove document"
                           draggable={false}
+                          className="!h-6 !w-6 !px-0"
                         >
-                          <Trash2 aria-hidden="true" />
-                        </button>
+                          {null}
+                        </HoldButton>
                       </nav>
                     </article>
                   );
@@ -230,7 +243,7 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
               </div>
 
               <div>
-                <label className="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-zinc-800 hover:border-zinc-700 bg-zinc-950/40 hover:bg-zinc-900/40 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer select-none">
+                <label className="flex items-center justify-center gap-2 p-2.5 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] bg-[#151615] hover:bg-[#1e201e] font-mono text-xs font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer select-none">
                   <input
                     type="file"
                     accept=".pdf,application/pdf"
@@ -249,10 +262,10 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
               </div>
 
               {/* Compression Configuration */}
-              <div className="pt-3 border-t border-white/10 space-y-3">
+              <div className="pt-3 border-t border-[var(--hw-border)] space-y-3">
                 {setCompressionMode && (
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
                       Compression mode
                     </span>
                     <div className="grid grid-cols-3 gap-1">
@@ -265,10 +278,10 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => setCompressionMode(opt.id)}
-                          className={`h-8 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          className={`h-8 font-mono text-[11px] font-bold border transition-all cursor-pointer ${
                             compressionMode === opt.id
-                              ? 'bg-white text-zinc-950 border-white shadow-sm'
-                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
+                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
                           }`}
                         >
                           {opt.label}
@@ -280,7 +293,7 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
 
                 {compressionMode === 'dpi' && setCompressionDpi && (
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
                       Target DPI ({compressionDpi} DPI)
                     </span>
                     <div className="grid grid-cols-5 gap-1">
@@ -289,10 +302,10 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                           key={dpiVal}
                           type="button"
                           onClick={() => setCompressionDpi(dpiVal)}
-                          className={`h-7 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                          className={`h-7 font-mono text-[10px] font-bold border transition-all cursor-pointer ${
                             compressionDpi === dpiVal
-                              ? 'bg-white text-zinc-950 border-white'
-                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
+                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
                           }`}
                         >
                           {dpiVal}
@@ -300,14 +313,14 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                       ))}
                     </div>
                     <p className="text-[10px] text-zinc-500 leading-relaxed">
-                      150 DPI is ideal for crisp text on government portals with 70–90% smaller scans.
+                      150 DPI is ideal for crisp text on portals with 70–90% smaller scans.
                     </p>
                   </div>
                 )}
 
                 {compressionMode === 'target' && setCompressionTargetKB && (
                   <div className="space-y-2">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
                       Max size limit (KB)
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -320,9 +333,9 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                           const val = parseInt(e.target.value, 10);
                           if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
                         }}
-                        className="w-full h-8 px-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-zinc-500"
+                        className="w-full h-8 px-2.5 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono text-white focus:outline-none focus:border-[var(--hw-border-strong)]"
                       />
-                      <span className="text-[11px] font-bold text-zinc-500 shrink-0">KB</span>
+                      <span className="text-[11px] font-mono font-bold text-zinc-500 shrink-0">KB</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1">
                       {[
@@ -335,10 +348,10 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                           key={preset.kb}
                           type="button"
                           onClick={() => setCompressionTargetKB(preset.kb)}
-                          className={`h-7 rounded-md text-[10px] font-semibold border transition-all cursor-pointer ${
+                          className={`h-7 font-mono text-[10px] font-semibold border transition-all cursor-pointer ${
                             compressionTargetKB === preset.kb
-                              ? 'bg-white text-zinc-950 border-white'
-                              : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
+                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
+                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
                           }`}
                         >
                           {preset.label}
@@ -353,7 +366,7 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
 
                 {compressionMode !== 'target' && (
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
                       Compression preset
                     </span>
                     <CompressionPresetSelector
@@ -379,19 +392,6 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                   />
                 </div>
               </div>
-              <div className="pt-2 border-t border-[var(--hw-border)] mt-auto">
-                <SlideCommit
-                  label={`Compress ${multipleFiles.length > 1 ? `${multipleFiles.length} PDFs` : 'PDF'}`}
-                  doneLabel="Compressing..."
-                  disabled={multipleFiles.length === 0}
-                  onConfirm={onRunCompress}
-                  trackColor="#151615"
-                  handleColor="#ececed"
-                  successColor="#2ce583"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
             </div>
           ) : (
             <div className="pdf-sidebar-rail">
@@ -402,14 +402,14 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                     type="button"
                     onClick={() => setIsSidebarCollapsed(false)}
                     title={`${index + 1}. ${item.file.name} (${item.pageCount ? `${item.pageCount} ${item.pageCount === 1 ? 'page' : 'pages'} · ` : ''}${formatBytes(item.file.size)})`}
-                    className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-[11px] font-bold text-zinc-300 hover:text-white hover:border-zinc-600 hover:bg-zinc-800 transition-all cursor-pointer"
+                    className="w-8 h-8 bg-[#151615] border border-[var(--hw-border)] flex items-center justify-center font-mono text-[11px] font-bold text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] hover:bg-[#222422] transition-all cursor-pointer"
                   >
                     {index + 1}
                   </button>
                 ))}
-                <div className="w-6 h-px bg-white/10 my-1" />
+                <div className="w-6 h-px bg-[var(--hw-border)] my-1" />
                 <label
-                  className="w-8 h-8 rounded-lg border border-dashed border-zinc-800 hover:border-zinc-600 hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer"
+                  className="w-8 h-8 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:bg-[#222422] flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer"
                   title="Add more PDFs"
                 >
                   <input
@@ -470,6 +470,33 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
           </section>
         </main>
       </div>
+
+      <footer className="workspace-bottom-strip">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">
+          <span className="inline-flex items-center gap-2 text-zinc-200">
+            <i className={`w-1.5 h-1.5 ${multipleFiles.length > 0 ? 'bg-[#2ce583]' : 'bg-[#f5b82e]'} inline-block`} aria-hidden="true" />
+            {multipleFiles.length} {multipleFiles.length === 1 ? 'PDF' : 'PDFs'} · {totalPages} {totalPages === 1 ? 'page' : 'pages'}
+          </span>
+          <span className="hidden sm:inline text-zinc-600">|</span>
+          <span className="hidden sm:inline">{formatBytes(totalBytes)}</span>
+          <span className="hidden md:inline text-zinc-500">
+            · Mode: {compressionMode === 'target' ? `${compressionTargetKB} KB` : compressionMode === 'dpi' ? `${compressionDpi} DPI` : compressionPreset}
+          </span>
+        </div>
+        <div className="workspace-bottom-strip__actions">
+          <SlideCommit
+            label={`Compress ${multipleFiles.length > 1 ? `${multipleFiles.length} PDFs` : 'PDF'}`}
+            doneLabel="Compressing..."
+            disabled={multipleFiles.length === 0}
+            onConfirm={onRunCompress}
+            trackColor="#151615"
+            handleColor="#ececed"
+            successColor="#2ce583"
+            radius={0}
+            className="font-mono text-xs"
+          />
+        </div>
+      </footer>
     </section>
   );
 };

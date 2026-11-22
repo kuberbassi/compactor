@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 interface WorkspaceZoomControlsProps {
   value: number;
   onChange: (value: number) => void;
+  onReset?: () => void;
   min?: number;
   max?: number;
   step?: number;
@@ -13,6 +14,7 @@ interface WorkspaceZoomControlsProps {
 export function WorkspaceZoomControls({
   value,
   onChange,
+  onReset,
   min = 10,
   max = 1600,
   step = 10,
@@ -25,7 +27,10 @@ export function WorkspaceZoomControls({
       </button>
       <button
         type="button"
-        onClick={() => onChange(100)}
+        onClick={() => {
+          onChange(100);
+          onReset?.();
+        }}
         className="workspace-zoom-controls__value"
         title="Reset zoom to 100%"
         aria-label={`Reset zoom to 100%, current zoom ${value}%`}

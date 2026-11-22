@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import HoldButton from "@/components/HoldButton"
 import { X as XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -29,7 +30,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-[150] bg-black/75 backdrop-blur-md duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-[150] bg-black/80 backdrop-blur-md duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -45,32 +46,53 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const closeTriggerRef = React.useRef<HTMLButtonElement>(null)
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-[150] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-[var(--surface-color)] p-6 text-sm text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xl duration-200 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "hw-dialog fixed top-1/2 left-1/2 z-[150] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[2px] bg-[#151615] p-6 text-sm text-[#ececed] border border-[rgba(255,255,255,0.2)] shadow-[0_28px_80px_rgba(0,0,0,0.85)] duration-200 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-4 right-4 h-8 w-8 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon className="w-4 h-4" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+          <>
+            <DialogPrimitive.Close
+              ref={closeTriggerRef}
+              data-slot="dialog-close"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+            >
+              Close
+            </DialogPrimitive.Close>
+            <div className="absolute top-2 right-2.5 z-10">
+              <HoldButton
+                size="sm"
+                radius={0}
+                holdTime={340}
+                resetAfter={220}
+                backgroundColor="#181918"
+                fillColor="#ff4d2e"
+                textColor="#a8aba8"
+                fillTextColor="#ffffff"
+                icon={<XIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                doneIcon={<XIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                doneLabel={null}
+                onHold={() => closeTriggerRef.current?.click()}
+                aria-label="Hold to close dialog"
+                title="Hold to close (or Esc)"
+                className="!h-6 !w-6 !px-0 border border-white/15"
+              >
+                {null}
+              </HoldButton>
+            </div>
+          </>
         )}
       </DialogPrimitive.Popup>
     </DialogPortal>

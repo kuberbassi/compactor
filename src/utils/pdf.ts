@@ -2,7 +2,16 @@ import { PDFDocument, rgb, StandardFonts, PDFPage, degrees as pdfLibDegrees } fr
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF } from '@pdfsmaller/pdf-decrypt';
 import { extractRealPdfMarkdown, renderPdfPagesToImages } from './pdfRenderer';
-import { compressPdfStructuralWithRust } from './rustCore';
+import {
+  compressPdfStructuralWithRust,
+  cropPdfMarginsWithRust,
+  extractPdfPagesWithRust,
+  mergePdfsWithRust,
+  pdfPageCountWithRust,
+  reorganizePdfWithRust,
+  rotateAllPdfPagesWithRust,
+} from './rustCore';
+import { getOptimalConcurrency, runParallelPool } from './parallelPool';
 
 const isPdfEncryptionError = (error: unknown): boolean => {
   const candidate = error as { name?: string; message?: string };
@@ -21,6 +30,8 @@ export interface PageOrganizeSpec {
 export const getPdfPageCount = async (file: File): Promise<number> => {
   try {
     const arrayBuffer = await file.arrayBuffer();
+    const rustCount = await pdfPageCountWithRust(new Uint8Array(arrayBuffer));
+    if (rustCount !== null && rustCount > 0) return rustCount;
     const pdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
     return pdf.getPageCount();
   } catch (e) {
@@ -56,11 +67,14 @@ export const checkPdfEncryptionStatus = async (
  * Merges multiple PDF Files into a single Blob
  */
 export const mergePdfs = async (files: File[]): Promise<Blob> => {
+  const buffers = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
+  const rustMerged = await mergePdfsWithRust(buffers);
+  if (rustMerged) return rustMerged;
+
   const mergedPdf = await PDFDocument.create();
 
-  for (const file of files) {
-    const arrayBuffer = await file.arrayBuffer();
-    const pdf = await PDFDocument.load(arrayBuffer);
+  for (const bytes of buffers) {
+    const pdf = await PDFDocument.load(bytes);
     const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
     copiedPages.forEach((page) => mergedPdf.addPage(page));
   }
@@ -77,6 +91,9 @@ export const rotatePdfAllPages = async (
   degrees: 90 | 180 | 270
 ): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
+  const rustRotated = await rotateAllPdfPagesWithRust(new Uint8Array(arrayBuffer), degrees);
+  if (rustRotated) return rustRotated;
+
   const pdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
   pdf.getPages().forEach((page) => {
     const current = (page.getRotation().angle || 0) as number;
@@ -95,6 +112,15 @@ export const reorganizePdfPages = async (
   specs: PageOrganizeSpec[]
 ): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
+  const rustReorganized = await reorganizePdfWithRust(
+    new Uint8Array(arrayBuffer),
+    specs.map((s) => ({
+      pageNum1Based: s.originalIndex + 1,
+      rotDelta: s.rotation || 0,
+    })),
+  );
+  if (rustReorganized) return rustReorganized;
+
   const srcPdf = await PDFDocument.load(arrayBuffer);
   const newPdf = await PDFDocument.create();
 
@@ -119,6 +145,9 @@ export const reorganizePdfPages = async (
  */
 export const extractPdfPages = async (file: File, pageIndices: number[]): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
+  const rustExtracted = await extractPdfPagesWithRust(new Uint8Array(arrayBuffer), pageIndices);
+  if (rustExtracted) return rustExtracted;
+
   const pdf = await PDFDocument.load(arrayBuffer);
   const newPdf = await PDFDocument.create();
 
@@ -240,8 +269,9 @@ export const imagesToPdf = async (
   const marginMap = { none: 0, small: 20, big: 45 };
   const margin = marginMap[marginOpt] || 0;
 
-  for (const [index, file] of imageFiles.entries()) {
-    const imgData = await new Promise<{ buffer: ArrayBuffer; width: number; height: number; isPng: boolean }>((resolve) => {
+  const preparedImages = await runParallelPool(
+    imageFiles,
+    (file, index) => new Promise<{ buffer: ArrayBuffer; width: number; height: number; isPng: boolean }>((resolve) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
@@ -262,13 +292,14 @@ export const imagesToPdf = async (
           ctx.rotate((rotation * Math.PI) / 180);
           ctx.drawImage(img, -sourceWidth / 2, -sourceHeight / 2);
           ctx.restore();
-          
-          // Pixel-Perfect Document Scan Filter Engine
+
           if (filterOpt !== 'original') {
             applyDocumentScanFilter(ctx, width, height, filterOpt);
           }
         }
         canvas.toBlob(async (blob) => {
+          canvas.width = 0;
+          canvas.height = 0;
           if (blob) {
             const buf = await blob.arrayBuffer();
             resolve({ buffer: buf, width, height, isPng: false });
@@ -284,7 +315,13 @@ export const imagesToPdf = async (
         resolve({ buffer: buf, width: 800, height: 600, isPng: file.type.includes('png') });
       };
       img.src = url;
-    });
+    }),
+    { concurrency: getOptimalConcurrency(4, true) },
+  );
+
+  for (const entry of preparedImages) {
+    if (entry.status !== 'fulfilled') continue;
+    const imgData = entry.value;
 
     const image = imgData.isPng 
       ? await pdf.embedPng(imgData.buffer) 
@@ -631,6 +668,9 @@ export { removePdfMetadata } from './pdfMetadata';
  */
 export const cropPdfMargins = async (file: File, marginPct: number): Promise<Blob> => {
   const arrayBuffer = await file.arrayBuffer();
+  const rustCropped = await cropPdfMarginsWithRust(new Uint8Array(arrayBuffer), marginPct);
+  if (rustCropped) return rustCropped;
+
   const pdf = await PDFDocument.load(arrayBuffer);
   const pages = pdf.getPages();
   pages.forEach((page) => {

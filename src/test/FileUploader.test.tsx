@@ -8,7 +8,7 @@ describe('FileUploader', () => {
     const opener = screen.getByRole('button', { name: 'Select PDF file' });
     expect(opener).toHaveAttribute('tabindex', '0');
     expect(screen.getByText('PDF')).toBeInTheDocument();
-    expect(screen.getByText(/Nothing is uploaded/i)).toBeInTheDocument();
+    expect(screen.getByText(/processed locally/i)).toBeInTheDocument();
   });
 
   it('passes a supported selected file to the tool', () => {
