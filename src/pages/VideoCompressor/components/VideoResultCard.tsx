@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Maximize2, Pause, Play, RefreshCw, Share2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { CheckCircle2, Maximize2, RefreshCw, Share2, ShieldCheck } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
+import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
+import { MediaTransportControls } from '../../../components/Common/MediaTransportControls';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
 import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import { formatBytes } from '../../../utils/image';
@@ -12,14 +14,6 @@ import { WarmTooltip, WarmTooltipGroup } from '../../../components/WarmTooltip';
 export interface VideoResultData { url: string; name: string; originalSize: number; newSize: number; blob: Blob; }
 export interface VideoResultCardProps { file: File | null; result: VideoResultData; mode: string; createsGif: boolean; extractAudio: boolean; onReset: () => void; }
 
-function formatClockTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const total = Math.floor(seconds);
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
 export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, mode, createsGif, extractAudio, onReset }) => {
   const extension = result.name.split('.').pop()?.toLowerCase() || '';
   const isAudio = extractAudio || ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a'].includes(extension);
@@ -30,6 +24,7 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
 
@@ -60,9 +55,24 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
   const toggleMute = () => {
     const vid = videoRef.current;
     if (!vid) return;
-    const next = !vid.muted;
+    const next = !muted;
     vid.muted = next;
+    if (!next && volume === 0) {
+      vid.volume = 0.75;
+      setVolume(0.75);
+    }
     setMuted(next);
+  };
+
+  const handleVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    setMuted(clamped === 0);
+    const vid = videoRef.current;
+    if (vid) {
+      vid.volume = clamped;
+      vid.muted = clamped === 0;
+    }
   };
 
   const handleSeek = (value: number) => {
@@ -81,8 +91,6 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
       vid.requestFullscreen?.().catch(() => {});
     }
   };
-
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
     <div className="result-workbench-wrap" role="region" aria-label="Video export result">
@@ -121,7 +129,13 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
 
           <div className="result-workbench-card__preview">
             {isAudio ? (
-              <audio src={result.url} controls preload="metadata" />
+              <div className="w-full max-w-2xl">
+                <CustomAudioPlayer
+                  src={result.url}
+                  title={result.name}
+                  subtitle={`${extension.toUpperCase()} · ${formatBytes(result.newSize)}`}
+                />
+              </div>
             ) : isGif ? (
               <img src={result.url} alt="Exported GIF preview" />
             ) : (
@@ -144,47 +158,34 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({ file, result, 
                     }}
                   />
                 </div>
-                <div className="video-result-player__controls" role="group" aria-label="Video playback controls">
-                  <button
-                    type="button"
-                    onClick={togglePlay}
-                    className="video-result-player__btn"
-                    aria-label={playing ? 'Pause exported video' : 'Play exported video'}
-                  >
-                    {playing ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5 ml-0.5" aria-hidden="true" />}
-                  </button>
-                  <span className="video-result-player__time">
-                    <b>{formatClockTime(currentTime)}</b>
-                    <span>/</span>
-                    <span>{formatClockTime(duration)}</span>
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={duration || 0}
-                    step={0.05}
-                    value={Math.min(currentTime, duration || 0)}
-                    onChange={e => handleSeek(Number(e.target.value))}
-                    aria-label="Seek exported video"
-                    className="video-result-player__scrub"
-                    style={{ '--seek-pct': `${progressPct}%` } as React.CSSProperties}
+                <div className="video-result-player__controls">
+                  <MediaTransportControls
+                    isPlaying={playing}
+                    currentTime={currentTime}
+                    duration={duration}
+                    isMuted={muted}
+                    volume={volume}
+                    onTogglePlay={togglePlay}
+                    onSeek={handleSeek}
+                    onToggleMute={toggleMute}
+                    onVolumeChange={handleVolumeChange}
+                    skipSeconds={10}
+                    seekAriaLabel="Seek exported video"
+                    timeMode="remaining"
+                    variant="stacked"
+                    className="w-full"
+                    extraControls={
+                      <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        className="video-result-player__btn"
+                        title="Toggle fullscreen"
+                        aria-label="Toggle fullscreen"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    }
                   />
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    className="video-result-player__btn"
-                    aria-label={muted ? 'Unmute video' : 'Mute video'}
-                  >
-                    {muted ? <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> : <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={toggleFullscreen}
-                    className="video-result-player__btn"
-                    aria-label="Toggle fullscreen"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
                 </div>
               </div>
             )}

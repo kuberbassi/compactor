@@ -1,28 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
+  Check,
+  Crop,
+  Droplets,
+  Eye as EyeIcon,
+  EyeOff as EyeSlashIcon,
   FileText,
+  Hash,
+  Images,
   Lock as LockIcon,
-  PanelLeft,
-  PanelLeftClose,
-  ZoomIn,
+  PanelRight,
+  PanelRightClose,
+  PenTool,
+  ShieldCheck as ShieldIcon,
+  Stamp,
+  Unlock as UnlockIcon,
 } from 'lucide-react';
 import { formatBytes } from '../../../utils/image';
-import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
-import { WorkspaceZoomControls } from '../../../components/Workspace/WorkspaceControls';
+import { EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
 import type { PageItem } from './PageOrganizer';
 import { getDefaultPageZoom } from '../pdfPageDisplay';
 import type { PdfFileInfo } from './LivePdfPreview';
-import { PdfInspectorPanel } from './PdfInspectorPanel';
+import { PdfSinglePageStage } from './PdfSinglePageStage';
 import SlideCommit from '../../../components/SlideCommit';
+import ScrubField from '../../../components/ScrubField';
+import GlideSelect from '../../../components/GlideSelect';
 
 export interface PdfSingleConfiguratorProps {
   singleFile: PdfFileInfo;
   activeTool: string;
   onSelectTool: (tool: string) => void;
   pagesList: PageItem[];
-  onPeekPage: (index: number) => void;
+  onPeekPage?: (index: number) => void;
   onReset: () => void;
   onRunAction: () => void;
   actionLabel?: string;
@@ -82,11 +91,9 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
   activeTool,
   onSelectTool,
   pagesList,
-  onPeekPage,
   onReset,
   onRunAction,
   actionLabel,
-  toolSelector,
   stampPreset,
   setStampPreset,
   stampPosition,
@@ -108,8 +115,6 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
   pdfExportMode,
   pdfTextLayerStatus,
   setPdfExportMode,
-  flattenMode,
-  setFlattenMode,
   flattenQuality,
   setFlattenQuality,
   redactMode,
@@ -136,72 +141,28 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
   pdfIsEncrypted,
 }) => {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
   const [zoom, setZoom] = useState(50);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const autoZoomAppliedRef = useRef(false);
 
   useEffect(() => {
-    autoZoomAppliedRef.current = false;
     setZoom(50);
   }, [singleFile.file]);
 
   useEffect(() => {
     const firstPage = pagesList[0];
-    if (autoZoomAppliedRef.current || !firstPage?.width || !firstPage.height) return;
+    if (!firstPage?.width || !firstPage.height) return;
     setZoom(getDefaultPageZoom(firstPage));
-    autoZoomAppliedRef.current = true;
   }, [pagesList]);
 
   useEffect(() => {
-    setCurrentPageIndex(prev => Math.max(0, Math.min(prev, singleFile.pageCount - 1)));
+    setCurrentPageIndex(prev => Math.max(0, Math.min(prev, Math.max(0, singleFile.pageCount - 1))));
   }, [singleFile.pageCount]);
 
-  // Smooth wheel zoom with Ctrl/Cmd key matching PageOrganizer
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      const rect = stage.getBoundingClientRect();
-      const cursorX = event.clientX - rect.left + stage.scrollLeft;
-      const cursorY = event.clientY - rect.top + stage.scrollTop;
-      const direction = event.deltaY < 0 ? 1 : -1;
-      setZoom(current => {
-        const next = Math.max(40, Math.min(200, current + direction * 5));
-        if (next === current) return current;
-        const ratio = next / current;
-        requestAnimationFrame(() => {
-          stage.scrollLeft = cursorX * ratio - (event.clientX - rect.left);
-          stage.scrollTop = cursorY * ratio - (event.clientY - rect.top);
-        });
-        return next;
-      });
-    };
-    stage.addEventListener('wheel', handleWheel, { passive: false });
-    return () => stage.removeEventListener('wheel', handleWheel);
-  }, []);
-
-  const currentPageThumbnail = pagesList[currentPageIndex]?.thumbnailUrl || pagesList[0]?.thumbnailUrl;
+  const activePage = pagesList[currentPageIndex] ?? pagesList[0];
+  const currentPageThumbnail = activePage?.thumbnailUrl;
   const isUnlockUnavailable = activeTool === 'pdf-unlock' && !pdfIsEncrypted;
   const isProtectUnavailable = activeTool === 'pdf-protect' && !securityPassword.trim();
-
-  const sidebarTitle = (() => {
-    if (activeTool === 'pdf-split') return 'Pages';
-    if (activeTool === 'pdf-protect') return 'Protect';
-    if (activeTool === 'pdf-unlock') return 'Unlock';
-    if (activeTool.startsWith('pdf-flatten')) return 'Flatten';
-    if (activeTool === 'pdf-ocr') return 'OCR';
-    if (activeTool === 'pdf-watermark') return 'Watermark';
-    if (activeTool === 'pdf-stamps') return 'Stamp';
-    if (activeTool === 'pdf-sign') return 'Signature';
-    if (activeTool === 'pdf-page-numbers') return 'Page numbers';
-    if (activeTool === 'pdf-crop-tool') return 'Crop';
-    if (activeTool === 'pdf-rotate') return 'Rotate';
-    if (activeTool === 'pdf-to-image') return 'Export';
-    return 'Options';
-  })();
+  const showRightPagesPanel = activeTool === 'pdf-split';
 
   const getActionLabel = () => {
     if (actionLabel) return actionLabel;
@@ -221,322 +182,769 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
 
   return (
     <section
-      className={`pdf-organizer ${isSidebarCollapsed ? 'is-page-panel-collapsed' : ''}`}
+      className={`pdf-organizer ${
+        !showRightPagesPanel
+          ? 'pdf-organizer--single-stage'
+          : isRightPanelCollapsed
+            ? 'is-page-panel-collapsed'
+            : ''
+      }`}
       aria-label="PDF tool configuration workspace"
     >
-      {/* ── TOP COMMAND BAR ── */}
-      <EditorCommandBar className="pdf-organizer__commandbar">
-        <div className="pdf-organizer__file">
-          <FileText aria-hidden="true" />
-          <div>
-            <strong>{singleFile.file.name}</strong>
-            <span>
-              {singleFile.pageCount} {singleFile.pageCount === 1 ? 'page' : 'pages'} · {formatBytes(singleFile.file.size)}
-            </span>
-          </div>
-        </div>
+      {/* Unified Top Ribbon Toolbar Strip (No Left Settings Sidebar) */}
+      <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="PDF tool options ribbon">
+        <div className="ribbon-toolbar-strip">
+          <div className="ribbon-toolbar-row">
+            {/* ── SPLIT PDF CONTROLS ── */}
+            {activeTool === 'pdf-split' && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Select</span>
+                  {(['all', 'none', 'odd', 'even'] as const).map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setSplitPreset(preset)}
+                      className="ribbon-action-btn capitalize"
+                    >
+                      <span>{preset}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Page Range</span>
+                  <input
+                    type="text"
+                    value={pageRangeText}
+                    onChange={e => setPageRangeText(e.target.value)}
+                    placeholder="e.g. 1-2, 5, 8-10"
+                    aria-label="Pages to split"
+                    className="h-7 px-2.5 w-44 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                  />
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    {selectedPagesInSplit.length} of {pagesList.length} selected
+                  </span>
+                </div>
+              </>
+            )}
 
-        <div className="pdf-organizer__header-actions">
-          {toolSelector}
-          <div className="pdf-organizer__commands" aria-label="Tool commands">
-            <span className="pdf-organizer__separator" />
-            <button
-              type="button"
-              className="pdf-organizer__change"
-              onClick={onReset}
-            >
-              Change file
-            </button>
-          </div>
-        </div>
-      </EditorCommandBar>
+            {/* ── STAMP & SIGN CONTROLS ── */}
+            {['pdf-watermark', 'pdf-sign', 'pdf-stamps'].includes(activeTool) && (
+              <>
+                <div className="ribbon-group" role="navigation" aria-label="PDF stamp and signature tools">
+                  <span className="ribbon-group__label">Mode</span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-watermark')}
+                    aria-pressed={activeTool === 'pdf-watermark'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-watermark' ? 'is-active' : ''}`}
+                  >
+                    <Droplets className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Watermark</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-sign')}
+                    aria-pressed={activeTool === 'pdf-sign'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-sign' ? 'is-active' : ''}`}
+                  >
+                    <PenTool className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sign</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-stamps')}
+                    aria-pressed={activeTool === 'pdf-stamps'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-stamps' ? 'is-active' : ''}`}
+                  >
+                    <Stamp className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Stamp</span>
+                  </button>
+                </div>
 
-      <div className="pdf-organizer__workspace">
-        {/* ── LEFT SIDEBAR (OPTIONS) ── */}
-        <EditorSidebar className="pdf-organizer__pages" aria-label="PDF Options">
-          <EditorSidebarHeader className="pdf-organizer__pages-heading">
-            <div className="pdf-sidebar-heading-row">
-              <strong>{sidebarTitle}</strong>
-              <small className="pdf-sidebar-page-badge">Page {currentPageIndex + 1} of {singleFile.pageCount}</small>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(prev => !prev)}
-              title={isSidebarCollapsed ? 'Expand options panel' : 'Collapse options panel'}
-            >
-              {isSidebarCollapsed ? <PanelLeft aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-            </button>
-          </EditorSidebarHeader>
+                <span className="ribbon-divider" aria-hidden="true" />
 
-          {!isSidebarCollapsed ? (
-            <>
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
-                <PdfInspectorPanel
-                  activeTool={activeTool}
-                  onSelectTool={onSelectTool}
-                  pagesList={pagesList}
-                  stampPreset={stampPreset}
-                  setStampPreset={setStampPreset}
-                  stampPosition={stampPosition}
-                  setStampPosition={setStampPosition}
-                  stampTargetPages={stampTargetPages}
-                  setStampTargetPages={setStampTargetPages}
-                  pageNumberPosition={pageNumberPosition}
-                  setPageNumberPosition={setPageNumberPosition}
-                  cropMarginsPct={cropMarginsPct}
-                  setCropMarginsPct={setCropMarginsPct}
-                  signatureText={signatureText}
-                  setSignatureText={setSignatureText}
-                  signaturePos={signaturePos}
-                  setSignaturePos={setSignaturePos}
-                  signatureColor={signatureColor}
-                  setSignatureColor={setSignatureColor}
-                  signatureTargetPages={signatureTargetPages}
-                  setSignatureTargetPages={setSignatureTargetPages}
-                  pdfExportMode={pdfExportMode}
-                  pdfTextLayerStatus={pdfTextLayerStatus}
-                  setPdfExportMode={setPdfExportMode}
-                  flattenMode={flattenMode}
-                  setFlattenMode={setFlattenMode}
-                  flattenQuality={flattenQuality}
-                  setFlattenQuality={setFlattenQuality}
-                  redactMode={redactMode}
-                  setRedactMode={setRedactMode}
-                  redactTextContent={redactTextContent}
-                  setRedactTextContent={setRedactTextContent}
-                  pageRangeText={pageRangeText}
-                  setPageRangeText={setPageRangeText}
-                  selectedPagesInSplit={selectedPagesInSplit}
-                  togglePageInSplitRange={togglePageInSplitRange}
-                  setSplitPreset={setSplitPreset}
-                  setPeekPageIndex={onPeekPage}
-                  watermarkText={watermarkText}
-                  setWatermarkText={setWatermarkText}
-                  watermarkPos={watermarkPos}
-                  setWatermarkPos={setWatermarkPos}
-                  watermarkColor={watermarkColor}
-                  setWatermarkColor={setWatermarkColor}
-                  watermarkOpacity={watermarkOpacity}
-                  setWatermarkOpacity={setWatermarkOpacity}
-                  securityPassword={securityPassword}
-                  setSecurityPassword={setSecurityPassword}
-                  showPassword={showPassword}
-                  setShowPassword={setShowPassword}
-                  pdfIsEncrypted={pdfIsEncrypted}
+                {activeTool === 'pdf-watermark' && (
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Watermark</span>
+                    <input
+                      type="text"
+                      value={watermarkText}
+                      onChange={e => setWatermarkText(e.target.value)}
+                      placeholder="CONFIDENTIAL"
+                      aria-label="Watermark text"
+                      className="h-7 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                    />
+                    <GlideSelect
+                      value={watermarkPos}
+                      ariaLabel="Watermark position"
+                      onChange={val => val && setWatermarkPos(val as typeof watermarkPos)}
+                      options={[
+                        { value: 'diagonal', label: 'Diagonal 45°' },
+                        { value: 'pattern', label: 'Tiled Pattern' },
+                        { value: 'header', label: 'Top Header' },
+                        { value: 'footer', label: 'Bottom Footer' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={148}
+                      className="font-mono text-xs"
+                    />
+                    <GlideSelect
+                      value={watermarkColor}
+                      ariaLabel="Watermark color"
+                      onChange={val => val && setWatermarkColor(val as typeof watermarkColor)}
+                      options={[
+                        { value: 'red', label: 'Crimson Red' },
+                        { value: 'blue', label: 'Royal Blue' },
+                        { value: 'black', label: 'Deep Charcoal' },
+                        { value: 'gray', label: 'Neutral Gray' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={142}
+                      className="font-mono text-xs"
+                    />
+                    <ScrubField
+                      label="Opacity"
+                      value={Math.round(watermarkOpacity * 100)}
+                      min={10}
+                      max={90}
+                      step={5}
+                      suffix="%"
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => setWatermarkOpacity(Math.round(v) / 100)}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                )}
+
+                {activeTool === 'pdf-sign' && (
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Signature</span>
+                    <input
+                      type="text"
+                      value={signatureText}
+                      onChange={e => setSignatureText(e.target.value)}
+                      placeholder="Authorized Signature"
+                      aria-label="Signature text"
+                      className="h-7 px-2 w-40 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                    />
+                    <GlideSelect
+                      value={signaturePos}
+                      ariaLabel="Signature position"
+                      onChange={val => val && setSignaturePos(val as typeof signaturePos)}
+                      options={[
+                        { value: 'bottom-right', label: 'Bottom Right' },
+                        { value: 'bottom-left', label: 'Bottom Left' },
+                        { value: 'top-right', label: 'Top Right' },
+                        { value: 'center', label: 'Center' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={136}
+                      className="font-mono text-xs"
+                    />
+                    <GlideSelect
+                      value={signatureColor}
+                      ariaLabel="Signature ink color"
+                      onChange={val => val && setSignatureColor(val as typeof signatureColor)}
+                      options={[
+                        { value: 'blue', label: 'Ink Blue' },
+                        { value: 'black', label: 'Deep Black' },
+                        { value: 'red', label: 'Red' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={124}
+                      className="font-mono text-xs"
+                    />
+                    <GlideSelect
+                      value={signatureTargetPages}
+                      ariaLabel="Signature target pages"
+                      onChange={val => val && setSignatureTargetPages(val as typeof signatureTargetPages)}
+                      options={[
+                        { value: 'last-page', label: 'Last Page' },
+                        { value: 'first-page', label: 'First Page' },
+                        { value: 'all-pages', label: 'All Pages' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={124}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                )}
+
+                {activeTool === 'pdf-stamps' && (
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Stamp</span>
+                    <GlideSelect
+                      value={stampPreset}
+                      ariaLabel="Stamp preset"
+                      onChange={val => val && setStampPreset(val)}
+                      options={[
+                        { value: 'APPROVED', label: 'APPROVED' },
+                        { value: 'CONFIDENTIAL', label: 'CONFIDENTIAL' },
+                        { value: 'FINAL DRAFT', label: 'FINAL DRAFT' },
+                        { value: 'EXPIRED', label: 'EXPIRED' },
+                        { value: 'PAID', label: 'PAID' },
+                        { value: 'CANCELLED', label: 'CANCELLED' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={146}
+                      className="font-mono text-xs"
+                    />
+                    <GlideSelect
+                      value={stampPosition}
+                      ariaLabel="Stamp position"
+                      onChange={val => val && setStampPosition(val as typeof stampPosition)}
+                      options={[
+                        { value: 'bottom-right', label: 'Bottom Right' },
+                        { value: 'bottom-left', label: 'Bottom Left' },
+                        { value: 'top-right', label: 'Top Right' },
+                        { value: 'center', label: 'Center' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={136}
+                      className="font-mono text-xs"
+                    />
+                    <GlideSelect
+                      value={stampTargetPages}
+                      ariaLabel="Stamp target pages"
+                      onChange={val => val && setStampTargetPages(val as typeof stampTargetPages)}
+                      options={[
+                        { value: 'last-page', label: 'Last Page' },
+                        { value: 'first-page', label: 'First Page' },
+                        { value: 'all-pages', label: 'All Pages' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={124}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* ── SECURITY CONTROLS (Lock / Unlock / Flatten / OCR) ── */}
+            {['pdf-protect', 'pdf-unlock', 'pdf-flatten', 'pdf-flatten-forms', 'pdf-flatten-entire', 'pdf-ocr'].includes(activeTool) && (
+              <>
+                <div className="ribbon-group" role="navigation" aria-label="PDF security actions">
+                  <span className="ribbon-group__label">Security</span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-protect')}
+                    aria-pressed={activeTool === 'pdf-protect'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-protect' ? 'is-active' : ''}`}
+                  >
+                    <LockIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Lock</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-unlock')}
+                    disabled={!pdfIsEncrypted}
+                    aria-pressed={activeTool === 'pdf-unlock'}
+                    title={pdfIsEncrypted ? 'Remove password protection' : 'This PDF is already unlocked'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-unlock' ? 'is-active' : ''}`}
+                  >
+                    <UnlockIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Unlock</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-flatten-entire')}
+                    aria-pressed={activeTool.startsWith('pdf-flatten')}
+                    className={`ribbon-action-btn ${activeTool.startsWith('pdf-flatten') ? 'is-active' : ''}`}
+                  >
+                    <ShieldIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Flatten</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTool('pdf-ocr')}
+                    aria-pressed={activeTool === 'pdf-ocr'}
+                    className={`ribbon-action-btn ${activeTool === 'pdf-ocr' ? 'is-active' : ''}`}
+                  >
+                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>OCR</span>
+                  </button>
+                </div>
+
+                <span className="ribbon-divider" aria-hidden="true" />
+
+                {activeTool === 'pdf-protect' && (
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Password</span>
+                    <div className="relative flex items-center">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={securityPassword}
+                        onChange={e => setSecurityPassword(e.target.value)}
+                        placeholder="Enter password to encrypt"
+                        aria-label="Set PDF password"
+                        className="h-7 px-2.5 pr-8 w-52 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-1.5 text-zinc-400 hover:text-white cursor-pointer p-0.5"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeSlashIcon className="w-3.5 h-3.5" /> : <EyeIcon className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {activeTool.startsWith('pdf-flatten') && (
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Quality</span>
+                    <GlideSelect
+                      value={flattenQuality}
+                      ariaLabel="Flatten quality"
+                      onChange={value => value && setFlattenQuality(value as typeof flattenQuality)}
+                      options={[
+                        { value: 'standard', label: 'Standard · 150 DPI' },
+                        { value: 'high', label: 'High · 300 DPI' },
+                        { value: 'print', label: 'Print · 600 DPI' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={172}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                )}
+
+                {activeTool === 'pdf-ocr' && (
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    Adds searchable English text layer locally while keeping each page visually unchanged.
+                  </span>
+                )}
+
+                {activeTool === 'pdf-unlock' && (
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    {pdfIsEncrypted ? 'Strips encryption and exports an unlocked PDF copy.' : 'This PDF is already unlocked.'}
+                  </span>
+                )}
+              </>
+            )}
+
+            {/* ── CONVERT -> EXPORT PDF CONTROLS ── */}
+            {activeTool === 'pdf-to-image' && (
+              <>
+                <div className="ribbon-group" role="navigation" aria-label="PDF conversion mode">
+                  <span className="ribbon-group__label">Convert</span>
+                  <button
+                    type="button"
+                    className="ribbon-action-btn is-active"
+                    onClick={() => onSelectTool('pdf-to-image')}
+                  >
+                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Export PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ribbon-action-btn"
+                    onClick={() => onSelectTool('pdf-jpg-to-pdf')}
+                  >
+                    <Images className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Img → PDF</span>
+                  </button>
+                </div>
+
+                <span className="ribbon-divider" aria-hidden="true" />
+
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Format</span>
+                  <button
+                    type="button"
+                    onClick={() => setPdfExportMode('png')}
+                    aria-pressed={pdfExportMode === 'png'}
+                    className={`ribbon-action-btn ${pdfExportMode === 'png' ? 'is-active' : ''}`}
+                  >
+                    <span>PNG (300 DPI)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPdfExportMode('jpg')}
+                    aria-pressed={pdfExportMode === 'jpg'}
+                    className={`ribbon-action-btn ${pdfExportMode === 'jpg' ? 'is-active' : ''}`}
+                  >
+                    <span>JPG (300 DPI)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pdfTextLayerStatus !== 'available'}
+                    onClick={() => setPdfExportMode('markdown')}
+                    aria-pressed={pdfExportMode === 'markdown'}
+                    title={
+                      pdfTextLayerStatus === 'checking'
+                        ? 'Checking for selectable text…'
+                        : pdfTextLayerStatus === 'unavailable'
+                          ? 'No selectable text detected. Run OCR first.'
+                          : 'Export structured text as Markdown'
+                    }
+                    className={`ribbon-action-btn ${pdfExportMode === 'markdown' ? 'is-active' : ''}`}
+                  >
+                    <span>{pdfTextLayerStatus === 'checking' ? 'Markdown…' : 'Markdown'}</span>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* ── PAGE NUMBERS / CROP / REDACT STANDALONE FALLBACKS ── */}
+            {activeTool === 'pdf-page-numbers' && (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Position</span>
+                <button
+                  type="button"
+                  onClick={() => setPageNumberPosition('bottom')}
+                  aria-pressed={pageNumberPosition === 'bottom'}
+                  className={`ribbon-action-btn ${pageNumberPosition === 'bottom' ? 'is-active' : ''}`}
+                >
+                  <Hash className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Bottom Footer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPageNumberPosition('top')}
+                  aria-pressed={pageNumberPosition === 'top'}
+                  className={`ribbon-action-btn ${pageNumberPosition === 'top' ? 'is-active' : ''}`}
+                >
+                  <Hash className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Top Header</span>
+                </button>
+              </div>
+            )}
+
+            {activeTool === 'pdf-crop-tool' && (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Crop</span>
+                <Crop className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                <ScrubField
+                  label="Margin"
+                  value={cropMarginsPct}
+                  min={5}
+                  max={30}
+                  step={1}
+                  suffix="%"
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={v => setCropMarginsPct(Math.round(v))}
                 />
               </div>
+            )}
+
+            {activeTool === 'pdf-redact' && (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Mode</span>
+                <button
+                  type="button"
+                  onClick={() => setRedactMode('redact')}
+                  aria-pressed={redactMode === 'redact'}
+                  className={`ribbon-action-btn ${redactMode === 'redact' ? 'is-active' : ''}`}
+                >
+                  <span>Blackout</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRedactMode('text')}
+                  aria-pressed={redactMode === 'text'}
+                  className={`ribbon-action-btn ${redactMode === 'text' ? 'is-active' : ''}`}
+                >
+                  <span>Text Overlay</span>
+                </button>
+                {redactMode === 'text' && (
+                  <input
+                    type="text"
+                    value={redactTextContent}
+                    onChange={e => setRedactTextContent(e.target.value)}
+                    aria-label="Redaction overlay text"
+                    className="h-7 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Single-Page Stage + Optional Right-Side Split Square Sequence */}
+      <div className="pdf-organizer__workspace">
+        <PdfSinglePageStage
+          file={singleFile.file}
+          pageNumber={(activePage?.originalIndex ?? currentPageIndex) + 1}
+          displayPageNumber={currentPageIndex + 1}
+          totalPages={singleFile.pageCount}
+          thumbnailUrl={currentPageThumbnail}
+          rotation={activePage?.rotation ?? 0}
+          zoom={zoom}
+          onZoomChange={setZoom}
+          onPreviousPage={() => setCurrentPageIndex(prev => Math.max(0, prev - 1))}
+          onNextPage={() => setCurrentPageIndex(prev => Math.min(singleFile.pageCount - 1, prev + 1))}
+          canPreviousPage={currentPageIndex > 0}
+          canNextPage={currentPageIndex < singleFile.pageCount - 1}
+          lockedTitle={pdfIsEncrypted ? 'Preview locked' : undefined}
+          lockedDescription="This PDF is password-encrypted. Click Export after confirming unlock."
+          overlays={
+            <>
+              {activeTool === 'pdf-crop-tool' && cropMarginsPct > 0 && (
+                <i className="pdf-organizer__crop-preview" style={{ inset: `${cropMarginsPct}%` }} aria-hidden="true" />
+              )}
+
+              {activeTool === 'pdf-page-numbers' && (
+                <b className={`pdf-organizer__number-preview is-${pageNumberPosition}`}>
+                  Page {currentPageIndex + 1} of {singleFile.pageCount}
+                </b>
+              )}
+
+              {activeTool === 'pdf-watermark' && watermarkPos === 'pattern' && (
+                <div className="absolute inset-0 grid grid-cols-2 gap-3 p-3 pointer-events-none items-center justify-center overflow-hidden">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className="font-black tracking-widest text-center truncate max-w-[90%] drop-shadow-sm select-none"
+                      style={{
+                        transform: 'rotate(-30deg)',
+                        opacity: watermarkOpacity * 0.7,
+                        fontSize: 'clamp(0.6rem, 1.5vw, 1.2rem)',
+                        color:
+                          watermarkColor === 'red'
+                            ? '#ef4444'
+                            : watermarkColor === 'blue'
+                              ? '#3b82f6'
+                              : watermarkColor === 'black'
+                                ? '#000000'
+                                : '#4b5563',
+                      }}
+                    >
+                      {watermarkText || 'WATERMARK'}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {activeTool === 'pdf-watermark' && watermarkPos !== 'pattern' && (
+                <div
+                  className={`absolute inset-0 flex items-center justify-center pointer-events-none p-4 ${
+                    watermarkPos === 'header' ? '!items-start pt-6' : watermarkPos === 'footer' ? '!items-end pb-6' : ''
+                  }`}
+                >
+                  <span
+                    className="font-black tracking-widest text-center truncate max-w-[95%] drop-shadow-md transition-all duration-200"
+                    style={{
+                      transform: watermarkPos === 'diagonal' ? 'rotate(-30deg)' : 'none',
+                      opacity: watermarkOpacity,
+                      fontSize: watermarkPos === 'diagonal' ? 'clamp(1rem, 2.8vw, 2.5rem)' : 'clamp(0.75rem, 1.8vw, 1.5rem)',
+                      color:
+                        watermarkColor === 'red'
+                          ? '#ef4444'
+                          : watermarkColor === 'blue'
+                            ? '#3b82f6'
+                            : watermarkColor === 'black'
+                              ? '#000000'
+                              : '#4b5563',
+                    }}
+                  >
+                    {watermarkText || 'WATERMARK'}
+                  </span>
+                </div>
+              )}
+
+              {activeTool === 'pdf-stamps' && (
+                <div
+                  className={`absolute z-10 transition-all duration-300 pointer-events-none ${
+                    stampPosition === 'bottom-left'
+                      ? 'bottom-4 left-4'
+                      : stampPosition === 'top-right'
+                        ? 'top-4 right-4'
+                        : stampPosition === 'center'
+                          ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+                          : 'bottom-4 right-4'
+                  }`}
+                >
+                  <div
+                    className={`px-3 py-1.5 border-2 font-mono font-black text-xs tracking-wider bg-white/95 shadow-xl ${
+                      stampPreset === 'CONFIDENTIAL' || stampPreset === 'CANCELLED'
+                        ? 'border-rose-600 text-rose-600'
+                        : stampPreset === 'EXPIRED'
+                          ? 'border-amber-600 text-amber-600'
+                          : 'border-zinc-900 text-zinc-900'
+                    }`}
+                  >
+                    {stampPreset || 'APPROVED'}
+                  </div>
+                </div>
+              )}
+
+              {activeTool === 'pdf-sign' && (
+                <div
+                  className={`absolute p-3 flex flex-col pointer-events-none z-10 ${
+                    signaturePos === 'bottom-right'
+                      ? 'bottom-3 right-3 items-end'
+                      : signaturePos === 'bottom-left'
+                        ? 'bottom-3 left-3 items-start'
+                        : signaturePos === 'top-right'
+                          ? 'top-3 right-3 items-end'
+                          : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 items-center'
+                  }`}
+                >
+                  <div className="bg-white/95 border border-zinc-300 px-3 py-2 shadow-lg flex flex-col items-center">
+                    <span
+                      className="font-serif italic font-bold text-sm tracking-wide"
+                      style={{
+                        color: signatureColor === 'blue' ? '#1e3a8a' : signatureColor === 'red' ? '#991b1b' : '#000000',
+                      }}
+                    >
+                      {signatureText || 'Authorized Signature'}
+                    </span>
+                    <span className="text-[8px] text-zinc-600 font-mono mt-0.5">
+                      Verified: {new Date().toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {activeTool === 'pdf-redact' &&
+                (redactMode === 'redact' ? (
+                  <div className="absolute inset-x-8 top-1/3 h-10 bg-black text-white font-mono text-xs font-bold flex items-center justify-center border border-zinc-800 shadow-2xl z-10 pointer-events-none">
+                    [REDACTED]
+                  </div>
+                ) : (
+                  <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 p-2 bg-white/90 border border-zinc-400 text-zinc-900 font-mono text-xs font-bold text-center z-10 shadow-lg pointer-events-none">
+                    {redactTextContent || 'Sample Overlay'}
+                  </div>
+                ))}
             </>
-          ) : (
-            <div className="pdf-sidebar-rail">
-              {singleFile.pageCount > 1 && (
-                <>
-                  <div className="flex flex-col items-center gap-1 w-full">
-                    {Array.from({ length: Math.min(singleFile.pageCount, 8) }, (_, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setCurrentPageIndex(i)}
-                        title={`Go to page ${i + 1}`}
-                        className={`w-7 h-7 flex items-center justify-center font-mono text-[10px] font-bold transition-all cursor-pointer ${
-                          currentPageIndex === i
-                            ? 'border border-[#ececed] bg-[#ececed] text-[#151615]'
-                            : 'text-zinc-400 hover:text-white hover:bg-white/10'
+          }
+        />
+
+        {/* Right-Side Square Sequence Picker for Split PDF */}
+        {showRightPagesPanel && (
+          <EditorSidebar className="pdf-organizer__pages" aria-label="Split pages panel">
+            <EditorSidebarHeader className="pdf-organizer__pages-heading">
+              <div className="pdf-sidebar-heading-row">
+                <strong>Split pages</strong>
+                <small className="pdf-sidebar-page-badge">
+                  {selectedPagesInSplit.length} of {pagesList.length}
+                </small>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRightPanelCollapsed(prev => !prev)}
+                title={isRightPanelCollapsed ? 'Expand page panel' : 'Collapse page panel'}
+                aria-label={isRightPanelCollapsed ? 'Expand page panel' : 'Collapse page panel'}
+              >
+                {isRightPanelCollapsed ? <PanelRight aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
+              </button>
+            </EditorSidebarHeader>
+
+            <div className="pdf-split-page-grid workbench-scroll-region" role="list">
+              {pagesList.map((item, idx) => {
+                const pNum = idx + 1;
+                const isSelected = selectedPagesInSplit.includes(pNum);
+                const isFocused = currentPageIndex === idx;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      togglePageInSplitRange(pNum);
+                      setCurrentPageIndex(idx);
+                    }}
+                    aria-pressed={isSelected}
+                    aria-label={`${isSelected ? 'Remove' : 'Add'} page ${pNum} ${isSelected ? 'from' : 'to'} the split PDF`}
+                    className={`pdf-split-page-tile ${isSelected ? 'is-selected' : ''} ${
+                      isFocused ? 'ring-1 ring-white/40' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span className="font-mono text-[11px] font-bold">{pNum}</span>
+                      <span
+                        className={`w-4 h-4 flex items-center justify-center border ${
+                          isSelected ? 'bg-[#2ce583] border-[#2ce583] text-[#151615]' : 'border-[var(--hw-border)] text-transparent'
                         }`}
                       >
-                        {i + 1}
-                      </button>
-                    ))}
-                    {singleFile.pageCount > 8 && (
-                      <span className="text-[10px] text-zinc-500 font-mono">…</span>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </EditorSidebar>
-
-        {/* ── RIGHT MAIN PREVIEW STAGE ── */}
-        <main className="pdf-organizer__stage">
-          {/* Top Page Toolbar Pill */}
-          {!pdfIsEncrypted && <div className="pdf-organizer__page-toolbar">
-            <span>
-              Page {currentPageIndex + 1} of {singleFile.pageCount}
-            </span>
-            <button
-              type="button"
-              onClick={() => setCurrentPageIndex(prev => Math.max(0, prev - 1))}
-              disabled={currentPageIndex === 0}
-              title="Previous page"
-            >
-              <ArrowLeft aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentPageIndex(prev => Math.min(singleFile.pageCount - 1, prev + 1))}
-              disabled={currentPageIndex === singleFile.pageCount - 1}
-              title="Next page"
-            >
-              <ArrowRight aria-hidden="true" />
-            </button>
-            <span className="pdf-organizer__separator" />
-            <button
-              type="button"
-              onClick={() => onPeekPage(currentPageIndex)}
-              title="Open large preview"
-            >
-              <ZoomIn aria-hidden="true" />
-            </button>
-          </div>}
-
-          {/* Stage Scroll Viewport with Canvas Background */}
-          <div ref={stageRef} className="pdf-organizer__stage-scroll">
-            {pdfIsEncrypted ? (
-              <div className="pdf-locked-preview" role="status">
-                <LockIcon aria-hidden="true" />
-                <strong>Preview locked</strong>
-                <p>Enter the document password in the sidebar to unlock this PDF.</p>
-              </div>
-            ) : <button
-              type="button"
-              className="pdf-organizer__preview"
-              style={{ width: `${zoom * 0.72}%`, maxWidth: `${zoom * 0.46}rem` }}
-              onClick={() => onPeekPage(currentPageIndex)}
-              title="Open large preview"
-            >
-              {currentPageThumbnail ? (
-                <span className="pdf-organizer__preview-paper">
-                  <img src={currentPageThumbnail} alt={`Page ${currentPageIndex + 1}`} />
-
-                  {/* 1. Crop Margins Preview */}
-                  {activeTool === 'pdf-crop-tool' && cropMarginsPct > 0 && (
-                    <i
-                      className="pdf-organizer__crop-preview"
-                      style={{ inset: `${cropMarginsPct}%` }}
-                      aria-hidden="true"
-                    />
-                  )}
-
-                  {/* 2. Page Number Overlay Preview */}
-                  {activeTool === 'pdf-page-numbers' && (
-                    <b className={`pdf-organizer__number-preview is-${pageNumberPosition}`}>
-                      Page {currentPageIndex + 1} of {singleFile.pageCount}
-                    </b>
-                  )}
-
-                  {/* 3. Watermark Overlay Preview */}
-                  {activeTool === 'pdf-watermark' && watermarkPos === 'pattern' && (
-                    <div className="absolute inset-0 grid grid-cols-2 gap-3 p-3 pointer-events-none items-center justify-center overflow-hidden">
-                      {Array.from({ length: 6 }).map((_, i) => (
-                        <span
-                          key={i}
-                          className="font-black tracking-widest text-center truncate max-w-[90%] drop-shadow-sm select-none"
-                          style={{
-                            transform: 'rotate(-30deg)',
-                            opacity: watermarkOpacity * 0.7,
-                            fontSize: 'clamp(0.6rem, 1.5vw, 1.2rem)',
-                            color: watermarkColor === 'red' ? '#ef4444' : watermarkColor === 'blue' ? '#3b82f6' : watermarkColor === 'black' ? '#000000' : '#4b5563',
-                          }}
-                        >
-                          {watermarkText || 'WATERMARK'}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {activeTool === 'pdf-watermark' && watermarkPos !== 'pattern' && (
-                    <div className={`absolute inset-0 flex items-center justify-center pointer-events-none p-4 ${
-                      watermarkPos === 'header' ? '!items-start pt-6' : watermarkPos === 'footer' ? '!items-end pb-6' : ''
-                    }`}>
-                      <span
-                        className="font-black tracking-widest text-center truncate max-w-[95%] drop-shadow-md transition-all duration-200"
-                        style={{
-                          transform: watermarkPos === 'diagonal' ? 'rotate(-30deg)' : 'none',
-                          opacity: watermarkOpacity,
-                          fontSize: watermarkPos === 'diagonal' ? 'clamp(1rem, 2.8vw, 2.5rem)' : 'clamp(0.75rem, 1.8vw, 1.5rem)',
-                          color: watermarkColor === 'red' ? '#ef4444' : watermarkColor === 'blue' ? '#3b82f6' : watermarkColor === 'black' ? '#000000' : '#4b5563',
-                        }}
-                      >
-                        {watermarkText || 'WATERMARK'}
+                        <Check className="w-2.5 h-2.5" aria-hidden="true" />
                       </span>
                     </div>
-                  )}
-
-                  {/* 4. Vector Stamp Overlay Preview */}
-                  {activeTool === 'pdf-stamps' && (
-                    <div className={`absolute z-10 transition-all duration-300 pointer-events-none ${
-                      stampPosition === 'bottom-left' ? 'bottom-4 left-4' :
-                      stampPosition === 'top-right' ? 'top-4 right-4' :
-                      stampPosition === 'center' ? 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2' : 'bottom-4 right-4'
-                    }`}>
-                      <div className={`px-3 py-1.5 rounded border-2 font-mono font-black text-xs tracking-wider bg-white/95 shadow-xl transition-all duration-200 ${
-                        stampPreset === 'APPROVED' ? 'border-zinc-800 text-zinc-900' :
-                        stampPreset === 'CONFIDENTIAL' ? 'border-rose-600 text-rose-600' :
-                        stampPreset === 'CANCELLED' ? 'border-rose-700 text-rose-700' :
-                        stampPreset === 'EXPIRED' ? 'border-amber-600 text-amber-600' :
-                        stampPreset === 'PAID' ? 'border-zinc-700 text-zinc-800' : 'border-zinc-900 text-zinc-900'
-                      }`}>
-                        {stampPreset || 'APPROVED'}
-                      </div>
+                    <div className="pdf-split-page-tile__paper pointer-events-none select-none">
+                      {item.thumbnailUrl ? (
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={`Page ${pNum}`}
+                          draggable={false}
+                          style={{ transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined }}
+                        />
+                      ) : (
+                        <FileText className="w-4 h-4 text-zinc-500" aria-hidden="true" />
+                      )}
                     </div>
-                  )}
-
-                  {/* 5. Signature Stamp Overlay Preview */}
-                  {activeTool === 'pdf-sign' && (
-                    <div className={`absolute p-3 flex flex-col pointer-events-none transition-all duration-200 z-10 ${
-                      signaturePos === 'bottom-right' ? 'bottom-3 right-3 items-end' :
-                      signaturePos === 'bottom-left' ? 'bottom-3 left-3 items-start' :
-                      signaturePos === 'top-right' ? 'top-3 right-3 items-end' : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 items-center'
-                    }`}>
-                      <div className="bg-white/90 backdrop-blur-sm border border-zinc-300 px-3 py-2 rounded-lg shadow-lg flex flex-col items-center">
-                        <span
-                          className="font-serif italic font-bold text-sm tracking-wide"
-                          style={{ color: signatureColor === 'blue' ? '#1e3a8a' : signatureColor === 'red' ? '#991b1b' : '#000000' }}
-                        >
-                          {signatureText || 'Authorized Signature'}
-                        </span>
-                        <span className="text-[8px] text-zinc-600 font-mono mt-0.5">Verified: {new Date().toLocaleDateString()}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 6. Redaction / Censorship Box Overlay Preview */}
-                  {activeTool === 'pdf-redact' && (
-                    redactMode === 'redact' ? (
-                      <div className="absolute inset-x-8 top-1/3 h-10 bg-black text-white font-mono text-xs font-bold flex items-center justify-center border border-zinc-800 shadow-2xl z-10 pointer-events-none">
-                        [REDACTED]
-                      </div>
-                    ) : (
-                      <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 p-2 bg-white/90 border border-zinc-400 rounded text-zinc-900 font-mono text-xs font-bold text-center z-10 shadow-lg pointer-events-none">
-                        {redactTextContent || 'Sample Overlay'}
-                      </div>
-                    )
-                  )}
-                </span>
-              ) : (
-                <span>
-                  <FileText aria-hidden="true" />
-                  Rendering page {currentPageIndex + 1}…
-                </span>
-              )}
-            </button>}
-          </div>
-
-          {/* Workspace Zoom Controls */}
-          {!pdfIsEncrypted && <WorkspaceZoomControls
-            value={zoom}
-            onChange={setZoom}
-            min={40}
-            max={200}
-            step={10}
-            className="pdf-organizer__zoom"
-          />}
-        </main>
+                  </button>
+                );
+              })}
+            </div>
+          </EditorSidebar>
+        )}
       </div>
 
       <footer className="workspace-bottom-strip">
         <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-400">
           <span className="inline-flex items-center gap-2 text-zinc-200">
-            <i className={`w-1.5 h-1.5 ${isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock') ? 'bg-[#f5b82e]' : 'bg-[#2ce583]'} inline-block`} aria-hidden="true" />
+            <i
+              className={`w-1.5 h-1.5 ${
+                isUnlockUnavailable || isProtectUnavailable || (pdfIsEncrypted && activeTool !== 'pdf-unlock')
+                  ? 'bg-[#f5b82e]'
+                  : 'bg-[#2ce583]'
+              } inline-block`}
+              aria-hidden="true"
+            />
             Page {currentPageIndex + 1} of {singleFile.pageCount}
           </span>
           <span className="hidden sm:inline text-zinc-600">|</span>
@@ -544,6 +952,13 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
           <span className="hidden md:inline text-zinc-500">· {formatBytes(singleFile.file.size)}</span>
         </div>
         <div className="workspace-bottom-strip__actions">
+          <button
+            type="button"
+            className="h-8 px-3 border border-[var(--hw-border)] bg-[#151615] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-200 font-mono text-[11px] font-semibold inline-flex items-center cursor-pointer transition-colors whitespace-nowrap"
+            onClick={onReset}
+          >
+            Change file
+          </button>
           <SlideCommit
             label={getActionLabel()}
             doneLabel="Exporting..."

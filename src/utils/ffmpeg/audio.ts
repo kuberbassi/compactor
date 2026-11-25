@@ -124,37 +124,39 @@ export const compressAudio = async (
   const inputName = `input_audio.${inputExt}`;
   const outputName = `output_audio.${options.format}`;
 
-  // Determine Duration without bootstrapping FFmpeg.wasm if already known and Desktop FFmpeg is ready
+  // Determine Duration without bootstrapping FFmpeg.wasm when Desktop FFmpeg is available
   let ffmpeg: Awaited<ReturnType<typeof getFFmpeg>> | null = null;
   let duration = options.duration;
   if (duration === undefined || duration <= 0) {
-    ffmpeg = await getFFmpeg(onLog, onProgress);
-    await ffmpeg.writeFile(inputName, await fetchFile(file));
-    onLog("Reading audio duration from stream metadata...");
-    let accumulatedLogs = '';
-    const tempLogListener = ({ message }: { message: string }) => {
-      accumulatedLogs += message + '\n';
-    };
-    ffmpeg.on('log', tempLogListener);
-    try {
-      await ffmpeg.exec(['-i', inputName]);
-    } catch {
-      // ffmpeg -i returns non-zero code, which is normal
-    }
-    ffmpeg.off('log', tempLogListener);
-
-    const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
-    if (durationMatch) {
-      const hours = parseInt(durationMatch[1], 10);
-      const mins = parseInt(durationMatch[2], 10);
-      const secs = parseFloat(durationMatch[3]);
-      duration = hours * 3600 + mins * 60 + secs;
-      onLog(`Parsed audio duration: ${duration.toFixed(2)}s`);
-    } else if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+    if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
       duration = 3600;
-      onLog('Proceeding with native desktop FFmpeg stream processing...');
+      onLog('Streaming audio to native desktop FFmpeg pipeline...');
     } else {
-      throw new Error('Could not read the audio duration. Try a supported audio file.');
+      ffmpeg = await getFFmpeg(onLog, onProgress);
+      await ffmpeg.writeFile(inputName, await fetchFile(file));
+      onLog("Reading audio duration from stream metadata...");
+      let accumulatedLogs = '';
+      const tempLogListener = ({ message }: { message: string }) => {
+        accumulatedLogs += message + '\n';
+      };
+      ffmpeg.on('log', tempLogListener);
+      try {
+        await ffmpeg.exec(['-i', inputName]);
+      } catch {
+        // ffmpeg -i returns non-zero code, which is normal
+      }
+      ffmpeg.off('log', tempLogListener);
+
+      const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
+      if (durationMatch) {
+        const hours = parseInt(durationMatch[1], 10);
+        const mins = parseInt(durationMatch[2], 10);
+        const secs = parseFloat(durationMatch[3]);
+        duration = hours * 3600 + mins * 60 + secs;
+        onLog(`Parsed audio duration: ${duration.toFixed(2)}s`);
+      } else {
+        throw new Error('Could not read the audio duration. Try a supported audio file.');
+      }
     }
   } else {
     onLog(`Using pre-calculated audio duration: ${duration.toFixed(2)}s`);

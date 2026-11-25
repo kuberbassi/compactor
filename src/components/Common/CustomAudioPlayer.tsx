@@ -1,12 +1,16 @@
 /* oxlint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume1, Volume2, VolumeX, Disc3 } from 'lucide-react';
 import { PitchShifter } from 'soundtouchjs';
-import ElasticSlider from '../ElasticSlider';
+import { MediaTransportControls } from './MediaTransportControls';
+import { extractAudioCoverArt } from '../../utils/audioCoverArt';
+
+const VISUALIZER_BAR_WEIGHTS = [
+  0.34, 0.56, 0.44, 0.72, 0.92, 0.64, 0.86, 0.76, 0.96, 0.58, 0.80, 0.50, 0.68, 0.38,
+];
 
 interface CustomAudioPlayerProps {
   src: string;
-  file?: File | null;
+  file?: Blob | null;
   title?: string;
   subtitle?: string;
   pitchSemitones?: number;
@@ -72,11 +76,115 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const pitchShifterRef = useRef<PitchShifter | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const freqDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const visualizerBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const visualizerLevelsRef = useRef<number[]>(VISUALIZER_BAR_WEIGHTS.map(w => w * 0.36));
+  const visualizerRafRef = useRef<number | null>(null);
   const decodedBufferRef = useRef<AudioBuffer | null>(null);
   const playbackEndedRef = useRef(false);
+  const [coverArtUrl, setCoverArtUrl] = useState<string | null>(null);
 
   const isPitchOrSpeedActive = pitchSemitones !== 0 || speedRatio !== 1.0;
+
+  useEffect(() => {
+    let cancelled = false;
+    let activeObjectUrl: string | null = null;
+    setCoverArtUrl(null);
+
+    if (!file) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    extractAudioCoverArt(file).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      activeObjectUrl = url;
+      setCoverArtUrl(url);
+    });
+
+    return () => {
+      cancelled = true;
+      if (activeObjectUrl) {
+        URL.revokeObjectURL(activeObjectUrl);
+      }
+    };
+  }, [file]);
+
+  useEffect(() => {
+    if (coverArtUrl) {
+      if (visualizerRafRef.current !== null) {
+        cancelAnimationFrame(visualizerRafRef.current);
+        visualizerRafRef.current = null;
+      }
+      return;
+    }
+
+    let stopped = false;
+
+    const tickVisualizer = (now: number) => {
+      if (stopped) return;
+
+      const analyser = analyserRef.current;
+      const freqData = freqDataRef.current;
+      let hasLiveSpectrum = false;
+
+      if (isPlaying && analyser && freqData && audioCtxRef.current?.state === 'running') {
+        analyser.getByteFrequencyData(freqData);
+        let energySum = 0;
+        for (let k = 0; k < freqData.length; k++) energySum += freqData[k];
+        hasLiveSpectrum = energySum > 0;
+      }
+
+      const ampScale = isMuted ? 0.14 : Math.max(0.28, volume);
+
+      for (let i = 0; i < VISUALIZER_BAR_WEIGHTS.length; i++) {
+        let target: number;
+        if (hasLiveSpectrum && freqData) {
+          const binIdx = Math.min(freqData.length - 1, Math.floor((i / VISUALIZER_BAR_WEIGHTS.length) * (freqData.length * 0.72)));
+          const raw = freqData[binIdx] / 255;
+          target = 0.2 + raw * 0.78;
+        } else if (isPlaying) {
+          const t = now * 0.0052;
+          const waveA = Math.sin(t + i * 0.65) * 0.5 + 0.5;
+          const waveB = Math.cos(t * 1.47 - i * 0.92) * 0.5 + 0.5;
+          const crest = 0.2 + (0.28 + 0.72 * VISUALIZER_BAR_WEIGHTS[i]) * (0.42 * waveA + 0.58 * waveB);
+          target = Math.min(0.96, Math.max(0.18, crest * ampScale));
+        } else {
+          const t = now * 0.0018;
+          const breathe = 0.5 + 0.5 * Math.sin(t + i * 0.52);
+          const secondary = 0.5 + 0.5 * Math.cos(t * 0.72 - i * 0.35);
+          target = 0.14 + VISUALIZER_BAR_WEIGHTS[i] * (0.14 + 0.22 * (0.65 * breathe + 0.35 * secondary));
+        }
+
+        const prev = visualizerLevelsRef.current[i] ?? target;
+        const smoothed = prev + (target - prev) * (isPlaying ? 0.28 : 0.12);
+        visualizerLevelsRef.current[i] = smoothed;
+
+        const barEl = visualizerBarRefs.current[i];
+        if (barEl) {
+          barEl.style.transform = `scaleY(${smoothed.toFixed(3)})`;
+        }
+      }
+
+      visualizerRafRef.current = requestAnimationFrame(tickVisualizer);
+    };
+
+    visualizerRafRef.current = requestAnimationFrame(tickVisualizer);
+
+    return () => {
+      stopped = true;
+      if (visualizerRafRef.current !== null) {
+        cancelAnimationFrame(visualizerRafRef.current);
+        visualizerRafRef.current = null;
+      }
+    };
+  }, [isPlaying, isMuted, volume, coverArtUrl]);
 
   // Cleanup all Web Audio resources
   const cleanupWebAudio = () => {
@@ -92,6 +200,8 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       }
       pitchShifterRef.current = null;
     }
+    analyserRef.current = null;
+    freqDataRef.current = null;
     if (audioCtxRef.current) {
       try {
         audioCtxRef.current.close();
@@ -216,7 +326,17 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       const gain = ctx.createGain();
       gain.gain.value = isMuted ? 0 : volume;
 
-      shifter.connect(gain);
+      if (typeof ctx.createAnalyser === 'function') {
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.78;
+        shifter.connect(analyser);
+        analyser.connect(gain);
+        analyserRef.current = analyser;
+        freqDataRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      } else {
+        shifter.connect(gain);
+      }
       gain.connect(ctx.destination);
 
       audioCtxRef.current = ctx;
@@ -362,23 +482,15 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
     }
   };
 
-  const formatTime = (secs: number) => {
-    if (!isFinite(secs) || secs < 0) return '0:00';
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
-
   const hasPitchBadge = pitchSemitones !== 0;
   const hasSpeedBadge = speedRatio !== 1.0;
 
-  const remainingTime = Math.max(0, (duration || 0) - currentTime);
-
   return (
-    <div className={`p-4 sm:p-5 bg-[#181918] border border-[var(--hw-border-strong)] flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-5 shadow-2xl ${className}`}>
+    <div className={`p-4 bg-[#181918] border border-[var(--hw-border-strong)] flex flex-col sm:flex-row items-stretch gap-4 ${className}`}>
       <audio
         ref={audioRef}
         src={src}
+        preload="metadata"
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => finishPlayback(audioRef.current?.duration)}
@@ -386,25 +498,42 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         onLoadedMetadata={handleLoadedMetadata}
       />
 
-      {/* Left Artwork / Reactive Spectrum Tile */}
-      <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 bg-[#121312] border border-[var(--hw-border)] flex flex-col items-center justify-center relative overflow-hidden self-center sm:self-auto">
-        <div className="flex items-end gap-1 h-10 mb-1" aria-hidden="true">
-          {[0.45, 0.85, 0.65, 1.0, 0.55, 0.78].map((h, i) => (
-            <span
-              key={i}
-              className={`w-1.5 bg-[#ececed] transition-all duration-300 ${isPlaying ? 'animate-pulse' : 'opacity-40'}`}
-              style={{
-                height: isPlaying ? `${Math.round(h * 100)}%` : `${Math.round(h * 45)}%`,
-                animationDelay: `${i * 110}ms`,
-              }}
-            />
-          ))}
-        </div>
-        <Disc3 className={`w-4 h-4 text-zinc-500 ${isPlaying ? 'animate-spin' : ''}`} aria-hidden="true" />
+      {/* Left Artwork / Animated Spectrum Visualizer Tile */}
+      <div className="w-36 h-36 sm:w-[164px] sm:h-[164px] shrink-0 bg-[#121312] border border-[var(--hw-border)] flex items-center justify-center relative overflow-hidden self-center sm:self-auto">
+        {coverArtUrl ? (
+          <img
+            src={coverArtUrl}
+            alt={title ? `${title} artwork` : 'Audio cover artwork'}
+            onError={() => setCoverArtUrl(null)}
+            className="w-full h-full object-cover block"
+          />
+        ) : (
+          <div
+            data-testid="audio-visualizer-bars"
+            aria-hidden="true"
+            className="w-full h-full px-3.5 py-3.5 flex items-end justify-between gap-[4px] bg-gradient-to-t from-[#0f100f] via-[#131413] to-[#171817]"
+          >
+            {VISUALIZER_BAR_WEIGHTS.map((weight, i) => (
+              <span
+                key={i}
+                ref={(el) => {
+                  visualizerBarRefs.current[i] = el;
+                }}
+                className={`h-full flex-1 origin-bottom transition-colors duration-200 ${
+                  isPlaying ? 'bg-[#f4f4f5]' : 'bg-zinc-400/75'
+                }`}
+                style={{
+                  transform: `scaleY(${(weight * 0.36).toFixed(3)})`,
+                  willChange: 'transform',
+                }}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Right Column: Title, Elastic Seek Bar + Times, Transport + Elastic Volume */}
-      <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+      {/* Right Column: Title, Unified Hardware Seek & Transport Deck */}
+      <div className="flex-1 min-w-0 sm:min-h-[164px] flex flex-col justify-between gap-3">
         {/* Track Header & Live Badges */}
         <div className="flex items-start justify-between gap-3 min-w-0">
           <div className="min-w-0 flex-1">
@@ -451,100 +580,22 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
           )}
         </div>
 
-        {/* Full-Width Elastic Seek Bar + Elapsed / Remaining Timestamps */}
-        <div className="space-y-1">
-          <ElasticSlider
-            value={currentTime}
-            maxValue={duration || 100}
-            isStepped={false}
-            onChange={handleSeek}
-            leftIcon={null}
-            rightIcon={null}
-            thickness={5}
-            activeThickness={9}
-            trackColor="#2a2c2a"
-            rangeColor="#ececed"
-            valuePosition="none"
-            thumb={false}
-            ariaLabel="Seek audio timeline"
-            className="!w-full"
-          />
-          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
-            <span>{formatTime(currentTime)}</span>
-            <span>{duration > 0 ? `-${formatTime(remainingTime)}` : '0:00'}</span>
-          </div>
-        </div>
-
-        {/* Transport Controls + Volume ElasticSlider */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleSeek(Math.max(0, currentTime - 10))}
-              className="w-8 h-8 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-[var(--hw-border)] transition-colors cursor-pointer"
-              title="Skip back 10s"
-              aria-label="Skip back 10 seconds"
-            >
-              <SkipBack className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePlay}
-              disabled={isLoading}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="w-10 h-10 bg-[#272927] hover:bg-[#ececed] text-white hover:text-[#151615] border border-[var(--hw-border-strong)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {isLoading ? (
-                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              ) : isPlaying ? (
-                <Pause className="w-4 h-4 fill-current" />
-              ) : (
-                <Play className="w-4 h-4 fill-current ml-0.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSeek(Math.min(duration || 0, currentTime + 10))}
-              className="w-8 h-8 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-[var(--hw-border)] transition-colors cursor-pointer"
-              title="Skip forward 10s"
-              aria-label="Skip forward 10 seconds"
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Volume ElasticSlider */}
-          <div className="flex items-center gap-2 shrink-0">
-            <ElasticSlider
-              value={isMuted ? 0 : volume * 100}
-              maxValue={100}
-              isStepped={false}
-              onChange={(val) => handleVolumeChange(val / 100)}
-              leftIcon={
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  className="text-zinc-400 hover:text-white cursor-pointer flex items-center"
-                  title={isMuted ? 'Unmute' : 'Mute'}
-                  aria-label={isMuted ? 'Unmute' : 'Mute'}
-                >
-                  {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume1 className="w-4 h-4" />}
-                </button>
-              }
-              rightIcon={<Volume2 className="w-4 h-4 text-zinc-400" />}
-              thickness={5}
-              activeThickness={8}
-              trackColor="#2a2c2a"
-              rangeColor="#ececed"
-              valuePosition="none"
-              thumb={false}
-              ariaLabel="Volume"
-              className="!w-32 sm:!w-40"
-            />
-          </div>
-        </div>
+        <MediaTransportControls
+          isPlaying={isPlaying}
+          isLoading={isLoading}
+          currentTime={currentTime}
+          duration={duration}
+          isMuted={isMuted}
+          volume={volume}
+          onTogglePlay={togglePlay}
+          onSeek={handleSeek}
+          onToggleMute={toggleMute}
+          onVolumeChange={handleVolumeChange}
+          skipSeconds={10}
+          seekAriaLabel="Seek audio timeline"
+          timeMode="remaining"
+          variant="stacked"
+        />
       </div>
     </div>
   );

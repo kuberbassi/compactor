@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Layers, Pause, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { GripVertical, Layers, Pause, Play, Plus, Trash2, Upload } from 'lucide-react';
 import HoldButton from '../../../components/HoldButton';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
@@ -40,10 +40,15 @@ export function AudioJoinerPanel({
   const auditionUrlRef = useRef<string | null>(null);
   const [playingTrackKey, setPlayingTrackKey] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 
   const stopAudition = () => {
     if (auditionAudioRef.current) {
+      auditionAudioRef.current.onended = null;
       auditionAudioRef.current.pause();
+      auditionAudioRef.current.src = '';
+      auditionAudioRef.current.load();
       auditionAudioRef.current = null;
     }
     if (auditionUrlRef.current) {
@@ -70,13 +75,14 @@ export function AudioJoinerPanel({
     setPlayingTrackKey(trackKey);
   };
 
-  const moveTrack = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= joinFiles.length) return;
+  const reorderTrack = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= joinFiles.length || toIndex >= joinFiles.length) {
+      return;
+    }
     setJoinFiles(prev => {
       const next = [...prev];
-      const [moved] = next.splice(index, 1);
-      next.splice(target, 0, moved);
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
       return next;
     });
   };
@@ -186,17 +192,57 @@ export function AudioJoinerPanel({
           <span className="font-mono text-[11px] text-zinc-500">Top-to-bottom sequential join</span>
         </header>
 
-        <div className="divide-y divide-[var(--hw-border)] max-h-[280px] overflow-y-auto">
+        <div className="divide-y divide-[var(--hw-border)] max-h-[300px] overflow-y-auto">
           {joinFiles.map((track, index) => {
             const ext = track.name.split('.').pop()?.toUpperCase() || 'AUDIO';
             const trackKey = `${track.name}-${track.size}-${track.lastModified}-${index}`;
             const isPlaying = playingTrackKey === trackKey;
+            const isDraggingThis = dragIndex === index;
+            const isDropTarget = dropTargetIndex === index && dragIndex !== null && dragIndex !== index;
             return (
               <article
                 key={trackKey}
-                className="audio-join-row flex items-center justify-between gap-3 px-4 py-2.5 bg-[#181918] hover:bg-[#1e201e] transition-colors"
+                draggable={!processing}
+                onDragStart={(e) => {
+                  setDragIndex(index);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(index));
+                }}
+                onDragOver={(e) => {
+                  if (dragIndex === null) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropTargetIndex !== index) setDropTargetIndex(index);
+                }}
+                onDragLeave={() => {
+                  if (dropTargetIndex === index) setDropTargetIndex(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const raw = e.dataTransfer.getData('text/plain');
+                  const sourceIdx = dragIndex ?? (raw ? Number(raw) : -1);
+                  if (Number.isInteger(sourceIdx) && sourceIdx >= 0) {
+                    reorderTrack(sourceIdx, index);
+                  }
+                  setDragIndex(null);
+                  setDropTargetIndex(null);
+                }}
+                onDragEnd={() => {
+                  setDragIndex(null);
+                  setDropTargetIndex(null);
+                }}
+                className={`audio-join-row flex items-center justify-between gap-3 px-4 py-2.5 bg-[#181918] hover:bg-[#1e201e] transition-colors ${
+                  isDraggingThis ? 'opacity-50' : ''
+                } ${isDropTarget ? 'outline-1 outline-dashed outline-[#ececed]' : ''}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="text-zinc-500 hover:text-zinc-200 cursor-grab active:cursor-grabbing shrink-0"
+                    title="Drag to reorder track"
+                    aria-hidden="true"
+                  >
+                    <GripVertical className="w-3.5 h-3.5" />
+                  </span>
                   <span className="inline-flex items-center justify-center w-6 h-6 bg-[#141514] border border-[var(--hw-border)] font-mono text-[11px] text-zinc-300 tabular-nums shrink-0">
                     {String(index + 1).padStart(2, '0')}
                   </span>
@@ -222,25 +268,7 @@ export function AudioJoinerPanel({
                   </div>
                 </div>
 
-                <nav className="flex items-center gap-1.5 shrink-0" aria-label={`Reorder or remove ${track.name}`}>
-                  <button
-                    type="button"
-                    disabled={index === 0 || processing}
-                    onClick={() => moveTrack(index, -1)}
-                    aria-label={`Move ${track.name} up`}
-                    className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === joinFiles.length - 1 || processing}
-                    onClick={() => moveTrack(index, 1)}
-                    aria-label={`Move ${track.name} down`}
-                    className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                <nav className="flex items-center gap-1.5 shrink-0" aria-label={`Remove ${track.name}`}>
                   <HoldButton
                     holdTime={550}
                     onHold={() => removeTrack(index)}

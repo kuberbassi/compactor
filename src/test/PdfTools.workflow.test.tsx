@@ -117,15 +117,38 @@ describe('PdfTools workflow', () => {
     });
 
     const children = Array.from(organizer.children).map(el => el.tagName.toLowerCase() + (el.className ? `.${el.className.split(' ')[0]}` : ''));
-    const ribbonIdx = children.findIndex(c => c.includes('workspace-shell__ribbon-tabs-bar'));
     const shelfIdx = children.findIndex(c => c.includes('workspace-shell__ribbon-shelf'));
     const wsIdx = children.findIndex(c => c.includes('pdf-organizer__workspace'));
     const footerIdx = children.findIndex(c => c.startsWith('footer.workspace-bottom-strip'));
 
-    expect(ribbonIdx).toBeGreaterThanOrEqual(0);
-    expect(shelfIdx).toBeGreaterThan(ribbonIdx);
+    expect(container.querySelector('.pdf-organizer__commandbar')).not.toBeInTheDocument();
+    expect(container.querySelector('.pdf-organizer__ribbon-tabs')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Layout & Margins' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Choose PDF tool' })).not.toBeInTheDocument();
+    expect(shelfIdx).toBeGreaterThanOrEqual(0);
     expect(wsIdx).toBeGreaterThan(shelfIdx);
     expect(footerIdx).toBeGreaterThan(wsIdx);
-    expect(organizer.querySelector('footer.workspace-bottom-strip')?.textContent).toContain('Slide to Export PDF');
+
+    // Stage comes first, followed by right-side ordering panel
+    const workspaceEl = organizer.querySelector('.pdf-organizer__workspace')!;
+    const wsChildren = Array.from(workspaceEl.children);
+    expect(wsChildren[0].className).toContain('pdf-organizer__stage');
+    expect(wsChildren[1].className).toContain('pdf-organizer__pages');
+
+    const footer = organizer.querySelector('footer.workspace-bottom-strip')!;
+    expect(footer.textContent).toContain('Slide to Export PDF');
+    expect(footer.textContent).toContain('Change file');
+
+    // Grouped PDF tools tabs (7 categories) + Stamp & Sign ribbon controls
+    const toolsTablist = screen.getByRole('tablist', { name: 'PDF tools ribbon' });
+    const tabLabels = Array.from(toolsTablist.querySelectorAll('[role="tab"]')).map(el => el.textContent?.trim());
+    expect(tabLabels).toEqual(['Organize', 'Split', 'Merge', 'Compress', 'Stamp & Sign', 'Security', 'Convert']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Stamp & Sign' }));
+    expect(await screen.findByRole('navigation', { name: 'PDF stamp and signature tools' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Split' }));
+    expect(await screen.findByLabelText('Split pages panel')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Pages to split' })).toBeVisible();
   });
 });

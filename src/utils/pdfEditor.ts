@@ -87,12 +87,17 @@ export type PdfEditorPreferences = {
   fontFamily: string;
   textAlign: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
+  letterSpacing?: number;
   isBold: boolean;
   isItalic: boolean;
   isUnderline?: boolean;
   isStrikethrough?: boolean;
   redactText: string;
   redactStyle: 'blackout' | 'whiteout' | 'custom-text';
+  redactColor?: string;
+  signatureStyle?: 'executive' | 'minimal' | 'seal';
+  signatureName?: string;
+  signatureColor?: string;
   watermarkText: string;
   watermarkOpacity: number;
   watermarkRotation: number;

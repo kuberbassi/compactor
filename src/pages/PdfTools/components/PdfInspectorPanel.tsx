@@ -2,7 +2,11 @@ import React from 'react';
 import {
   CheckCircle,
   FileText,
+  Images,
   Lock as LockIcon,
+  PenTool,
+  Droplets,
+  Stamp,
   Unlock as UnlockIcon,
   ShieldCheck as ShieldIcon,
   Eye as EyeIcon,
@@ -167,6 +171,46 @@ export const PdfInspectorPanel: React.FC<PdfInspectorPanelProps> = ({
           >
             <FileText aria-hidden="true" />
             <span>OCR</span>
+          </button>
+        </div>
+      )}
+      {['pdf-watermark', 'pdf-sign', 'pdf-stamps'].includes(activeTool) && (
+        <div className="pdf-security-actions pdf-security-actions--three" role="navigation" aria-label="PDF stamp and signature tools">
+          <button
+            type="button"
+            className={activeTool === 'pdf-watermark' ? 'is-active' : ''}
+            onClick={() => onSelectTool?.('pdf-watermark')}
+          >
+            <Droplets aria-hidden="true" />
+            <span>Watermark</span>
+          </button>
+          <button
+            type="button"
+            className={activeTool === 'pdf-sign' ? 'is-active' : ''}
+            onClick={() => onSelectTool?.('pdf-sign')}
+          >
+            <PenTool aria-hidden="true" />
+            <span>Sign</span>
+          </button>
+          <button
+            type="button"
+            className={activeTool === 'pdf-stamps' ? 'is-active' : ''}
+            onClick={() => onSelectTool?.('pdf-stamps')}
+          >
+            <Stamp aria-hidden="true" />
+            <span>Stamp</span>
+          </button>
+        </div>
+      )}
+      {activeTool === 'pdf-to-image' && (
+        <div className="pdf-security-actions" role="navigation" aria-label="PDF conversion mode">
+          <button type="button" className="is-active" onClick={() => onSelectTool?.('pdf-to-image')}>
+            <FileText aria-hidden="true" />
+            <span>Export PDF</span>
+          </button>
+          <button type="button" onClick={() => onSelectTool?.('pdf-jpg-to-pdf')}>
+            <Images aria-hidden="true" />
+            <span>Img → PDF</span>
           </button>
         </div>
       )}

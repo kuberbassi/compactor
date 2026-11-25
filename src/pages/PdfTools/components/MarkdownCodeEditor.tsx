@@ -23,13 +23,21 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import {
+  copyLineDown,
+  copyLineUp,
   defaultKeymap,
+  deleteLine,
   history,
   historyKeymap,
   indentLess,
   indentMore,
+  insertBlankLine,
+  moveLineDown,
+  moveLineUp,
   redo as cmRedo,
   redoDepth,
+  selectLine,
+  toggleComment,
   undo as cmUndo,
   undoDepth,
 } from '@codemirror/commands';
@@ -48,12 +56,18 @@ import {
   closeBracketsKeymap,
   completionKeymap,
   completionStatus,
+  hasNextSnippetField,
+  hasPrevSnippetField,
+  moveCompletionSelection,
+  nextSnippetField,
+  prevSnippetField,
   snippetCompletion,
+  startCompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
 } from '@codemirror/autocomplete';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { vscodeKeymap } from '@replit/codemirror-vscode-keymap';
 
 export interface MarkdownCodeEditorHandle {
@@ -68,6 +82,7 @@ export interface MarkdownCodeEditorHandle {
   scrollToProgress: (progress: number) => void;
   selectRangeForTest: (from: number, to: number) => void;
   triggerKeyForTest: (opts: { key: string; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }) => void;
+  openCompletionForTest: () => boolean;
 }
 
 interface MarkdownCodeEditorProps {
@@ -134,8 +149,13 @@ const PREFIX_TAB_EXPANSIONS: Array<{ pattern: RegExp; build: (m: RegExpMatchArra
 ];
 
 function handleMarkdownSmartTab(view: EditorView): boolean {
-  if (completionStatus(view.state) === 'active' && acceptCompletion(view)) {
+  if (completionStatus(view.state) === 'active') {
+    moveCompletionSelection(true)(view);
     return true;
+  }
+
+  if (hasNextSnippetField(view.state)) {
+    return nextSnippetField(view);
   }
 
   const sel = view.state.selection.main;
@@ -162,6 +182,52 @@ function handleMarkdownSmartTab(view: EditorView): boolean {
 
   return indentMore(view);
 }
+
+function handleMarkdownShiftTab(view: EditorView): boolean {
+  if (completionStatus(view.state) === 'active') {
+    moveCompletionSelection(false)(view);
+    return true;
+  }
+  if (hasPrevSnippetField(view.state)) {
+    return prevSnippetField(view);
+  }
+  return indentLess(view);
+}
+
+function insertLineAbove(view: EditorView): boolean {
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.head);
+  const indentMatch = line.text.match(/^\s*/)?.[0] ?? '';
+  view.dispatch({
+    changes: { from: line.from, to: line.from, insert: `${indentMatch}\n` },
+    selection: EditorSelection.cursor(line.from + indentMatch.length),
+    scrollIntoView: true,
+  });
+  return true;
+}
+
+function openReplacePanel(view: EditorView): boolean {
+  openSearchPanel(view);
+  const focusReplace = () => {
+    const replaceInput = view.dom.querySelector<HTMLInputElement>('.cm-search input[name="replace"]');
+    if (replaceInput) {
+      replaceInput.focus();
+      replaceInput.select();
+    }
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(focusReplace);
+  } else {
+    focusReplace();
+  }
+  return true;
+}
+
+// Strip multi-stroke `Mod-k Mod-*` chords from vscodeKeymap so `Mod-k` (Insert Link)
+// never triggers CodeMirror's fatal prefix/binding conflict inside `buildKeymap`.
+const filteredVscodeKeymap = vscodeKeymap.filter(
+  (binding) => !binding.key?.startsWith('Mod-k '),
+);
 
 function toggleInlineWrap(view: EditorView, prefix: string, suffix: string, fallback: string): boolean {
   const tr = view.state.changeByRange((range) => {
@@ -357,38 +423,120 @@ export const MarkdownCodeEditor = forwardRef<MarkdownCodeEditorHandle, MarkdownC
         keymap.of([
           {
             key: 'Mod-b',
+            preventDefault: true,
             run: (view) => toggleInlineWrap(view, '**', '**', 'bold text'),
           },
           {
             key: 'Mod-i',
+            preventDefault: true,
             run: (view) => toggleInlineWrap(view, '*', '*', 'italic text'),
           },
           {
             key: 'Mod-u',
+            preventDefault: true,
             run: (view) => toggleInlineWrap(view, '<u>', '</u>', 'underlined text'),
           },
           {
             key: 'Mod-Shift-s',
+            preventDefault: true,
+            stopPropagation: true,
             run: (view) => toggleInlineWrap(view, '~~', '~~', 'strikethrough'),
           },
           {
             key: 'Mod-k',
+            preventDefault: true,
+            stopPropagation: true,
             run: (view) => toggleInlineWrap(view, '[', '](https://example.com)', 'link text'),
           },
           {
+            key: 'Mod-`',
+            preventDefault: true,
+            run: (view) => toggleInlineWrap(view, '`', '`', 'code'),
+          },
+          {
             key: 'Mod-s',
+            preventDefault: true,
+            stopPropagation: true,
             run: () => {
               callbacksRef.current.onQuickSave?.();
               return true;
             },
           },
           {
+            key: 'Mod-h',
+            scope: 'editor search-panel',
+            preventDefault: true,
+            stopPropagation: true,
+            run: openReplacePanel,
+          },
+          {
+            key: 'Alt-ArrowUp',
+            preventDefault: true,
+            stopPropagation: true,
+            run: moveLineUp,
+          },
+          {
+            key: 'Alt-ArrowDown',
+            preventDefault: true,
+            stopPropagation: true,
+            run: moveLineDown,
+          },
+          {
+            key: 'Shift-Alt-ArrowUp',
+            preventDefault: true,
+            stopPropagation: true,
+            run: copyLineUp,
+          },
+          {
+            key: 'Shift-Alt-ArrowDown',
+            preventDefault: true,
+            stopPropagation: true,
+            run: copyLineDown,
+          },
+          {
+            key: 'Mod-Shift-k',
+            preventDefault: true,
+            stopPropagation: true,
+            run: deleteLine,
+          },
+          {
+            key: 'Mod-l',
+            preventDefault: true,
+            run: selectLine,
+          },
+          {
+            key: 'Mod-Enter',
+            preventDefault: true,
+            run: insertBlankLine,
+          },
+          {
+            key: 'Mod-Shift-Enter',
+            preventDefault: true,
+            run: insertLineAbove,
+          },
+          {
+            key: 'Mod-/',
+            preventDefault: true,
+            run: toggleComment,
+          },
+          {
+            key: 'Ctrl-Space',
+            preventDefault: true,
+            run: startCompletion,
+          },
+          {
+            key: 'Enter',
+            run: (view) => (completionStatus(view.state) === 'active' ? acceptCompletion(view) : false),
+          },
+          {
             key: 'Tab',
+            preventDefault: true,
             run: handleMarkdownSmartTab,
           },
           {
             key: 'Shift-Tab',
-            run: indentLess,
+            preventDefault: true,
+            run: handleMarkdownShiftTab,
           },
         ]),
       );
@@ -416,20 +564,22 @@ export const MarkdownCodeEditor = forwardRef<MarkdownCodeEditorHandle, MarkdownC
           crosshairCursor(),
           search({ top: true }),
           markdown({ base: markdownLanguage }),
+          markdownLanguage.data.of({ commentTokens: { block: { open: '<!--', close: '-->' } } }),
           syntaxHighlighting(compactorMarkdownHighlight),
           compactorMarkdownTheme,
           autocompletion({
             override: [markdownAutocompleteSource],
             activateOnTyping: true,
             defaultKeymap: true,
+            interactionDelay: 0,
           }),
           shortcutKeymap,
           keymap.of([
             ...closeBracketsKeymap,
             ...completionKeymap,
             ...markdownKeymap,
+            ...filteredVscodeKeymap,
             ...searchKeymap,
-            ...vscodeKeymap,
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -581,15 +731,42 @@ export const MarkdownCodeEditor = forwardRef<MarkdownCodeEditorHandle, MarkdownC
         view.dispatch({ selection: EditorSelection.range(from, to) });
       },
 
-      triggerKeyForTest: ({ key, ctrlKey, shiftKey }) => {
+      triggerKeyForTest: ({ key, ctrlKey, shiftKey, altKey }) => {
         const view = viewRef.current;
         if (!view) return;
-        const k = key.toLowerCase();
-        if (ctrlKey && k === 'b') toggleInlineWrap(view, '**', '**', 'bold text');
-        else if (ctrlKey && k === 'i') toggleInlineWrap(view, '*', '*', 'italic text');
-        else if (ctrlKey && k === 'u') toggleInlineWrap(view, '<u>', '</u>', 'underlined text');
-        else if (ctrlKey && shiftKey && k === 's') toggleInlineWrap(view, '~~', '~~', 'strikethrough');
-        else if (key === 'Tab') handleMarkdownSmartTab(view);
+        const normalizedKey =
+          key.length === 1 && /^[a-z]$/i.test(key)
+            ? shiftKey
+              ? key.toUpperCase()
+              : key.toLowerCase()
+            : key;
+        const keyCode =
+          key === 'ArrowUp' ? 38
+          : key === 'ArrowDown' ? 40
+          : key === 'Enter' ? 13
+          : key === 'Tab' ? 9
+          : key === 'Escape' ? 27
+          : key === ' ' ? 32
+          : key === '/' ? 191
+          : key === '`' ? 192
+          : normalizedKey.length === 1 ? normalizedKey.toUpperCase().charCodeAt(0) : 0;
+        view.contentDOM.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: normalizedKey,
+            keyCode,
+            which: keyCode,
+            ctrlKey: Boolean(ctrlKey),
+            shiftKey: Boolean(shiftKey),
+            altKey: Boolean(altKey),
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      },
+
+      openCompletionForTest: () => {
+        const view = viewRef.current;
+        return view ? startCompletion(view) : false;
       },
     }));
 

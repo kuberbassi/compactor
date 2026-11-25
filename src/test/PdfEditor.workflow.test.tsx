@@ -42,6 +42,9 @@ describe('PdfEditor workflow', () => {
       set: (target, property, value) => { Reflect.set(target, property, value); return true; },
     }) as never);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => {
+      cb(new Blob(['png'], { type: 'image/png' }));
+    });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
@@ -53,19 +56,34 @@ describe('PdfEditor workflow', () => {
     render(<PdfEditor file={file} onSaveSuccess={onSaveSuccess} onSelectTool={onSelectTool} />);
 
     expect(await screen.findByText('Page 1 of 1')).toBeVisible();
+    await screen.findByRole('group', { name: 'Insert target pages' });
 
-    // Redact lives in the ribbon tabs (not mode switcher)
+    // Redact lives in the ribbon tabs with a single Color popover button and adjacent Labeled toggle + input
     const redactTab = screen.getByRole('tab', { name: /^redact$/i });
     fireEvent.click(redactTab);
-    expect(screen.getByRole('button', { name: /blackout/i })).toBeVisible();
-    expect(screen.getByRole('button', { name: /draw redact box/i })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /draw redact box|ready — drag box/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /blackout/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /whiteout/i })).not.toBeInTheDocument();
+    const redactColorBtn = screen.getByRole('button', { name: /redact box color/i });
+    expect(redactColorBtn).toBeVisible();
+    const labeledBtn = screen.getByRole('button', { name: /^labeled$/i });
+    expect(labeledBtn).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Redaction label' })).toBeVisible();
+    fireEvent.click(redactColorBtn);
+    const redactColorMenu = screen.getByRole('dialog', { name: /redact box color menu/i });
+    expect(redactColorMenu).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Select color #ffffff' }));
+    expect(redactColorBtn).toHaveTextContent('#FFFFFF');
 
     // Top mode switcher navigates cleanly to Tools / Markdown
     fireEvent.click(screen.getByRole('button', { name: /^tools$/i }));
     expect(onSelectTool).toHaveBeenCalledWith('pdf-organize');
 
     fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
-    fireEvent.click(screen.getByRole('button', { name: /signature/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^signature$/i }));
+    expect(screen.getByRole('dialog', { name: /signature menu/i })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Signature signer name' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /add signature/i }));
     const download = screen.getByRole('button', { name: /download pdf/i });
     expect(download).toBeEnabled();
     fireEvent.click(download);
@@ -83,7 +101,7 @@ describe('PdfEditor workflow', () => {
     expect(await screen.findByText('Page 1 of 1')).toBeVisible();
 
     // Bottom center scope notch replaces inline Page 1 / All Pages in ribbon
-    const scopeGroup = screen.getByRole('group', { name: 'Insert target pages' });
+    const scopeGroup = await screen.findByRole('group', { name: 'Insert target pages' });
     expect(scopeGroup.className).toContain('pdf-editor__scope-notch');
     const currentPageBtn = screen.getByRole('button', { name: 'Page 1' });
     const allPagesBtn = screen.getByRole('button', { name: 'All Pages' });
@@ -102,6 +120,7 @@ describe('PdfEditor workflow', () => {
     expect(screen.getByRole('button', { name: /underline/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /strikethrough/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /align justify/i })).toBeVisible();
+    expect(screen.getByText('Tracking')).toBeVisible();
 
     // Figma-style Fill color popover opens with transparent checkerboard swatch and hex input
     fireEvent.click(screen.getByRole('button', { name: /fill color/i }));
@@ -115,9 +134,10 @@ describe('PdfEditor workflow', () => {
     fireEvent.click(transparentSwatch);
     expect(screen.getByRole('button', { name: /fill color/i })).toHaveTextContent(/clear/i);
 
-    // View tab uses dropdown Zoom (no Show Layers button)
+    // View tab uses keycap shortcuts & dropdown Zoom (no Show Layers button)
     fireEvent.click(screen.getByRole('tab', { name: /^view$/i }));
     expect(screen.queryByRole('button', { name: /show layers/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Ctrl+Z/Y')).toBeVisible();
 
     fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
     fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));

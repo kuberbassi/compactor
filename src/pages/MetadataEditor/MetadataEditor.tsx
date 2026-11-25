@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import ReactCrop, { type PercentCrop } from 'react-image-crop';
+import 'react-image-crop/dist/ReactCrop.css';
 import { FileUploader } from '../../components/Common/FileUploader';
 import AnimatedContent from '../../components/AnimatedContent';
 import HoldButton from '../../components/HoldButton';
@@ -56,6 +58,7 @@ export function MetadataEditor({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
@@ -83,17 +86,50 @@ export function MetadataEditor({
   const [activeTab, setActiveTab] = useState<'edit' | 'inventory'>('edit');
   const [searchQuery, setSearchQuery] = useState('');
   const [showRemovalModal, setShowRemovalModal] = useState(false);
+  const [pendingCoverCrop, setPendingCoverCrop] = useState<{
+    url: string;
+    name: string;
+    type: string;
+    file: File;
+  } | null>(null);
+  const [coverCrop, setCoverCrop] = useState<PercentCrop>({
+    unit: '%',
+    x: 10,
+    y: 10,
+    width: 80,
+    height: 80,
+  });
+  const [applyingCoverCrop, setApplyingCoverCrop] = useState(false);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const coverCropImgRef = useRef<HTMLImageElement>(null);
   const activeReadJobIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
       if (coverUrl) URL.revokeObjectURL(coverUrl);
-      if (newCoverPreview) URL.revokeObjectURL(newCoverPreview);
-      if (result?.url) URL.revokeObjectURL(result.url);
     };
-  }, [coverUrl, newCoverPreview, result?.url]);
+  }, [coverUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (newCoverPreview) URL.revokeObjectURL(newCoverPreview);
+    };
+  }, [newCoverPreview]);
+
+  useEffect(() => {
+    const url = pendingCoverCrop?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [pendingCoverCrop?.url]);
+
+  useEffect(() => {
+    const url = result?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [result?.url]);
 
   const handleFileSelected = async (files: File[]) => {
     if (files.length === 0) return;
@@ -119,14 +155,23 @@ export function MetadataEditor({
     setInitialFriendly({});
     setSearchQuery('');
     setReading(true);
+    setReadProgress(10);
     setStatusText('Inspecting media headers...');
 
     try {
-      const readResult = await readAnyMetadata(selectedFile, (msg) => {
-        if (activeReadJobIdRef.current === jobId) {
-          setStatusText(msg);
-        }
-      });
+      const readResult = await readAnyMetadata(
+        selectedFile,
+        (msg) => {
+          if (activeReadJobIdRef.current === jobId) {
+            setStatusText(msg);
+          }
+        },
+        (pct) => {
+          if (activeReadJobIdRef.current === jobId) {
+            setReadProgress(pct);
+          }
+        },
+      );
 
       if (activeReadJobIdRef.current !== jobId) return;
 
@@ -177,10 +222,118 @@ export function MetadataEditor({
   const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const selected = e.target.files[0];
-      setNewCoverFile(selected);
-      setRemoveCover(false);
+      if (pendingCoverCrop?.url) URL.revokeObjectURL(pendingCoverCrop.url);
+      setCoverCrop({ unit: '%', x: 10, y: 10, width: 80, height: 80 });
+      setPendingCoverCrop({
+        url: URL.createObjectURL(selected),
+        name: selected.name,
+        type: selected.type || 'image/jpeg',
+        file: selected,
+      });
+      e.target.value = '';
+    }
+  };
+
+  const computeCenteredSquareCrop = (natW: number, natH: number): PercentCrop => {
+    const side = Math.min(natW, natH) * 0.88;
+    const width = Number(((side / natW) * 100).toFixed(4));
+    const height = Number(((side / natH) * 100).toFixed(4));
+    return {
+      unit: '%',
+      x: Number(((100 - width) / 2).toFixed(4)),
+      y: Number(((100 - height) / 2).toFixed(4)),
+      width,
+      height,
+    };
+  };
+
+  const resetSquareCoverCrop = (natW: number, natH: number) => {
+    if (!natW || !natH) return;
+    setCoverCrop(computeCenteredSquareCrop(natW, natH));
+  };
+
+  const handleCancelCoverCrop = () => {
+    if (pendingCoverCrop?.url) URL.revokeObjectURL(pendingCoverCrop.url);
+    setPendingCoverCrop(null);
+  };
+
+  const handleConfirmCoverCrop = async () => {
+    if (!pendingCoverCrop) return;
+    setApplyingCoverCrop(true);
+    try {
+      const img = coverCropImgRef.current;
+      const natW = img?.naturalWidth || 0;
+      const natH = img?.naturalHeight || 0;
+      let croppedFile: File = pendingCoverCrop.file;
+
+      if (img && natW > 0 && natH > 0) {
+        if (typeof img.decode === 'function') {
+          await img.decode().catch(() => undefined);
+        }
+        const sx = Math.max(0, Math.min(natW - 1, Math.round((coverCrop.x / 100) * natW)));
+        const sy = Math.max(0, Math.min(natH - 1, Math.round((coverCrop.y / 100) * natH)));
+        const rawSw = Math.max(1, Math.round((coverCrop.width / 100) * natW));
+        const rawSh = Math.max(1, Math.round((coverCrop.height / 100) * natH));
+        // Lock source rectangle to exact 1:1 pixels so non-square containers never stretch cover artwork
+        const squareSpan = Math.max(1, Math.min(rawSw, rawSh, natW - sx, natH - sy));
+        const side = Math.min(1200, squareSpan);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = side;
+        canvas.height = side;
+        const ctx = canvas.getContext('2d');
+        let drew = false;
+        if (ctx && img.complete) {
+          try {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, sx, sy, squareSpan, squareSpan, 0, 0, side, side);
+            drew = true;
+          } catch {
+            drew = false;
+          }
+        }
+        if (drew) {
+          const isPng = pendingCoverCrop.type === 'image/png';
+          const outMime = isPng ? 'image/png' : 'image/jpeg';
+          const outExt = isPng ? 'png' : 'jpg';
+          const blob = await new Promise<Blob | null>((resolve) => {
+            if (typeof canvas.toBlob !== 'function') {
+              resolve(null);
+              return;
+            }
+            const timer = window.setTimeout(() => resolve(null), 1200);
+            try {
+              canvas.toBlob(
+                (b) => {
+                  window.clearTimeout(timer);
+                  resolve(b);
+                },
+                outMime,
+                0.92,
+              );
+            } catch {
+              window.clearTimeout(timer);
+              resolve(null);
+            }
+          });
+          if (blob) {
+            const base = pendingCoverCrop.name.replace(/\.[^/.]+$/, '') || 'cover';
+            croppedFile = new File([blob], `${base}_square.${outExt}`, { type: outMime });
+          }
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+
       if (newCoverPreview) URL.revokeObjectURL(newCoverPreview);
-      setNewCoverPreview(URL.createObjectURL(selected));
+      setNewCoverFile(croppedFile);
+      setNewCoverPreview(URL.createObjectURL(croppedFile));
+      setRemoveCover(false);
+      URL.revokeObjectURL(pendingCoverCrop.url);
+      setPendingCoverCrop(null);
+    } finally {
+      setApplyingCoverCrop(false);
     }
   };
 
@@ -333,6 +486,7 @@ export function MetadataEditor({
   const reset = () => {
     if (coverUrl) URL.revokeObjectURL(coverUrl);
     if (newCoverPreview) URL.revokeObjectURL(newCoverPreview);
+    if (pendingCoverCrop?.url) URL.revokeObjectURL(pendingCoverCrop.url);
     if (result?.url) URL.revokeObjectURL(result.url);
 
     activeReadJobIdRef.current += 1;
@@ -348,6 +502,7 @@ export function MetadataEditor({
     setCoverBlob(null);
     setNewCoverFile(null);
     setNewCoverPreview(null);
+    setPendingCoverCrop(null);
     setRemoveCover(false);
     setErrorMessage(null);
     setShowRemovalModal(false);
@@ -580,14 +735,15 @@ export function MetadataEditor({
           <input
             ref={coverInputRef}
             type="file"
-            accept="image/jpeg,image/png"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Upload cover art image"
             className="hidden"
             onChange={handleCoverFileChange}
           />
 
           {/* Main Inspector Area + Right Capabilities Rail */}
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#151615]">
-            <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-5 sm:p-6 bg-[#151615]">
+            <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-5 sm:p-6 bg-[#151615] hw-preview-grid-stage">
               <div className="max-w-3xl mx-auto space-y-4">
                 {errorMessage && (
                   <ErrorBanner
@@ -609,7 +765,7 @@ export function MetadataEditor({
                     <div className="flex items-center justify-between gap-3 flex-wrap border-b border-[var(--hw-border)] pb-3.5">
                       <div>
                         <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-500 block">
-                          00 // HEADER INSPECTION
+                          00 // HEADER INSPECTION · {Math.round(readProgress)}%
                         </span>
                         <h3 className="text-sm font-bold text-white mt-0.5">
                           Scanning container atoms & metadata dictionary
@@ -620,13 +776,20 @@ export function MetadataEditor({
                         name="probe"
                         argument={statusText || 'Reading file headers...'}
                         status="running"
+                        progress={readProgress}
                         size={28}
                         radius={0}
                         surfaceColor="#151615"
                         color="#ececed"
                         progressColor="#2ce583"
                         className="font-mono text-xs border border-[#2ce583]/35"
-                        style={{ width: 290, minWidth: 290, maxWidth: '100%' }}
+                        style={{ width: 320, minWidth: 290, maxWidth: '100%' }}
+                      />
+                    </div>
+                    <div className="h-1 w-full bg-[#141514] border border-[var(--hw-border)] overflow-hidden" aria-hidden="true">
+                      <div
+                        className="h-full bg-[#2ce583] transition-[width] duration-150 ease-out"
+                        style={{ width: `${Math.max(4, Math.round(readProgress))}%` }}
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -982,6 +1145,16 @@ export function MetadataEditor({
                   <div className="flex flex-col items-center space-y-2.5 w-full">
                     <div
                       onClick={handleCoverClick}
+                      title="Click to upload and crop square cover art"
+                      aria-label="Upload and crop square cover art"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleCoverClick();
+                        }
+                      }}
                       className="w-32 h-32 border border-dashed border-[var(--hw-border-strong)] bg-[#151615] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-white/50 group transition-colors"
                     >
                       {!removeCover && newCoverPreview ? (
@@ -1067,6 +1240,100 @@ export function MetadataEditor({
               />
             </div>
           </footer>
+        </div>
+      )}
+
+      {/* Square Cover Art Crop Modal */}
+      {pendingCoverCrop && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Crop cover artwork to square"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !applyingCoverCrop) {
+              handleCancelCoverCrop();
+            }
+          }}
+        >
+          <div className="hw-dialog-box bg-[#151615] border border-white/20 max-w-lg w-full rounded-[2px] overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.85)]">
+            <div className="h-10 px-4 bg-[#111211] border-b border-white/10 flex items-center justify-between gap-3 font-mono text-[10px] font-semibold tracking-widest text-zinc-400">
+              <span className="inline-flex items-center gap-2 text-zinc-200">
+                <i className="w-1.5 h-1.5 bg-[#2ce583] inline-block" aria-hidden="true" />
+                00 // CROP COVER ART (1:1 SQUARE)
+              </span>
+              <span className="text-zinc-500 truncate max-w-[12rem]">{pendingCoverCrop.name}</span>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="bg-[#111211] border border-white/10 p-5 flex items-center justify-center min-h-[240px] max-h-[56vh] overflow-hidden hw-preview-grid-stage">
+                <ReactCrop
+                  crop={coverCrop}
+                  aspect={1}
+                  keepSelection
+                  ruleOfThirds
+                  minWidth={24}
+                  minHeight={24}
+                  onChange={(_pixelCrop, percentCrop) => {
+                    if (percentCrop.width > 0 && percentCrop.height > 0) {
+                      setCoverCrop(percentCrop);
+                    }
+                  }}
+                  onComplete={(_pixelCrop, percentCrop) => {
+                    if (percentCrop.width > 0 && percentCrop.height > 0) {
+                      setCoverCrop(percentCrop);
+                    }
+                  }}
+                  className="obsidian-react-crop"
+                >
+                  <img
+                    ref={coverCropImgRef}
+                    src={pendingCoverCrop.url}
+                    alt="Crop uploaded cover art"
+                    onLoad={(e) => {
+                      resetSquareCoverCrop(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
+                    }}
+                    className="max-h-[44vh] max-w-full w-auto h-auto block select-none"
+                  />
+                </ReactCrop>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
+                <span>Drag box edges to frame 1:1 square artwork.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const img = coverCropImgRef.current;
+                    if (img) resetSquareCoverCrop(img.naturalWidth, img.naturalHeight);
+                  }}
+                  className="px-2.5 py-1 border border-[var(--hw-border)] bg-[#181918] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-300 cursor-pointer shrink-0"
+                >
+                  Reset Square
+                </button>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#111211] border-t border-white/10 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCancelCoverCrop}
+                className="h-9 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-[2px] border-white/15 bg-[#181918] text-zinc-300 hover:bg-[#232523] hover:text-white cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={applyingCoverCrop}
+                onClick={() => void handleConfirmCoverCrop()}
+                className="h-9 px-4 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-[2px] bg-[#ececed] hover:bg-white text-[#151615] cursor-pointer"
+              >
+                {applyingCoverCrop ? 'Applying...' : 'Confirm Crop'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

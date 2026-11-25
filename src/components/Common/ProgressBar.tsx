@@ -26,8 +26,9 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
           <CallChip
             icon="terminal"
             name="compactor"
-            argument={safeProgress === 100 ? "complete" : `local engine · ${safeProgress}%`}
+            argument={safeProgress === 100 ? "complete" : "local engine"}
             status={safeProgress === 100 ? "done" : "running"}
+            progress={safeProgress}
             size={24}
             radius={0}
             surfaceColor="#151615"

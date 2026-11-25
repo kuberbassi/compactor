@@ -16,7 +16,7 @@ import { ExportNotice } from '../../components/Common/ExportNotice';
 import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Workspace/WorkspaceShell';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
-import WarmTooltip from '../../components/WarmTooltip';
+import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 import GlideSelect from '../../components/GlideSelect';
 
 interface MarkdownEditorProps {
@@ -357,10 +357,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
   useEffect(() => {
     const handlePrintOrSaveShortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.defaultPrevented) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (!editorRef.current?.contains(document.activeElement)) return;
       const k = event.key.toLowerCase();
-      if (k === 'p') {
+      if (k === 'p' && !event.shiftKey) {
         event.preventDefault();
         void handleExportPdf();
       } else if (k === 's' && !event.shiftKey) {
@@ -435,26 +436,30 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Template</span>
-              <GlideSelect
-                value={selectedTemplateName}
-                onChange={(tName) => {
-                  if (!tName) return;
-                  setSelectedTemplateName(tName);
-                  const found = TEMPLATES.find(t => t.name === tName);
-                  if (found) {
-                    setDocumentTitle(`${tName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`);
-                    commitMarkdown(found.content);
-                  }
-                }}
-                options={TEMPLATES.map(t => ({ value: t.name, label: t.name }))}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                className="font-mono text-xs"
-              />
+              <WarmTooltip content="Load a structured Markdown starter template" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                <div>
+                  <GlideSelect
+                    value={selectedTemplateName}
+                    onChange={(tName) => {
+                      if (!tName) return;
+                      setSelectedTemplateName(tName);
+                      const found = TEMPLATES.find(t => t.name === tName);
+                      if (found) {
+                        setDocumentTitle(`${tName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`);
+                        commitMarkdown(found.content);
+                      }
+                    }}
+                    options={TEMPLATES.map(t => ({ value: t.name, label: t.name }))}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="font-mono text-xs"
+                  />
+                </div>
+              </WarmTooltip>
               <FormattingButton label="Clear Markdown" Icon={Eraser} tone="danger" onClick={() => commitMarkdown('')} />
             </div>
           </div>
@@ -465,74 +470,93 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       id: 'view',
       label: 'Document & View',
       content: (
-        <div className="ribbon-toolbar-strip" aria-label="Document and view controls">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Editor</span>
-              <button
-                type="button"
-                onClick={() => setShowLineNumbers(prev => !prev)}
-                className={`ribbon-action-btn ${showLineNumbers ? 'is-active' : ''}`}
-                aria-pressed={showLineNumbers}
-              >
-                <Hash className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Line Numbers</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSyncScrollEnabled(prev => !prev)}
-                className={`ribbon-action-btn ${syncScrollEnabled ? 'is-active' : ''}`}
-                aria-pressed={syncScrollEnabled}
-              >
-                <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Sync Scroll</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setWordWrapEnabled(prev => !prev)}
-                className={`ribbon-action-btn ${wordWrapEnabled ? 'is-active' : ''}`}
-                aria-pressed={wordWrapEnabled}
-              >
-                <WrapText className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Word Wrap</span>
-              </button>
-              {viewMode === 'split' && (
-                <button
-                  type="button"
-                  onClick={() => setSwapPanes(prev => !prev)}
-                  className={`ribbon-action-btn ${swapPanes ? 'is-active' : ''}`}
-                  aria-pressed={swapPanes}
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Swap Panes</span>
-                </button>
-              )}
-            </div>
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="ribbon-toolbar-strip" aria-label="Document and view controls">
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Editor</span>
+                <WarmTooltip content="Show or hide gutter line numbers" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => setShowLineNumbers(prev => !prev)}
+                    className={`ribbon-action-btn ${showLineNumbers ? 'is-active' : ''}`}
+                    aria-pressed={showLineNumbers}
+                  >
+                    <Hash className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Line Numbers</span>
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Lock scrolling between editor and PDF preview" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => setSyncScrollEnabled(prev => !prev)}
+                    className={`ribbon-action-btn ${syncScrollEnabled ? 'is-active' : ''}`}
+                    aria-pressed={syncScrollEnabled}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sync Scroll</span>
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Wrap long lines cleanly inside editor pane" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => setWordWrapEnabled(prev => !prev)}
+                    className={`ribbon-action-btn ${wordWrapEnabled ? 'is-active' : ''}`}
+                    aria-pressed={wordWrapEnabled}
+                  >
+                    <WrapText className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Word Wrap</span>
+                  </button>
+                </WarmTooltip>
+                {viewMode === 'split' && (
+                  <WarmTooltip content="Swap write and preview pane sides" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => setSwapPanes(prev => !prev)}
+                      className={`ribbon-action-btn ${swapPanes ? 'is-active' : ''}`}
+                      aria-pressed={swapPanes}
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Swap Panes</span>
+                    </button>
+                  </WarmTooltip>
+                )}
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">File</span>
+                <WarmTooltip content="Import an existing Markdown file" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="ribbon-action-btn"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Open .MD</span>
+                  </button>
+                </WarmTooltip>
+              </div>
 
             <span className="ribbon-divider" aria-hidden="true" />
 
             <div className="ribbon-group">
-              <span className="ribbon-group__label">File</span>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="ribbon-action-btn"
-              >
-                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Open .MD</span>
-              </button>
-            </div>
-
-            <span className="ribbon-divider" aria-hidden="true" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Shortcuts & Tab Complete</span>
-              <span className="font-mono text-[11px] text-zinc-400">
-                ### / table / code + Tab = Complete · Ctrl+F / H = Find · Ctrl+D = Next Match · Alt+↑/↓ = Move Line
-              </span>
+              <span className="ribbon-group__label">Shortcuts</span>
+              <div className="shortcut-keycap-row">
+                <span className="shortcut-keycap"><kbd>###</kbd><kbd>Tab</kbd><span>Expand</span></span>
+                <span className="shortcut-keycap"><kbd>Ctrl+Space</kbd><kbd>Tab</kbd><span>Helper Menu</span></span>
+                <span className="shortcut-keycap"><kbd>Alt+↑/↓</kbd><span>Move Line</span></span>
+                <span className="shortcut-keycap"><kbd>Alt+Shift+↑/↓</kbd><span>Dup Line</span></span>
+                <span className="shortcut-keycap"><kbd>Ctrl+Shift+K</kbd><span>Del Line</span></span>
+                <span className="shortcut-keycap"><kbd>Ctrl+/</kbd><span>Comment</span></span>
+                <span className="shortcut-keycap"><kbd>Ctrl+B/I/U/K</kbd><span>Format</span></span>
+                <span className="shortcut-keycap"><kbd>Ctrl+F/H/D</kbd><span>Find & Select</span></span>
+              </div>
             </div>
           </div>
         </div>
+        </WarmTooltipGroup>
       ),
     },
   ];

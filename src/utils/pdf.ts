@@ -316,7 +316,7 @@ export const imagesToPdf = async (
       };
       img.src = url;
     }),
-    { concurrency: getOptimalConcurrency(4, true) },
+    { concurrency: getOptimalConcurrency(16, true) },
   );
 
   for (const entry of preparedImages) {

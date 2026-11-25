@@ -8,16 +8,42 @@ import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetectio
 import GlideSelect from '../../../components/GlideSelect';
 import ScrubField from '../../../components/ScrubField';
 import SquishSwitch from '../../../components/SquishSwitch';
+import { ColorPopoverButton } from '../../../components/Workspace/ColorPopoverButton';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import type {
+  PdfCanvasObjectSummary,
+  PdfCanvasTool,
+  PdfStyleDefaults,
+} from '../../PdfTools/components/FabricPdfLayer';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Bold,
+  Circle,
   FlipHorizontal,
   FlipVertical,
+  Highlighter,
+  ImagePlus,
+  Italic,
+  List,
+  ListOrdered,
+  Minus,
+  MousePointer,
   RotateCcw,
   RotateCw,
   Crop,
   Scan,
   Grid,
   Lock,
+  Square,
+  Strikethrough,
+  Trash2,
+  Type,
+  Underline,
   Unlock,
   ShieldAlert,
   Plus,
@@ -56,6 +82,18 @@ export interface ImageSidebarControlsProps {
   setPdfPageSize: (value: 'fit' | 'a4' | 'letter') => void;
   pdfMargin: 'none' | 'small' | 'big';
   setPdfMargin: (value: 'none' | 'small' | 'big') => void;
+  canvasTool: PdfCanvasTool;
+  setCanvasTool: (tool: PdfCanvasTool) => void;
+  annotationDefaults: PdfStyleDefaults;
+  updateAnnotationProp: (updates: Partial<PdfCanvasObjectSummary> & Partial<PdfStyleDefaults>) => void;
+  selectedObject: PdfCanvasObjectSummary | null;
+  canvasObjectCount: number;
+  onAddText: () => void;
+  onRequestOverlayImage: () => void;
+  onToggleList: (style: 'bullet' | 'number') => void;
+  onMoveSelectedLayer: (dir: 'up' | 'down') => void;
+  onDeleteSelectedObject: () => void;
+  onClearAllAnnotations: () => void;
 }
 
 export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
@@ -85,6 +123,9 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   revertImmediateCrop,
   pdfFilter, setPdfFilter, pdfOrientation, setPdfOrientation,
   pdfPageSize, setPdfPageSize, pdfMargin, setPdfMargin,
+  canvasTool, setCanvasTool, annotationDefaults, updateAnnotationProp,
+  selectedObject, canvasObjectCount, onAddText, onRequestOverlayImage,
+  onToggleList, onMoveSelectedLayer, onDeleteSelectedObject, onClearAllAnnotations,
 }) => {
   const quality = activeSettings?.quality ?? 80;
   const compressMethod = activeSettings?.compressMethod ?? 'auto';
@@ -105,6 +146,19 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   const grayscale = activeSettings?.grayscale ?? false;
   const blurRegions = activeSettings?.blurRegions ?? [];
   const [detectingFaces, setDetectingFaces] = React.useState(false);
+
+  const activeStrokeColor = selectedObject?.strokeColor ?? annotationDefaults.strokeColor;
+  const activeFillColor = selectedObject?.fillColor ?? annotationDefaults.fillColor;
+  const activeStrokeWidth = selectedObject?.strokeWidth ?? annotationDefaults.strokeWidth;
+  const activeOpacity = selectedObject?.opacity ?? annotationDefaults.opacity;
+  const activeTextColor = selectedObject?.textColor ?? annotationDefaults.textColor;
+  const activeFontSize = selectedObject?.fontSize ?? annotationDefaults.fontSize;
+  const activeFontFamily = selectedObject?.fontFamily ?? annotationDefaults.fontFamily;
+  const activeTextAlign = selectedObject?.textAlign ?? annotationDefaults.textAlign;
+  const activeBold = selectedObject?.isBold ?? annotationDefaults.isBold;
+  const activeItalic = selectedObject?.isItalic ?? annotationDefaults.isItalic;
+  const activeUnderline = selectedObject?.isUnderline ?? Boolean(annotationDefaults.isUnderline);
+  const activeStrikethrough = selectedObject?.isStrikethrough ?? Boolean(annotationDefaults.isStrikethrough);
 
   return (
     <WarmTooltipGroup delay={120} warmWindow={400}>
@@ -804,6 +858,347 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
               />
             </div>
           </div>
+        )}
+
+        {/* ── ANNOTATE & SHAPES TAB (Edit Image like Edit PDF) ── */}
+        {activeTab === 'annotate' && (
+          <>
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Insert & Draw</span>
+                <WarmTooltip content="Select, move, resize, or double-click text to edit" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Select tool"
+                    aria-pressed={canvasTool === 'select'}
+                    onClick={() => setCanvasTool('select')}
+                    className={`ribbon-icon-btn ${canvasTool === 'select' ? 'is-active' : ''}`}
+                  >
+                    <MousePointer className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Insert editable text box (or drag text frame on canvas)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Add Text"
+                    aria-pressed={canvasTool === 'text'}
+                    onClick={onAddText}
+                    onDoubleClick={() => setCanvasTool('text')}
+                    className={`ribbon-action-btn ${canvasTool === 'text' ? 'is-active' : ''}`}
+                  >
+                    <Type className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Text</span>
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Upload an image or logo overlay onto the canvas" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Upload Image"
+                    onClick={onRequestOverlayImage}
+                    className="ribbon-action-btn"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Image</span>
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Draw translucent highlight box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Highlight tool"
+                    aria-pressed={canvasTool === 'highlight'}
+                    onClick={() => setCanvasTool('highlight')}
+                    className={`ribbon-icon-btn ${canvasTool === 'highlight' ? 'is-active' : ''}`}
+                  >
+                    <Highlighter className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Draw rectangle shape (hold Shift for square)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Rectangle tool"
+                    aria-pressed={canvasTool === 'rectangle'}
+                    onClick={() => setCanvasTool('rectangle')}
+                    className={`ribbon-icon-btn ${canvasTool === 'rectangle' ? 'is-active' : ''}`}
+                  >
+                    <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Draw circle or ellipse (hold Shift for circle)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Circle tool"
+                    aria-pressed={canvasTool === 'circle'}
+                    onClick={() => setCanvasTool('circle')}
+                    className={`ribbon-icon-btn ${canvasTool === 'circle' ? 'is-active' : ''}`}
+                  >
+                    <Circle className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Draw straight line (hold Shift to snap 45°)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Line tool"
+                    aria-pressed={canvasTool === 'line'}
+                    onClick={() => setCanvasTool('line')}
+                    className={`ribbon-icon-btn ${canvasTool === 'line' ? 'is-active' : ''}`}
+                  >
+                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Draw directional arrow (hold Shift to snap 45°)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    aria-label="Arrow tool"
+                    aria-pressed={canvasTool === 'arrow'}
+                    onClick={() => setCanvasTool('arrow')}
+                    className={`ribbon-icon-btn ${canvasTool === 'arrow' ? 'is-active' : ''}`}
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Style</span>
+                <WarmTooltip content="Shape stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Stroke"
+                      value={activeStrokeColor}
+                      ariaLabel="Annotation stroke color"
+                      onChange={v => updateAnnotationProp({ strokeColor: v })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Stroke thickness in px" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Width"
+                      suffix="px"
+                      value={activeStrokeWidth}
+                      min={0}
+                      max={24}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => updateAnnotationProp({ strokeWidth: Math.round(v) })}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Fill"
+                      value={activeFillColor}
+                      allowTransparent
+                      ariaLabel="Annotation fill color"
+                      onChange={v => updateAnnotationProp({ fillColor: v })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Opacity"
+                      suffix="%"
+                      value={Math.round(activeOpacity * 100)}
+                      min={5}
+                      max={100}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => updateAnnotationProp({ opacity: Math.round(v) / 100 })}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Text</span>
+                <div className="w-32">
+                  <GlideSelect
+                    value={activeFontFamily}
+                    ariaLabel="Annotation font family"
+                    options={[
+                      { value: 'Helvetica', label: 'Helvetica' },
+                      { value: 'Arial', label: 'Arial' },
+                      { value: 'Times New Roman', label: 'Times Serif' },
+                      { value: 'Georgia', label: 'Georgia' },
+                      { value: 'Courier New', label: 'Courier Mono' },
+                    ]}
+                    onChange={v => {
+                      if (v) updateAnnotationProp({ fontFamily: v });
+                    }}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+                <ScrubField
+                  label="Size"
+                  suffix="px"
+                  value={activeFontSize}
+                  min={8}
+                  max={140}
+                  step={1}
+                  size="sm"
+                  accent="#ececed"
+                  chipColor="#151615"
+                  onChange={v => updateAnnotationProp({ fontSize: Math.round(v) })}
+                  className="font-mono text-xs"
+                />
+                <ColorPopoverButton
+                  label="Text"
+                  value={activeTextColor}
+                  ariaLabel="Annotation text color"
+                  onChange={v => updateAnnotationProp({ textColor: v })}
+                />
+                <button
+                  type="button"
+                  aria-label="Bold text"
+                  aria-pressed={activeBold}
+                  onClick={() => updateAnnotationProp({ isBold: !activeBold })}
+                  className={`ribbon-icon-btn ${activeBold ? 'is-active' : ''}`}
+                >
+                  <Bold className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Italic text"
+                  aria-pressed={activeItalic}
+                  onClick={() => updateAnnotationProp({ isItalic: !activeItalic })}
+                  className={`ribbon-icon-btn ${activeItalic ? 'is-active' : ''}`}
+                >
+                  <Italic className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Underline text"
+                  aria-pressed={activeUnderline}
+                  onClick={() => updateAnnotationProp({ isUnderline: !activeUnderline })}
+                  className={`ribbon-icon-btn ${activeUnderline ? 'is-active' : ''}`}
+                >
+                  <Underline className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Strikethrough text"
+                  aria-pressed={activeStrikethrough}
+                  onClick={() => updateAnnotationProp({ isStrikethrough: !activeStrikethrough })}
+                  className={`ribbon-icon-btn ${activeStrikethrough ? 'is-active' : ''}`}
+                >
+                  <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Align left"
+                  aria-pressed={activeTextAlign === 'left'}
+                  onClick={() => updateAnnotationProp({ textAlign: 'left' })}
+                  className={`ribbon-icon-btn ${activeTextAlign === 'left' ? 'is-active' : ''}`}
+                >
+                  <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Align center"
+                  aria-pressed={activeTextAlign === 'center'}
+                  onClick={() => updateAnnotationProp({ textAlign: 'center' })}
+                  className={`ribbon-icon-btn ${activeTextAlign === 'center' ? 'is-active' : ''}`}
+                >
+                  <AlignCenter className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Align right"
+                  aria-pressed={activeTextAlign === 'right'}
+                  onClick={() => updateAnnotationProp({ textAlign: 'right' })}
+                  className={`ribbon-icon-btn ${activeTextAlign === 'right' ? 'is-active' : ''}`}
+                >
+                  <AlignRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Bulleted list"
+                  onClick={() => onToggleList('bullet')}
+                  className="ribbon-icon-btn"
+                >
+                  <List className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Numbered list"
+                  onClick={() => onToggleList('number')}
+                  className="ribbon-icon-btn"
+                >
+                  <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {(selectedObject || canvasObjectCount > 0) && (
+                <>
+                  <span className="ribbon-divider" aria-hidden="true" />
+                  <div className="ribbon-group">
+                    <span className="ribbon-group__label">Objects ({canvasObjectCount})</span>
+                    {selectedObject && (
+                      <>
+                        <WarmTooltip content="Bring selected object forward" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                          <button
+                            type="button"
+                            aria-label="Bring forward"
+                            onClick={() => onMoveSelectedLayer('up')}
+                            className="ribbon-icon-btn"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </WarmTooltip>
+                        <WarmTooltip content="Send selected object backward" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                          <button
+                            type="button"
+                            aria-label="Send backward"
+                            onClick={() => onMoveSelectedLayer('down')}
+                            className="ribbon-icon-btn"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </WarmTooltip>
+                        <WarmTooltip content="Delete selected annotation" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                          <button
+                            type="button"
+                            aria-label="Delete selected annotation"
+                            onClick={onDeleteSelectedObject}
+                            className="ribbon-icon-btn hover:!border-[#ff4d2e] hover:!text-[#ff4d2e]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </WarmTooltip>
+                      </>
+                    )}
+                    {canvasObjectCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearAllAnnotations}
+                        className="ribbon-reset-btn"
+                      >
+                        Clear All
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </>
         )}
 
         {/* ── IMAGE TO PDF TAB ── */}

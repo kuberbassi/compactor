@@ -147,14 +147,14 @@ export const compressVideo = async (
   const watermarkName = options.watermark ? createVideoExportName('video_watermark', 'png') : '';
   const intermediateOutputNames: string[] = [];
 
-  // Native desktop streaming fast-path: skips FFmpeg.wasm & fetchFile() completely (supports 3GB+ videos)
+  // Native desktop streaming fast-path: skips FFmpeg.wasm & fetchFile() completely (supports 3GB+ videos, multi-cuts, & GPU encoding)
   const earlyDuration = options.duration && options.duration > 0 ? options.duration : 600;
   const earlyActiveIntervals = getActiveIntervals(earlyDuration, options.segments, options.compileMode);
   if (
     desktopCaps.isDesktop &&
     desktopCaps.hasFfmpeg &&
     !options.watermark &&
-    earlyActiveIntervals.length === 1
+    earlyActiveIntervals.length >= 1
   ) {
     const duration = earlyDuration;
     const activeIntervals = earlyActiveIntervals;
@@ -164,14 +164,25 @@ export const compressVideo = async (
     const originalVideoBitrateKbps = Math.max(100, Math.round((totalBitrateBps - audioBps) / 1000));
     const prefixArgs: string[] = ['-fflags', '+genpts'];
 
+    const isTrimmedSingle =
+      activeIntervals.length === 1 &&
+      (activeIntervals[0].start > 0.001 || Math.abs(activeIntervals[0].end - duration) > 0.001);
+
     if (activeIntervals.length === 1) {
-      const { start, end } = activeIntervals[0];
-      prefixArgs.push(
-        '-i', inputName,
-        '-ss', start.toString(),
-        '-t', Math.max(0.001, end - start).toString(),
-        '-avoid_negative_ts', 'make_zero'
-      );
+      if (isTrimmedSingle) {
+        const { start, end } = activeIntervals[0];
+        // Input-side seek jumps directly to keyframe without decoding the prior stream
+        prefixArgs.push(
+          '-ss', start.toString(),
+          '-t', Math.max(0.001, end - start).toString(),
+          '-i', inputName,
+          '-avoid_negative_ts', 'make_zero'
+        );
+      } else {
+        prefixArgs.push('-i', inputName);
+      }
+    } else {
+      prefixArgs.push('-i', inputName);
     }
 
     const isAudio = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
@@ -187,24 +198,69 @@ export const compressVideo = async (
     if (options.format === 'gif') {
       const gifFrameRate = Math.min(30, Math.max(5, options.frameRate || 15));
       const scaleArg = options.scale !== 'no-scale' ? `scale=${options.scale.split(':')[0]}:-1` : 'scale=480:-1';
-      args.push('-vf', `fps=${gifFrameRate},${scaleArg}:flags=lanczos`);
+      if (activeIntervals.length > 1) {
+        const filterComplexParts: string[] = [];
+        const concatInputs: string[] = [];
+        activeIntervals.forEach((interval, idx) => {
+          filterComplexParts.push(`[0:v]trim=start=${interval.start}:end=${interval.end},setpts=PTS-STARTPTS[v${idx}]`);
+          concatInputs.push(`[v${idx}]`);
+        });
+        filterComplexParts.push(`${concatInputs.join('')}concat=n=${activeIntervals.length}:v=1:a=0[stitchedv]`);
+        filterComplexParts.push(buildGifPaletteFilter('[stitchedv]', gifFrameRate, scaleArg));
+        args.push('-filter_complex', filterComplexParts.join('; '), '-map', '[gif_output]', '-loop', '0', '-f', 'gif');
+      } else {
+        args.push('-filter_complex', buildGifPaletteFilter('[0:v]', gifFrameRate, scaleArg), '-map', '[gif_output]', '-loop', '0', '-f', 'gif');
+      }
     } else if (isAudio) {
       args.push('-vn');
       if (options.format === 'mp3') args.push('-acodec', 'libmp3lame', '-b:a', options.audioBitrate || '192k', '-ar', '44100');
       else if (options.format === 'wav') args.push('-acodec', 'pcm_s16le', '-ar', '44100');
       else args.push('-b:a', options.audioBitrate || '192k', '-ar', '44100');
     } else {
-      const tf = buildVideoTransformFilters(options);
-      if (tf.length > 0) args.push('-vf', tf.join(','));
+      const filterArgs: string[] = [];
+      if (activeIntervals.length > 1) {
+        const filterComplexParts: string[] = [];
+        const concatInputs: string[] = [];
+        const hasAudio = !options.removeAudio;
+        const tf = buildVideoTransformFilters(options);
+        activeIntervals.forEach((interval, idx) => {
+          let vf = `[0:v]trim=start=${interval.start}:end=${interval.end},setpts=PTS-STARTPTS`;
+          if (tf.length > 0) vf += `,${tf.join(',')}`;
+          filterComplexParts.push(`${vf}[v${idx}]`);
+          concatInputs.push(`[v${idx}]`);
+          if (hasAudio) {
+            filterComplexParts.push(`[0:a]atrim=start=${interval.start}:end=${interval.end},asetpts=PTS-STARTPTS[a${idx}]`);
+            concatInputs.push(`[a${idx}]`);
+          }
+        });
+        filterComplexParts.push(`${concatInputs.join('')}concat=n=${activeIntervals.length}:v=1:a=${hasAudio ? 1 : 0}[outv]${hasAudio ? '[outa]' : ''}`);
+        filterArgs.push('-filter_complex', filterComplexParts.join('; '), '-map', '[outv]');
+        if (hasAudio) filterArgs.push('-map', '[outa]');
+      } else {
+        const tf = buildVideoTransformFilters(options);
+        if (tf.length > 0) filterArgs.push('-vf', tf.join(','));
+      }
+
+      args.push(...filterArgs);
+      if (options.frameRate) args.push('-r', options.frameRate.toString());
+
+      let targetBitrateKbps: number | undefined;
+      if (options.videoBitrate) {
+        const parsed = parseInt(options.videoBitrate.replace('k', ''), 10);
+        if (!Number.isNaN(parsed) && parsed > 0) targetBitrateKbps = parsed;
+      }
+
       const effectiveCrf = Math.min(42, Math.max(18, options.crf));
       const hwPlan = buildHardwareVideoEncoderArgs(desktopCaps, {
         format: options.format,
         crf: effectiveCrf,
         preset: options.preset || 'veryfast',
         videoBitrateKbps: originalVideoBitrateKbps,
+        targetVideoBitrateKbps: targetBitrateKbps,
       });
       const tailArgs: string[] = [];
       if (options.removeAudio) tailArgs.push('-an');
+      else if (activeIntervals.length === 1) tailArgs.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k', '-af', 'aresample=async=1:first_pts=0');
       else tailArgs.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k');
       if (options.removeMetadata) tailArgs.push('-map_metadata', '-1');
       tailArgs.push('-y', outputName);
@@ -220,10 +276,10 @@ export const compressVideo = async (
       args.push('-y', outputName);
     }
 
-    onLog(`Streaming ${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB video to native desktop FFmpeg...`);
+    onLog(`Streaming ${file.size >= 1024 * 1024 * 1024 ? `${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${Math.round(file.size / (1024 * 1024))} MB`} media to native desktop FFmpeg...`);
     const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress, {
       fallbackArgs,
-      durationSecs: effectiveDurationSecs > 0 ? effectiveDurationSecs : duration,
+      durationSecs: effectiveDurationSecs > 0 ? effectiveDurationSecs : undefined,
     });
     if (nativeBlob) {
       const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));

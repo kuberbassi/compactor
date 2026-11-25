@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Sliders } from 'lucide-react';
+import CometDial from '../../../components/CometDial';
 import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
 import { AudioEditorFrame } from './AudioEditorFrame';
 
-const PITCH_PRESETS = [-12, -2, 0, 2, 12];
-const SPEED_PRESETS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+const PITCH_PRESETS = [12, 2, 0, -2, -12];
+const SPEED_PRESETS = [2.0, 1.5, 1.25, 1.0, 0.75, 0.5];
 
 interface AudioPitchSpeedPanelProps {
   file: File;
@@ -87,121 +88,26 @@ export function AudioPitchSpeedPanel({
       metaText={`${summaryMeta} → WAV`}
       className="audio-pitch-editor"
       controls={
-        <section className="ribbon-toolbar-row audio-adjustment-controls" aria-label="Pitch and speed controls">
-          {/* Pitch Control Group */}
+        <section className="ribbon-toolbar-row audio-adjustment-controls w-full" aria-label="Pitch and speed controls">
           <div className="ribbon-group">
-            <span className="ribbon-group__label">Pitch ({formattedPitch})</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Lower pitch"
-                disabled={processing}
-                onClick={() => setPitchSemitones(value => Math.max(-12, value - 1))}
-                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
-              >
-                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <input
-                aria-label="Pitch shift in semitones"
-                type="range"
-                min={-12}
-                max={12}
-                step={1}
-                disabled={processing}
-                value={pitchSemitones}
-                onChange={event => setPitchSemitones(parseInt(event.target.value, 10))}
-                className="w-20 sm:w-24 accent-[#ececed] cursor-pointer"
+            <span className="ribbon-group__label">Engine</span>
+            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-200">
+              <i
+                className={`w-2 h-2 ${modified ? 'bg-[#2ce583] shadow-[0_0_8px_#2ce583]' : 'bg-zinc-600'}`}
+                aria-hidden="true"
               />
-              <button
-                type="button"
-                aria-label="Raise pitch"
-                disabled={processing}
-                onClick={() => setPitchSemitones(value => Math.min(12, value + 1))}
-                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <div className="hidden lg:flex items-center gap-px bg-[var(--hw-border)] border border-[var(--hw-border)] ml-1">
-                {PITCH_PRESETS.map(preset => (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={pitchSemitones === preset}
-                    disabled={processing}
-                    onClick={() => setPitchSemitones(preset)}
-                    className={`px-2 h-7 font-mono text-[11px] cursor-pointer transition-colors ${
-                      pitchSemitones === preset
-                        ? 'bg-[#ececed] text-[#151615] font-bold'
-                        : 'bg-[#181918] text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {preset > 0 ? `+${preset}` : preset}
-                  </button>
-                ))}
-              </div>
-            </div>
+              <span>{modified ? 'Live transform active' : 'Unity bypass'}</span>
+            </span>
           </div>
 
           <span className="ribbon-divider" />
 
-          {/* Speed Control Group */}
           <div className="ribbon-group">
-            <span className="ribbon-group__label">Speed ({speedRatio.toFixed(2)}×)</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Decrease speed"
-                disabled={processing}
-                onClick={() => setSpeedRatio(value => Math.max(0.5, Number((value - 0.05).toFixed(2))))}
-                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
-              >
-                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <input
-                aria-label="Playback speed ratio"
-                type="range"
-                min={0.5}
-                max={2}
-                step={0.05}
-                disabled={processing}
-                value={speedRatio}
-                onChange={event => setSpeedRatio(parseFloat(event.target.value))}
-                className="w-20 sm:w-24 accent-[#ececed] cursor-pointer"
-              />
-              <button
-                type="button"
-                aria-label="Increase speed"
-                disabled={processing}
-                onClick={() => setSpeedRatio(value => Math.min(2, Number((value + 0.05).toFixed(2))))}
-                className="w-7 h-7 flex items-center justify-center border border-[var(--hw-border)] bg-[#181918] text-zinc-200 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-40"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <div className="flex items-center gap-px bg-[var(--hw-border)] border border-[var(--hw-border)] ml-1">
-                {SPEED_PRESETS.map(preset => (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={Math.abs(speedRatio - preset) < 0.01}
-                    disabled={processing}
-                    onClick={() => setSpeedRatio(preset)}
-                    className={`px-1.5 h-7 font-mono text-[11px] cursor-pointer transition-colors ${
-                      Math.abs(speedRatio - preset) < 0.01
-                        ? 'bg-[#ececed] text-[#151615] font-bold'
-                        : 'bg-[#181918] text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {preset}×
-                  </button>
-                ))}
-              </div>
-            </div>
+            <span className="ribbon-group__label">Preview</span>
+            <span className="font-mono text-xs text-zinc-400">SoundTouch live · Rubberband export</span>
           </div>
 
-          <span className="ribbon-divider" />
-
-          {/* Reset Action */}
-          <div className="ribbon-group">
+          <div className="ribbon-group ml-auto">
             <button
               type="button"
               disabled={!modified || processing}
@@ -274,20 +180,243 @@ export function AudioPitchSpeedPanel({
 
         {/* 02 // Real-Time Monitor Player */}
         {previewUrl && (
-          <div className="audio-workbench-card border border-[var(--hw-border)] bg-[#141514] p-3">
-            <CustomAudioPlayer
-              src={previewUrl}
-              file={file}
-              title={file.name}
-              subtitle="Live SoundTouch preview"
-              pitchSemitones={pitchSemitones}
-              speedRatio={speedRatio}
-              liveKey={liveKeyName}
-              liveCamelot={transposedKey?.camelot ?? null}
-              liveBpm={currentBpm}
-            />
-          </div>
+          <CustomAudioPlayer
+            src={previewUrl}
+            file={file}
+            title={file.name}
+            subtitle="Live SoundTouch preview"
+            pitchSemitones={pitchSemitones}
+            speedRatio={speedRatio}
+            liveKey={liveKeyName}
+            liveCamelot={transposedKey?.camelot ?? null}
+            liveBpm={currentBpm}
+            className="audio-workbench-card"
+          />
         )}
+
+        {/* 03 // Dual-Deck DJ Mixer Control Panel directly beneath music player */}
+        <section
+          className="audio-workbench-card bg-[#181918] border border-[var(--hw-border-strong)]"
+          aria-label="DJ mixer pitch and speed console"
+        >
+          <header className="h-9 px-4 border-b border-[var(--hw-border)] bg-[#141514] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+              <span className="font-mono text-[10px] font-bold tracking-widest uppercase text-zinc-300">
+                Mixer Console // Transpose &amp; Tempo
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-zinc-500 uppercase hidden sm:inline">
+              Drag rotary dial or select cue preset
+            </span>
+          </header>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--hw-border)]">
+            {/* Channel 01: Rotary Pitch Dial + Vertical Cue Strip */}
+            <div className="flex flex-col">
+              <div className="px-4 py-2.5 border-b border-[var(--hw-border)] bg-[#161716] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <i
+                    className={`w-1.5 h-1.5 shrink-0 ${pitchSemitones !== 0 ? 'bg-[#2ce583]' : 'bg-zinc-600'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-[10px] tracking-wider uppercase text-zinc-400">
+                    CH 01 · Pitch
+                  </span>
+                  <span className="font-mono text-xs font-bold text-white tabular-nums">{formattedPitch}</span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Lower pitch"
+                    disabled={processing || pitchSemitones <= -12}
+                    onClick={() => setPitchSemitones(value => Math.max(-12, value - 1))}
+                    className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-35"
+                  >
+                    <Minus className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Raise pitch"
+                    disabled={processing || pitchSemitones >= 12}
+                    onClick={() => setPitchSemitones(value => Math.min(12, value + 1))}
+                    className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-35"
+                  >
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-5 py-5 flex items-center justify-between gap-5 flex-1">
+                <div className="flex-1 flex flex-col items-center justify-center">
+                  <div className="relative p-3 rounded-full bg-[#121312] border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]">
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 left-1/2 -translate-x-1/2 w-1 h-1.5 bg-zinc-500/70 pointer-events-none"
+                    />
+                    <CometDial
+                      value={pitchSemitones}
+                      min={-12}
+                      max={12}
+                      step={1}
+                      unit=" st"
+                      label="Pitch shift in semitones"
+                      size={148}
+                      sweep={270}
+                      thickness={6}
+                      accent={pitchSemitones === 0 ? '#ececed' : '#2ce583'}
+                      ink="#f4f4f5"
+                      disabled={processing}
+                      onChange={value => setPitchSemitones(Math.round(value))}
+                    />
+                  </div>
+                  <div className="w-36 mt-2.5 flex items-center justify-between font-mono text-[10px] text-zinc-500 tabular-nums">
+                    <span>-12 st</span>
+                    <span>0</span>
+                    <span>+12 st</span>
+                  </div>
+                </div>
+
+                {/* Vertical Snippet / Cue Strip adjacent to Pitch Dial */}
+                <div
+                  role="group"
+                  aria-label="Pitch presets"
+                  className="w-24 shrink-0 self-stretch flex flex-col border border-[var(--hw-border)] bg-[#141514] divide-y divide-[var(--hw-border)]"
+                >
+                  <span className="px-2.5 py-1 bg-[#111211] font-mono text-[9px] tracking-widest uppercase text-zinc-500 text-center">
+                    Semitones
+                  </span>
+                  {PITCH_PRESETS.map(preset => {
+                    const active = pitchSemitones === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={processing}
+                        onClick={() => setPitchSemitones(preset)}
+                        className={`flex-1 px-3 py-1.5 flex items-center justify-between font-mono text-xs tabular-nums cursor-pointer transition-colors disabled:opacity-40 ${
+                          active
+                            ? 'bg-[#ececed] text-[#151615] font-bold'
+                            : 'bg-[#181918] text-zinc-300 hover:bg-[#1f211f] hover:text-white'
+                        }`}
+                      >
+                        <span>{preset > 0 ? `+${preset}` : preset}</span>
+                        <i
+                          aria-hidden="true"
+                          className={`w-1.5 ${
+                            active ? 'h-3 bg-[#151615]' : 'h-1.5 bg-zinc-700'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Channel 02: Rotary Speed Dial + Vertical Cue Strip */}
+            <div className="flex flex-col">
+              <div className="px-4 py-2.5 border-b border-[var(--hw-border)] bg-[#161716] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <i
+                    className={`w-1.5 h-1.5 shrink-0 ${Math.abs(speedRatio - 1) >= 0.01 ? 'bg-[#38bdf8]' : 'bg-zinc-600'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-[10px] tracking-wider uppercase text-zinc-400">
+                    CH 02 · Tempo
+                  </span>
+                  <span className="font-mono text-xs font-bold text-white tabular-nums">{speedRatio.toFixed(2)}×</span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Decrease speed"
+                    disabled={processing || speedRatio <= 0.5}
+                    onClick={() => setSpeedRatio(value => Math.max(0.5, Number((value - 0.05).toFixed(2))))}
+                    className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-35"
+                  >
+                    <Minus className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Increase speed"
+                    disabled={processing || speedRatio >= 2}
+                    onClick={() => setSpeedRatio(value => Math.min(2, Number((value + 0.05).toFixed(2))))}
+                    className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#141514] text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] cursor-pointer disabled:opacity-35"
+                  >
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-5 py-5 flex items-center justify-between gap-5 flex-1">
+                <div className="flex-1 flex flex-col items-center justify-center">
+                  <div className="relative p-3 rounded-full bg-[#121312] border border-white/[0.08] shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)]">
+                    <CometDial
+                      value={speedRatio}
+                      min={0.5}
+                      max={2}
+                      step={0.05}
+                      unit="×"
+                      label="Playback speed ratio"
+                      size={148}
+                      sweep={270}
+                      thickness={6}
+                      accent={Math.abs(speedRatio - 1) < 0.01 ? '#ececed' : '#38bdf8'}
+                      ink="#f4f4f5"
+                      disabled={processing}
+                      onChange={value => setSpeedRatio(Number(value.toFixed(2)))}
+                    />
+                  </div>
+                  <div className="w-36 mt-2.5 flex items-center justify-between font-mono text-[10px] text-zinc-500 tabular-nums">
+                    <span>0.50×</span>
+                    <span>1.25×</span>
+                    <span>2.00×</span>
+                  </div>
+                </div>
+
+                {/* Vertical Snippet / Cue Strip adjacent to Speed Dial */}
+                <div
+                  role="group"
+                  aria-label="Speed presets"
+                  className="w-24 shrink-0 self-stretch flex flex-col border border-[var(--hw-border)] bg-[#141514] divide-y divide-[var(--hw-border)]"
+                >
+                  <span className="px-2.5 py-1 bg-[#111211] font-mono text-[9px] tracking-widest uppercase text-zinc-500 text-center">
+                    Speed
+                  </span>
+                  {SPEED_PRESETS.map(preset => {
+                    const active = Math.abs(speedRatio - preset) < 0.01;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={processing}
+                        onClick={() => setSpeedRatio(preset)}
+                        className={`flex-1 px-3 py-1.5 flex items-center justify-between font-mono text-xs tabular-nums cursor-pointer transition-colors disabled:opacity-40 ${
+                          active
+                            ? 'bg-[#ececed] text-[#151615] font-bold'
+                            : 'bg-[#181918] text-zinc-300 hover:bg-[#1f211f] hover:text-white'
+                        }`}
+                      >
+                        <span>{preset}×</span>
+                        <i
+                          aria-hidden="true"
+                          className={`w-1.5 ${
+                            active ? 'h-3 bg-[#151615]' : 'h-1.5 bg-zinc-700'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </section>
     </AudioEditorFrame>
   );

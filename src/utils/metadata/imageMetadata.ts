@@ -6,16 +6,19 @@ import type {
   MetadataTagSource,
 } from './types';
 import { getTagLabel } from './parser';
+import { readPngTextEntries } from './pngMetadata';
 
 /**
  * Reads metadata from image files (JPEG, PNG, WebP, AVIF, HEIC, TIFF, GIF)
- * using client-side exifr.
+ * using client-side exifr and direct PNG chunk parsing.
  */
 export const readImageMetadata = async (
   file: File
 ): Promise<{ entries: MetadataTagEntry[]; friendlyValues: FriendlyMetadataValues }> => {
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
   const isJpeg = ext === 'jpg' || ext === 'jpeg' || file.type === 'image/jpeg';
+  const isPng = ext === 'png' || file.type === 'image/png';
+  const supportsLosslessWrite = isJpeg || isPng;
 
   const buffer = await file.arrayBuffer();
 
@@ -42,12 +45,45 @@ export const readImageMetadata = async (
 
   const entries: MetadataTagEntry[] = [];
   const friendlyValues: FriendlyMetadataValues = {};
-
-  if (!parsed || Object.keys(parsed).length === 0) {
-    return { entries, friendlyValues };
-  }
+  const pngTextEntries = isPng ? readPngTextEntries(new Uint8Array(buffer)) : [];
 
   // Iterate over segments or properties
+  const editableExifKeys = new Set([
+    'ImageDescription',
+    'Make',
+    'Model',
+    'Software',
+    'DateTime',
+    'Artist',
+    'Copyright',
+  ]);
+  const editablePngKeywords = new Set(['Description', 'Software', 'Creation Time', 'Author', 'Copyright']);
+
+  const applyFriendlyKey = (rawKey: string, val: string, preferOverride = false) => {
+    const lower = rawKey.toLowerCase();
+    if ((lower === 'imagedescription' || (isPng && (lower === 'description' || lower === 'title'))) && (preferOverride || !friendlyValues.imageDescription)) {
+      friendlyValues.imageDescription = val;
+    }
+    if (lower === 'make' && (preferOverride || !friendlyValues.make)) {
+      friendlyValues.make = val;
+    }
+    if (lower === 'model' && (preferOverride || !friendlyValues.model)) {
+      friendlyValues.model = val;
+    }
+    if (lower === 'software' && (preferOverride || !friendlyValues.software)) {
+      friendlyValues.software = val;
+    }
+    if ((lower === 'datetime' || lower === 'modifydate' || lower === 'createdate' || (isPng && lower === 'creation time')) && (preferOverride || !friendlyValues.dateTime)) {
+      friendlyValues.dateTime = val;
+    }
+    if ((lower === 'artist' || lower === 'by-line' || (isPng && lower === 'author')) && (preferOverride || !friendlyValues.artistCreator)) {
+      friendlyValues.artistCreator = val;
+    }
+    if ((lower === 'copyright' || lower === 'copyrightnotice') && (preferOverride || !friendlyValues.copyrightNotice)) {
+      friendlyValues.copyrightNotice = val;
+    }
+  };
+
   const processDict = (dict: Record<string, any>, source: MetadataTagSource, groupName: string) => {
     for (const [key, val] of Object.entries(dict)) {
       if (val === undefined || val === null) continue;
@@ -92,21 +128,11 @@ export const readImageMetadata = async (
       const id = `${source}:${key}`;
       const label = getTagLabel(key);
 
-      // In Compactor, only JPEG EXIF 0th/Exif/GPS tags are editable client-side.
-      // Other image formats (PNG, WebP, etc.) or complex chunks are marked read-only.
-      const isEditable = isJpeg && [
-        'ImageDescription',
-        'Make',
-        'Model',
-        'Software',
-        'DateTime',
-        'Artist',
-        'Copyright',
-      ].includes(key);
+      const isEditable = supportsLosslessWrite && (editableExifKeys.has(key) || (isPng && editablePngKeywords.has(key)));
 
       const readOnlyReason = !isEditable
-        ? (isJpeg
-            ? 'Camera / technical EXIF tag preserved read-only'
+        ? (supportsLosslessWrite
+            ? 'Camera / technical chunk tag preserved read-only'
             : `${ext.toUpperCase()} format metadata is read-only client-side`)
         : undefined;
 
@@ -121,43 +147,48 @@ export const readImageMetadata = async (
         group: groupName,
       });
 
-      // Populate friendly values
-      const lower = key.toLowerCase();
-      if (lower === 'imagedescription' && !friendlyValues.imageDescription) {
-        friendlyValues.imageDescription = stringVal;
-      }
-      if (lower === 'make' && !friendlyValues.make) {
-        friendlyValues.make = stringVal;
-      }
-      if (lower === 'model' && !friendlyValues.model) {
-        friendlyValues.model = stringVal;
-      }
-      if (lower === 'software' && !friendlyValues.software) {
-        friendlyValues.software = stringVal;
-      }
-      if ((lower === 'datetime' || lower === 'modifydate' || lower === 'createdate') && !friendlyValues.dateTime) {
-        friendlyValues.dateTime = stringVal;
-      }
-      if ((lower === 'artist' || lower === 'by-line') && !friendlyValues.artistCreator) {
-        friendlyValues.artistCreator = stringVal;
-      }
-      if ((lower === 'copyright' || lower === 'copyrightnotice') && !friendlyValues.copyrightNotice) {
-        friendlyValues.copyrightNotice = stringVal;
-      }
+      applyFriendlyKey(key, stringVal, false);
     }
   };
 
-  // If exifr returned segment dictionaries, order EXIF/GPS/IPTC/XMP before low-level JFIF header
-  if (parsed.ifd0 || parsed.exif || parsed.gps || parsed.iptc || parsed.xmp || parsed.jfif) {
-    if (parsed.ifd0) processDict(parsed.ifd0, 'exif', 'EXIF CAMERA & IMAGE');
-    if (parsed.exif) processDict(parsed.exif, 'exif', 'EXIF SHOOTING DETAILS');
-    if (parsed.gps) processDict(parsed.gps, 'exif', 'GPS LOCATION DATA');
-    if (parsed.iptc) processDict(parsed.iptc, 'iptc', 'IPTC METADATA');
-    if (parsed.xmp) processDict(parsed.xmp, 'xmp', 'XMP METADATA');
-    if (parsed.jfif) processDict(parsed.jfif, 'chunk', 'JFIF HEADER');
-  } else {
-    // Flat dictionary
-    processDict(parsed, 'exif', 'IMAGE METADATA');
+  if (parsed && Object.keys(parsed).length > 0) {
+    // If exifr returned segment dictionaries, order EXIF/GPS/IPTC/XMP before low-level header chunks
+    if (parsed.ifd0 || parsed.exif || parsed.gps || parsed.iptc || parsed.xmp || parsed.jfif || parsed.ihdr || parsed.icc) {
+      if (parsed.ifd0) processDict(parsed.ifd0, 'exif', 'EXIF CAMERA & IMAGE');
+      if (parsed.exif) processDict(parsed.exif, 'exif', 'EXIF SHOOTING DETAILS');
+      if (parsed.gps) processDict(parsed.gps, 'exif', 'GPS LOCATION DATA');
+      if (parsed.iptc) processDict(parsed.iptc, 'iptc', 'IPTC METADATA');
+      if (parsed.xmp) processDict(parsed.xmp, 'xmp', 'XMP METADATA');
+      if (parsed.jfif) processDict(parsed.jfif, 'chunk', 'JFIF HEADER');
+      if (parsed.ihdr) processDict(parsed.ihdr, 'chunk', 'PNG HEADER');
+      if (parsed.icc) processDict(parsed.icc, 'chunk', 'ICC COLOR PROFILE');
+    } else {
+      // Flat dictionary
+      processDict(parsed, 'exif', 'IMAGE METADATA');
+    }
+  }
+
+  // Merge PNG tEXt / iTXt / zTXt chunks directly so compressed zTXt & UTF-8 iTXt always resolve accurately
+  if (isPng && pngTextEntries.length > 0) {
+    for (const chunkEntry of pngTextEntries) {
+      const existing = entries.some(
+        e => e.source === 'chunk' && e.rawKey.toLowerCase() === chunkEntry.keyword.toLowerCase(),
+      );
+      if (!existing) {
+        const editable = editablePngKeywords.has(chunkEntry.keyword) || editableExifKeys.has(chunkEntry.keyword);
+        entries.push({
+          id: `chunk:${chunkEntry.keyword}`,
+          rawKey: chunkEntry.keyword,
+          label: getTagLabel(chunkEntry.keyword),
+          value: chunkEntry.value,
+          source: 'chunk',
+          isEditable: editable,
+          readOnlyReason: editable ? undefined : 'Custom PNG text chunk preserved unless removed via Strip',
+          group: 'PNG TEXT CHUNKS',
+        });
+      }
+      applyFriendlyKey(chunkEntry.keyword, chunkEntry.value, chunkEntry.chunkType === 'iTXt');
+    }
   }
 
   return { entries, friendlyValues };

@@ -43,6 +43,8 @@ describe('CPU parallel processing & resource lifecycle', () => {
 
   it('computes safe UI-reserving concurrency from navigator.hardwareConcurrency', () => {
     const original = Object.getOwnPropertyDescriptor(navigator, 'hardwareConcurrency');
+    Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 16 });
+    expect(getOptimalConcurrency()).toBe(15);
     Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: 8 });
     expect(getOptimalConcurrency(4, true)).toBe(4);
     expect(getOptimalConcurrency(16, true)).toBe(7);
@@ -112,5 +114,16 @@ describe('CPU parallel processing & resource lifecycle', () => {
     expect(screen.getByText('64%')).toBeInTheDocument();
     const fillEls = container.querySelectorAll<HTMLElement>('[style*="scaleX(0.64)"]');
     expect(fillEls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('still displays a percentage readout while running even when progress prop is omitted', () => {
+    render(
+      createElement(CallChip, {
+        name: 'sha',
+        argument: 'installer.exe',
+        status: 'running',
+      }),
+    );
+    expect(screen.getByText(/^\d+%$/)).toBeInTheDocument();
   });
 });

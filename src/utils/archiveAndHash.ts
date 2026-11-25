@@ -21,6 +21,51 @@ export interface FileHashDigest {
 
 export type ZipCompressionLevel = 0 | 1 | 6 | 9;
 
+export interface ArchiveHashProgress {
+  percent: number;
+  processedBytes?: number;
+  totalBytes?: number;
+  detail?: string;
+}
+
+const yieldToFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+async function readBlobWithProgress(
+  blob: Blob,
+  startPct: number,
+  endPct: number,
+  detail: string,
+  onProgress?: (progress: ArchiveHashProgress) => void,
+): Promise<Uint8Array> {
+  const CHUNK_BYTES = 4 * 1024 * 1024;
+  if (blob.size <= CHUNK_BYTES) {
+    onProgress?.({ percent: startPct, processedBytes: 0, totalBytes: blob.size, detail });
+    const out = new Uint8Array(await blob.arrayBuffer());
+    onProgress?.({ percent: endPct, processedBytes: blob.size, totalBytes: blob.size, detail });
+    return out;
+  }
+
+  const out = new Uint8Array(blob.size);
+  let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+  for (let offset = 0; offset < blob.size; offset += CHUNK_BYTES) {
+    const end = Math.min(blob.size, offset + CHUNK_BYTES);
+    const slice = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
+    out.set(slice, offset);
+    const ratio = blob.size > 0 ? end / blob.size : 1;
+    onProgress?.({
+      percent: Math.round(startPct + ratio * (endPct - startPct)),
+      processedBytes: end,
+      totalBytes: blob.size,
+      detail,
+    });
+    if (typeof performance !== 'undefined' && performance.now() - lastYield >= 16) {
+      await yieldToFrame();
+      lastYield = performance.now();
+    }
+  }
+  return out;
+}
+
 /**
  * Strip leading slashes and parent-directory traversal segments so extracted
  * entries cannot escape or produce misleading paths.
@@ -54,6 +99,7 @@ function deduplicateFileNames(files: File[]): Array<{ name: string; file: File }
 export async function createZipArchive(
   files: File[],
   level: ZipCompressionLevel = 6,
+  onProgress?: (progress: ArchiveHashProgress) => void,
 ): Promise<{ blob: Blob; totalInputBytes: number; entryCount: number }> {
   if (files.length === 0) {
     throw new Error('Select at least one file to create a ZIP archive.');
@@ -61,16 +107,46 @@ export async function createZipArchive(
 
   const namedFiles = deduplicateFileNames(files);
   const entryBuffers: Array<{ name: string; bytes: Uint8Array }> = [];
+  const totalExpectedBytes = files.reduce((sum, file) => sum + file.size, 0);
   let totalInputBytes = 0;
+  let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
 
-  for (const { name, file } of namedFiles) {
+  for (let i = 0; i < namedFiles.length; i += 1) {
+    const { name, file } = namedFiles[i];
+    const ratio = totalExpectedBytes > 0 ? totalInputBytes / totalExpectedBytes : i / namedFiles.length;
+    onProgress?.({
+      percent: Math.max(4, Math.min(58, Math.round(ratio * 58))),
+      processedBytes: totalInputBytes,
+      totalBytes: totalExpectedBytes,
+      detail: `Reading ${i + 1}/${namedFiles.length}: ${name}`,
+    });
     const buffer = await file.arrayBuffer();
     totalInputBytes += buffer.byteLength;
     entryBuffers.push({ name, bytes: new Uint8Array(buffer) });
+    if (totalExpectedBytes > 4 * 1024 * 1024 && typeof performance !== 'undefined' && performance.now() - lastYield >= 16) {
+      await yieldToFrame();
+      lastYield = performance.now();
+    }
+  }
+
+  onProgress?.({
+    percent: 65,
+    processedBytes: totalInputBytes,
+    totalBytes: totalInputBytes,
+    detail: `Deflating ${namedFiles.length} ${namedFiles.length === 1 ? 'entry' : 'entries'} (Level ${level})...`,
+  });
+  if (totalInputBytes > 2 * 1024 * 1024) {
+    await yieldToFrame();
   }
 
   const rustZip = await createZipWithRust(entryBuffers, level);
   if (rustZip) {
+    onProgress?.({
+      percent: 100,
+      processedBytes: totalInputBytes,
+      totalBytes: totalInputBytes,
+      detail: 'ZIP archive ready',
+    });
     return {
       blob: rustZip,
       totalInputBytes,
@@ -82,6 +158,13 @@ export async function createZipArchive(
   for (const entry of entryBuffers) {
     inputMap[entry.name] = [entry.bytes, { level }];
   }
+
+  onProgress?.({
+    percent: 80,
+    processedBytes: totalInputBytes,
+    totalBytes: totalInputBytes,
+    detail: `Compressing ZIP stream (Level ${level})...`,
+  });
 
   const zipped = await new Promise<Uint8Array>((resolve, reject) => {
     zip(inputMap, (err, data) => {
@@ -95,6 +178,12 @@ export async function createZipArchive(
 
   const copy = new Uint8Array(zipped.byteLength);
   copy.set(zipped);
+  onProgress?.({
+    percent: 100,
+    processedBytes: totalInputBytes,
+    totalBytes: totalInputBytes,
+    detail: 'ZIP archive ready',
+  });
   return {
     blob: new Blob([copy.buffer], { type: 'application/zip' }),
     totalInputBytes,
@@ -102,20 +191,41 @@ export async function createZipArchive(
   };
 }
 
-export async function inspectZipArchive(input: File | Uint8Array): Promise<ZipEntryInfo[]> {
+export async function inspectZipArchive(
+  input: File | Uint8Array,
+  onProgress?: (progress: ArchiveHashProgress) => void,
+): Promise<ZipEntryInfo[]> {
   const bytes = ArrayBuffer.isView(input)
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
-    : new Uint8Array(await input.arrayBuffer());
+    : await readBlobWithProgress(input, 8, 55, 'Reading ZIP archive...', onProgress);
+
+  const totalBytes = bytes.byteLength;
+  onProgress?.({
+    percent: 65,
+    processedBytes: totalBytes,
+    totalBytes,
+    detail: 'Decoding ZIP central directory...',
+  });
+  if (totalBytes > 2 * 1024 * 1024) {
+    await yieldToFrame();
+  }
 
   const rustEntries = await inspectZipWithRust(bytes);
   if (rustEntries) {
-    return rustEntries
+    const cleaned = rustEntries
       .map((entry) => ({
         name: sanitizeArchiveEntryPath(entry.name),
         size: entry.size,
         data: entry.data,
       }))
       .filter((entry) => entry.name.length > 0);
+    onProgress?.({
+      percent: 100,
+      processedBytes: totalBytes,
+      totalBytes,
+      detail: `${cleaned.length} entries unpacked`,
+    });
+    return cleaned;
   }
 
   const rawEntries = unzipSync(bytes);
@@ -134,6 +244,12 @@ export async function inspectZipArchive(input: File | Uint8Array): Promise<ZipEn
     });
   }
 
+  onProgress?.({
+    percent: 100,
+    processedBytes: totalBytes,
+    totalBytes,
+    detail: `${entries.length} entries unpacked`,
+  });
   return entries;
 }
 
@@ -146,11 +262,15 @@ function bufferToHex(buffer: ArrayBuffer): string {
   return hex;
 }
 
-export async function computeFileHashes(input: File | Blob | Uint8Array, fileName = 'file'): Promise<FileHashDigest> {
+export async function computeFileHashes(
+  input: File | Blob | Uint8Array,
+  fileName = 'file',
+  onProgress?: (progress: ArchiveHashProgress) => void,
+): Promise<FileHashDigest> {
   const name = !ArrayBuffer.isView(input) && input instanceof File && input.name ? input.name : fileName;
 
   // Prefer streaming constant-memory Rust/Desktop single-pass multi-hash engine first
-  const rustDigests = await computeFileHashesWithRust(input);
+  const rustDigests = await computeFileHashesWithRust(input, onProgress);
   if (rustDigests) {
     return {
       sha256: rustDigests.sha256,
@@ -175,15 +295,34 @@ export async function computeFileHashes(input: File | Blob | Uint8Array, fileNam
     copy.set(view);
     arrayBuffer = copy.buffer;
     size = view.byteLength;
+    onProgress?.({ percent: 55, processedBytes: size, totalBytes: size, detail: 'Digesting memory buffer...' });
   } else {
-    arrayBuffer = await input.arrayBuffer();
+    const bytes = await readBlobWithProgress(input, 5, 60, 'Reading file stream for Web Crypto...', onProgress);
+    arrayBuffer = bytes.buffer as ArrayBuffer;
     size = input.size;
+    onProgress?.({ percent: 62, processedBytes: size, totalBytes: size, detail: 'Computing SHA-256 · SHA-1 · SHA-512...' });
+    if (size > 2 * 1024 * 1024) {
+      await yieldToFrame();
+    }
   }
 
+  let finishedDigests = 0;
+  const trackDigest = <T,>(promise: Promise<T>, label: string) =>
+    promise.then((res) => {
+      finishedDigests += 1;
+      onProgress?.({
+        percent: finishedDigests === 1 ? 75 : finishedDigests === 2 ? 88 : 100,
+        processedBytes: size,
+        totalBytes: size,
+        detail: `${label} complete`,
+      });
+      return res;
+    });
+
   const [sha256Buf, sha1Buf, sha512Buf] = await Promise.all([
-    subtle.digest('SHA-256', arrayBuffer),
-    subtle.digest('SHA-1', arrayBuffer),
-    subtle.digest('SHA-512', arrayBuffer),
+    trackDigest(subtle.digest('SHA-256', arrayBuffer), 'SHA-256'),
+    trackDigest(subtle.digest('SHA-1', arrayBuffer), 'SHA-1'),
+    trackDigest(subtle.digest('SHA-512', arrayBuffer), 'SHA-512'),
   ]);
 
   return {

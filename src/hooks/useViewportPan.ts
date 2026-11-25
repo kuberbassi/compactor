@@ -76,9 +76,14 @@ export function useViewportPan({ viewportRef, disabled = false }: UseViewportPan
       const initPan = panOffsetRef.current;
       setIsPanning(true);
 
-      const onMove = (moveEvent: MouseEvent) => {
-        const dx = moveEvent.clientX - startX;
-        const dy = moveEvent.clientY - startY;
+      let rafId = 0;
+      let latestClientX = startX;
+      let latestClientY = startY;
+
+      const flushPan = () => {
+        rafId = 0;
+        const dx = latestClientX - startX;
+        const dy = latestClientY - startY;
         const maxScrollLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
         const maxScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
         const maxPanX = Math.max(viewport.clientWidth * 0.75, 420);
@@ -109,17 +114,38 @@ export function useViewportPan({ viewportRef, disabled = false }: UseViewportPan
         }
       };
 
+      const onMove = (moveEvent: MouseEvent) => {
+        latestClientX = moveEvent.clientX;
+        latestClientY = moveEvent.clientY;
+        if (!rafId) {
+          rafId = requestAnimationFrame(flushPan);
+        }
+      };
+
+      const onMouseUp = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+          flushPan();
+        }
+        cleanup();
+      };
+
       const cleanup = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
         setIsPanning(false);
         document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', cleanup);
+        document.removeEventListener('mouseup', onMouseUp);
         window.removeEventListener('blur', cleanup);
         cleanupRef.current = null;
       };
 
       cleanupRef.current = cleanup;
       document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', cleanup);
+      document.addEventListener('mouseup', onMouseUp);
       window.addEventListener('blur', cleanup);
     },
     [disabled, viewportRef],

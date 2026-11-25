@@ -20,22 +20,23 @@ import { convertUniversalFile } from '../../utils/universalConversion';
 import {
   AlertCircle,
   Archive,
-  ArrowDown,
-  ArrowUp,
   Ban as ProhibitIcon,
-  CheckCircle,
+  CheckCircle2,
   Download,
   File as FileIcon,
+  GripVertical,
   Lightbulb as BulbIcon,
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   X,
   Zap as ZapIcon,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
-import { Card, CardDescription, CardTitle } from '../../components/ui/card';
+import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import AnimatedContent from '../../components/AnimatedContent';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
 import { moveQueueItem } from '../ImageTools/imagePdfQueue';
@@ -209,11 +210,6 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
     setItems(current => moveQueueItem(current, from, to));
   };
 
-  const moveItem = (index: number, direction: -1 | 1) => {
-    const destination = index + direction;
-    reorderQueue(index, destination);
-  };
-
   const reset = () => {
     resultUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
     resultUrlsRef.current.clear();
@@ -296,7 +292,7 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
         }
       },
       {
-        concurrency: requiresSingleFFmpeg ? 1 : getOptimalConcurrency(4, true),
+        concurrency: requiresSingleFFmpeg ? 1 : getOptimalConcurrency(16, true),
         shouldCancel: () => stopRequestedRef.current,
       },
     );
@@ -310,8 +306,36 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
     setHasRun(true);
   };
 
-  const filteredFormats = (FORMAT_CATEGORIES[targetCategory as keyof typeof FORMAT_CATEGORIES] || [])
-    .filter(format => !searchQuery || format.includes(searchQuery.toLowerCase()));
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const isGlobalSearch = trimmedSearch.length > 0;
+  const displayedFormats: Array<{ format: string; category: string }> = useMemo(() => {
+    if (isGlobalSearch) {
+      const seen = new Set<string>();
+      const matches: Array<{ format: string; category: string }> = [];
+      Object.entries(FORMAT_CATEGORIES).forEach(([category, formats]) => {
+        formats.forEach((format) => {
+          if (seen.has(format)) return;
+          if (format.includes(trimmedSearch) || category.includes(trimmedSearch)) {
+            seen.add(format);
+            matches.push({ format, category });
+          }
+        });
+      });
+      return matches.sort((a, b) => Number(supportedTargets.has(b.format)) - Number(supportedTargets.has(a.format)));
+    }
+
+    const categoryFormats = FORMAT_CATEGORIES[targetCategory as keyof typeof FORMAT_CATEGORIES] || [];
+    return categoryFormats
+      .map(format => ({ format, category: targetCategory }))
+      .sort((a, b) => Number(supportedTargets.has(b.format)) - Number(supportedTargets.has(a.format)));
+  }, [isGlobalSearch, trimmedSearch, targetCategory, supportedTargets]);
+
+  const totalCompletedOutputBytes = completedItems.reduce((sum, item) => sum + (item.result?.blob.size || 0), 0);
+  const totalCompletedInputBytes = completedItems.reduce((sum, item) => sum + item.file.size, 0);
+  const savedBatchBytes = totalCompletedInputBytes - totalCompletedOutputBytes;
+  const savedBatchPct = totalCompletedInputBytes > 0
+    ? Math.round((Math.abs(savedBatchBytes) / totalCompletedInputBytes) * 100)
+    : 0;
 
   const distinctExtensions = Array.from(new Set(items.map(item => item.extension)));
   const acceptString = SUPPORTED_SOURCE_FORMATS.map(ext => `.${ext}`).join(',');
@@ -339,7 +363,7 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
         icon={RefreshCw}
         fileName={items.length === 1 ? items[0].file.name : items.length > 1 ? `${items.length} files in queue` : undefined}
         fileMeta={items.length ? formatBytes(totalBytes) : undefined}
-        onGoHome={() => items.length > 0 || processing ? reset() : onGoHome()}
+        onGoHome={() => (items.length > 0 || processing || hasRun ? reset() : onGoHome())}
         actions={!processing && !hasRun ? <ToolModeSwitcher
           label="File tools"
           activeId="universal-converter"
@@ -435,21 +459,6 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                 <span className="ribbon-divider" />
 
                 <div className="ribbon-group">
-                  <span className="ribbon-group__label">Filter</span>
-                  <div className="relative w-48">
-                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                    <Input
-                      placeholder="Search formats..."
-                      value={searchQuery}
-                      onChange={event => setSearchQuery(event.target.value)}
-                      className="h-7 w-full pl-8 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
-                    />
-                  </div>
-                </div>
-
-                <span className="ribbon-divider" />
-
-                <div className="ribbon-group">
                   <BulbIcon className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
                   <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
                     <strong className="text-zinc-200">{supportedTargets.size}</strong> verified targets for{' '}
@@ -472,7 +481,7 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
 
           {/* Main Stage (Left/Center Format Selector) + Right Queue Rail */}
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#151615]">
-            <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-5 sm:p-6 bg-[#151615]">
+            <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-5 sm:p-6 bg-[#151615] hw-preview-grid-stage">
               <div className="max-w-4xl mx-auto space-y-4">
                 {errorMessage && (
                   <div role="alert" className="border border-amber-500/40 bg-amber-950/20 p-3.5 flex items-start gap-3">
@@ -481,24 +490,64 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                   </div>
                 )}
 
-                <section className="border border-[var(--hw-border)] bg-[#181918]">
-                  <header className="h-9 px-4 bg-[#141514] border-b border-[var(--hw-border)] flex items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
-                      01 // {targetCategory.toUpperCase()} TARGET FORMATS
+                {/* Wide Full-Access Format Search Directly Above Extension Matrix */}
+                <div className="relative w-full">
+                  <Search
+                    className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    aria-label="Search all supported formats"
+                    placeholder="Search all supported formats (e.g. MP3, WEBP, PDF, FLAC, JSON)..."
+                    value={searchQuery}
+                    onChange={event => setSearchQuery(event.target.value)}
+                    className="h-11 w-full pl-10 pr-10 bg-[#181918] border-[var(--hw-border-strong)] hover:border-white/30 focus-visible:border-white text-xs sm:text-sm font-mono rounded-none text-white placeholder:text-zinc-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Clear format search"
+                      onClick={() => setSearchQuery('')}
+                      className="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                <section className="border border-[var(--hw-border-strong)] bg-[#181918]">
+                  <header className="h-10 px-4 bg-[#141514] border-b border-[var(--hw-border)] flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-300">
+                      <i className="w-1.5 h-1.5 bg-[#2ce583] inline-block shrink-0" aria-hidden="true" />
+                      {isGlobalSearch
+                        ? `ALL SUPPORTED FORMATS · "${trimmedSearch.toUpperCase()}"`
+                        : `01 // ${targetCategory.toUpperCase()} TARGET FORMATS`}
                     </span>
-                    <span className="font-mono text-[10px] text-zinc-500">
-                      {filteredFormats.filter(f => supportedTargets.has(f)).length} compatible · {filteredFormats.length} shown
+                    <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                      <strong className="text-[#2ce583]">
+                        {displayedFormats.filter(entry => supportedTargets.has(entry.format)).length}
+                      </strong>{' '}
+                      compatible · {displayedFormats.length} shown
                     </span>
                   </header>
 
-                  <div className="p-4">
-                    {filteredFormats.length === 0 ? (
-                      <div className="py-10 text-center text-xs font-mono text-zinc-500">
-                        No formats in {targetCategory.toUpperCase()} match &ldquo;{searchQuery}&rdquo;.
+                  <div className="p-4 sm:p-5">
+                    {displayedFormats.length === 0 ? (
+                      <div className="py-10 text-center space-y-2">
+                        <p className="text-xs font-mono text-zinc-400">
+                          No supported format matches &ldquo;{searchQuery}&rdquo;.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="text-[11px] font-mono text-zinc-200 underline underline-offset-4 hover:text-white cursor-pointer"
+                        >
+                          Clear search
+                        </button>
                       </div>
                     ) : (
-                      <div className="converter-format-grid grid gap-2">
-                        {filteredFormats.map(format => {
+                      <div className="converter-format-grid grid gap-2.5">
+                        {displayedFormats.map(({ format, category }) => {
                           const enabled = supportedTargets.has(format);
                           const isSelected = targetFormat === format;
                           return (
@@ -507,22 +556,59 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                               type="button"
                               disabled={!enabled || processing}
                               aria-pressed={isSelected}
-                              onClick={() => setTargetFormat(format)}
-                              className={`converter-choice h-10 border px-2.5 font-mono text-xs font-bold uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors ${
+                              onClick={() => {
+                                setTargetFormat(format);
+                                setTargetCategory(category);
+                              }}
+                              className={`converter-choice min-h-11 border px-2.5 py-2 font-mono text-xs font-bold uppercase tracking-wide flex flex-col items-center justify-center gap-0.5 transition-colors ${
                                 isSelected
                                   ? 'border-[#ececed] bg-[#ececed] text-[#151615]'
                                   : enabled
-                                  ? 'border-[var(--hw-border)] bg-[#151615] text-zinc-200 hover:border-white/40 hover:bg-[#232523] hover:text-white cursor-pointer'
-                                  : 'border-white/5 bg-[#121312] text-zinc-600 opacity-30 line-through cursor-not-allowed'
+                                  ? 'border-[var(--hw-border-strong)] bg-[#151615] text-zinc-100 hover:border-white/45 hover:bg-[#232523] hover:text-white cursor-pointer'
+                                  : 'border-white/5 bg-[#121312] text-zinc-600 opacity-35 line-through cursor-not-allowed'
                               }`}
                             >
-                              {enabled ? format : <span className="inline-flex items-center gap-1"><ProhibitIcon className="h-2.5 w-2.5" />{format}</span>}
+                              {enabled ? (
+                                <span>{format}</span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1">
+                                  <ProhibitIcon className="h-2.5 w-2.5" />
+                                  {format}
+                                </span>
+                              )}
+                              {isGlobalSearch && (
+                                <span className={`text-[9px] font-normal tracking-wider ${isSelected ? 'text-[#151615]/70' : 'text-zinc-500'}`}>
+                                  {category}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
                       </div>
                     )}
                   </div>
+
+                  {/* Pipeline Spec Footer */}
+                  <footer className="px-4 py-3 bg-[#141514] border-t border-[var(--hw-border)] grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-[11px]">
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-zinc-500">Source Input</span>
+                      <strong className="text-zinc-200 truncate block uppercase">
+                        {distinctExtensions.map(ext => `.${ext}`).join(', ')} ({items.length})
+                      </strong>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-zinc-500">Selected Target</span>
+                      <strong className="text-white truncate block uppercase">
+                        .{targetFormat || '—'} · {categoryForFormat(targetFormat)}
+                      </strong>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-zinc-500">Execution</span>
+                      <strong className="text-[#2ce583] truncate block">
+                        {isTauriDesktop() ? 'Native Hardware Codecs' : '100% Local On Device'}
+                      </strong>
+                    </div>
+                  </footer>
                 </section>
 
                 {targetFormat === 'pdf' && distinctExtensions.some(extension => ['pptx', 'xlsx', 'html'].includes(extension)) && (
@@ -545,12 +631,12 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
             <aside
               className="w-full lg:w-[21.5rem] bg-[#181918] border-t lg:border-t-0 lg:border-l border-[var(--hw-border)] flex flex-col shrink-0 max-h-64 lg:max-h-none lg:h-full overflow-hidden"
               onDragOver={(event) => {
-                if (event.dataTransfer.types.includes('Files')) {
+                if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
                   event.preventDefault();
                 }
               }}
               onDrop={(event) => {
-                if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+                if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
                   event.preventDefault();
                   handleFilesSelected(Array.from(event.dataTransfer.files));
                 }
@@ -564,14 +650,6 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                     {items.length} {items.length === 1 ? 'file' : 'files'} · {formatBytes(totalBytes)}
                   </span>
                 </div>
-                <label
-                  title="Add compatible files to queue"
-                  aria-label="Add compatible files"
-                  className="ribbon-icon-btn cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  {renderAddFilesInput()}
-                </label>
               </div>
 
               <div className="flex-1 overflow-y-auto p-2.5 space-y-2" aria-label="Files waiting for conversion">
@@ -625,6 +703,13 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                       }}
                       className={`converter-queue-item relative bg-[#151615] hover:bg-[#1b1c1b] border border-[var(--hw-border)] hover:border-white/30 p-2.5 flex items-center gap-2.5 transition-colors overflow-hidden ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
                     >
+                      <span
+                        className="text-zinc-500 hover:text-zinc-200 cursor-grab active:cursor-grabbing shrink-0"
+                        title="Drag to reorder"
+                        aria-hidden="true"
+                      >
+                        <GripVertical className="w-3.5 h-3.5" />
+                      </span>
                       <div className="w-9 h-9 shrink-0 border border-[var(--hw-border)] bg-[#1b1c1b] flex flex-col items-center justify-center leading-none">
                         <span className="text-[8px] font-mono text-zinc-500">{String(index + 1).padStart(2, '0')}</span>
                         <span className="text-[9px] font-mono font-bold uppercase text-white mt-0.5">{item.extension}</span>
@@ -660,24 +745,6 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                         draggable={false}
                         onMouseDown={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          disabled={index === 0 || processing}
-                          onClick={() => moveItem(index, -1)}
-                          aria-label={`Move ${item.file.name} up`}
-                          className="flex h-6 w-6 items-center justify-center border border-transparent text-zinc-400 hover:text-white hover:border-[var(--hw-border)] disabled:opacity-20 cursor-pointer"
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === items.length - 1 || processing}
-                          onClick={() => moveItem(index, 1)}
-                          aria-label={`Move ${item.file.name} down`}
-                          className="flex h-6 w-6 items-center justify-center border border-transparent text-zinc-400 hover:text-white hover:border-[var(--hw-border)] disabled:opacity-20 cursor-pointer"
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                        </button>
                         <HoldButton
                           size="sm"
                           radius={0}
@@ -775,79 +842,190 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
       )}
 
       {!processing && hasRun && (
-        <div className="converter-result-workbench">
-          <Card className="converter-result-panel border-[var(--hw-border-strong)] border-t-2 border-t-[#2ce583] bg-[#181918] p-4 sm:p-6 rounded-none">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <CardTitle className="text-xl font-black">Batch conversion complete</CardTitle>
+        <div className="result-workbench-wrap hw-preview-grid-stage" role="region" aria-label="Batch conversion export result">
+          <AnimatedContent distance={14} duration={0.28} ease="power2.out" trigger="mount" animateOpacity>
+            <section className="result-workbench-card" aria-label="Completed batch conversion">
+              <div className="result-workbench-card__topbar">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="result-workbench-card__kicker">00 // EXPORT COMPLETE</span>
                   <CallChip
                     icon="file"
                     name="export"
                     argument={`${completedItems.length} converted to ${targetFormat.toUpperCase()}`}
                     status="done"
-                    size={28}
+                    size={24}
                     radius={0}
                     surfaceColor="#151615"
                     doneColor="#2ce583"
                     className="font-mono text-[11px]"
                   />
                 </div>
-                <CardDescription className="mt-1 text-xs">{completedItems.length} completed · {failedItems.length} failed · {items.filter(item => item.status === 'pending').length} waiting</CardDescription>
+                <span className="result-workbench-card__local">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#2ce583]" aria-hidden="true" />
+                  100% LOCAL · ZERO UPLOADS
+                </span>
               </div>
-              <Button variant="outline" onClick={reset} className="min-h-10 rounded-none px-5 text-xs font-mono"><RefreshCw className="mr-1.5 h-3.5 w-3.5" /> New batch</Button>
-            </div>
 
-            <div className="space-y-2" aria-live="polite">
-              {items.map(item => (
-                <div key={item.id} className="flex min-w-0 flex-col gap-3 rounded-none border border-[var(--hw-border)] bg-[#151615] p-3.5 sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    {item.status === 'completed' ? <CheckCircle className="h-5 w-5 shrink-0 text-[#2ce583]" />
-                      : item.status === 'error' ? <AlertCircle className="h-5 w-5 shrink-0 text-rose-400" />
-                      : <FileIcon className="h-5 w-5 shrink-0 text-zinc-500" />}
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">{item.result?.name || item.file.name}</p>
-                      <p className={`mt-0.5 text-[10px] font-mono ${item.error ? 'text-rose-300' : 'text-[var(--text-secondary)]'}`}>{item.error || (item.result ? `${formatBytes(item.file.size)} → ${formatBytes(item.result.blob.size)}` : item.statusText)}</p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    {item.result && <ResultDownloadButton result={item.result} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 border border-[var(--hw-border)] bg-[#1b1c1b] px-3 text-xs font-mono font-bold text-zinc-200 hover:bg-[#232523] sm:flex-none">Download</ResultDownloadButton>}
-                    {item.status === 'error' && <Button variant="outline" onClick={() => startConversion([item.id])} className="min-h-9 flex-1 rounded-none text-xs font-mono sm:flex-none"><RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retry</Button>}
-                  </div>
+              <header className="result-workbench-card__header">
+                <div className="result-workbench-card__badge" aria-hidden="true">
+                  <CheckCircle2 className="w-5 h-5 text-[#2ce583]" />
                 </div>
-              ))}
-            </div>
+                <div className="min-w-0">
+                  <h2>Batch conversion complete</h2>
+                  <p>
+                    {completedItems.length} completed · {failedItems.length} failed ·{' '}
+                    {items.filter(item => item.status === 'pending').length} waiting
+                  </p>
+                </div>
+              </header>
 
-            <div className="flex flex-col gap-3 border-t border-[var(--hw-border)] pt-4 sm:flex-row sm:justify-center">
-              {completedItems.length > 0 && (
-                <Button onClick={() => downloadAll(completedItems.map(item => ({ url: item.result!.url, name: item.result!.name, blob: item.result!.blob })))} className="min-h-10 rounded-none px-6 text-xs font-mono font-bold">
-                  <Download className="mr-2 h-4 w-4" /> Download all ({completedItems.length})
-                </Button>
-              )}
-              {completedItems.length > 1 && (
-                <Button
-                  variant="outline"
-                  onClick={() => downloadAsZip(
-                    completedItems.map(item => ({ url: item.result!.url, name: item.result!.name, blob: item.result!.blob })),
-                    'compactor-converted-files.zip'
-                  ).catch(console.error)}
-                  className="min-h-10 rounded-none px-6 text-xs font-mono font-bold border-[var(--hw-border)] hover:border-white/40"
-                >
-                  <Archive className="mr-2 h-4 w-4" /> Download as ZIP
-                </Button>
-              )}
-              {failedItems.length > 0 && (
-                <Button variant="outline" onClick={() => startConversion(failedItems.map(item => item.id))} className="min-h-10 rounded-none px-6 text-xs font-mono font-bold text-rose-300">
-                  <RefreshCw className="mr-2 h-4 w-4" /> Retry failed ({failedItems.length})
-                </Button>
-              )}
-              {items.some(item => item.status === 'pending') && (
-                <Button variant="outline" onClick={() => startConversion(items.filter(item => item.status === 'pending').map(item => item.id))} className="min-h-10 rounded-none px-6 text-xs font-mono font-bold">
-                  Continue queue
-                </Button>
-              )}
-            </div>
-          </Card>
+              <div className="result-workbench-card__preview !items-stretch !justify-start !min-h-0">
+                <div className="w-full space-y-2" aria-live="polite">
+                  {items.map(item => (
+                    <div
+                      key={item.id}
+                      className="flex min-w-0 flex-col gap-3 border border-[var(--hw-border)] bg-[#151615] p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {item.status === 'completed' ? (
+                          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#2ce583]" aria-hidden="true" />
+                        ) : item.status === 'error' ? (
+                          <AlertCircle className="h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+                        ) : (
+                          <FileIcon className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-white">
+                            {item.result?.name || item.file.name}
+                          </p>
+                          <p className={`mt-0.5 text-[10px] font-mono ${item.error ? 'text-rose-300' : 'text-zinc-400'}`}>
+                            {item.error
+                              || (item.result
+                                ? `${formatBytes(item.file.size)} → ${formatBytes(item.result.blob.size)}`
+                                : item.statusText)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        {item.result && (
+                          <ResultDownloadButton
+                            result={item.result}
+                            className="result-workbench-card__btn-secondary flex-1 sm:flex-none"
+                          >
+                            Download
+                          </ResultDownloadButton>
+                        )}
+                        {item.status === 'error' && (
+                          <Button
+                            variant="outline"
+                            onClick={() => startConversion([item.id])}
+                            className="result-workbench-card__btn-secondary flex-1 sm:flex-none"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Retry
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <dl className="result-workbench-card__metrics" aria-label="Export details">
+                <div>
+                  <dt>ORIGINAL</dt>
+                  <dd>{formatBytes(totalCompletedInputBytes || totalBytes)}</dd>
+                </div>
+                <div>
+                  <dt>OUTPUT</dt>
+                  <dd>{formatBytes(totalCompletedOutputBytes)}</dd>
+                </div>
+                <div>
+                  <dt>{savedBatchBytes > 0 ? 'SAVINGS' : 'STATUS'}</dt>
+                  <dd className={savedBatchBytes > 0 ? 'is-accent' : ''}>
+                    {savedBatchBytes > 0
+                      ? `${savedBatchPct}% smaller`
+                      : `${completedItems.length}/${items.length} converted`}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="result-workbench-card__filebar">
+                <div className="min-w-0">
+                  <strong>
+                    {completedItems.length === 1 && completedItems[0].result
+                      ? completedItems[0].result.name
+                      : `${completedItems.length} files converted to ${targetFormat.toUpperCase()}`}
+                  </strong>
+                  <span>
+                    {formatBytes(totalCompletedOutputBytes)} · {completedItems.length} ready
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    onClick={reset}
+                    className="result-workbench-card__btn-secondary"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> New batch
+                  </Button>
+                  {completedItems.length > 1 && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        downloadAsZip(
+                          completedItems.map(item => ({
+                            url: item.result!.url,
+                            name: item.result!.name,
+                            blob: item.result!.blob,
+                          })),
+                          'compactor-converted-files.zip',
+                        ).catch(console.error)
+                      }
+                      className="result-workbench-card__btn-secondary"
+                    >
+                      <Archive className="w-3.5 h-3.5" aria-hidden="true" /> Download as ZIP
+                    </Button>
+                  )}
+                  {failedItems.length > 0 && (
+                    <Button
+                      variant="outline"
+                      onClick={() => startConversion(failedItems.map(item => item.id))}
+                      className="result-workbench-card__btn-secondary !text-rose-300"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Retry failed ({failedItems.length})
+                    </Button>
+                  )}
+                  {items.some(item => item.status === 'pending') && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        startConversion(items.filter(item => item.status === 'pending').map(item => item.id))
+                      }
+                      className="result-workbench-card__btn-secondary"
+                    >
+                      Continue queue
+                    </Button>
+                  )}
+                  {completedItems.length > 0 && (
+                    <Button
+                      onClick={() =>
+                        downloadAll(
+                          completedItems.map(item => ({
+                            url: item.result!.url,
+                            name: item.result!.name,
+                            blob: item.result!.blob,
+                          })),
+                        )
+                      }
+                      className="result-workbench-card__btn-primary"
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" /> Download all ({completedItems.length})
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </section>
+          </AnimatedContent>
         </div>
       )}
     </div>

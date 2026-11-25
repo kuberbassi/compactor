@@ -68,13 +68,78 @@ async function invokeTauri<T>(command: string, args?: Record<string, unknown>): 
   return invoke<T>(command, args);
 }
 
-async function invokeTauriRaw<T>(
+async function invokeTauriRawBytes(
   command: string,
   payload: Uint8Array,
   headers: Record<string, string>,
-): Promise<T> {
+): Promise<Uint8Array> {
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<T>(command, payload, { headers });
+  const res = await invoke<ArrayBuffer | ArrayBufferView | number[]>(command, payload, { headers });
+  return toUint8Array(res);
+}
+
+const MIME_FROM_CODE: Record<number, string> = {
+  0: 'image/jpeg',
+  1: 'image/png',
+  2: 'image/webp',
+};
+
+function packBatchImagePayload(
+  items: Array<{ bytes: Uint8Array; options: DesktopImageOptions }>,
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const encodedOpts = items.map((item) =>
+    encoder.encode(JSON.stringify(serializeDesktopImageOptions(item.options))),
+  );
+  let totalBytes = 4;
+  for (let i = 0; i < items.length; i++) {
+    totalBytes += 8 + encodedOpts[i].byteLength + items[i].bytes.byteLength;
+  }
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, items.length, true);
+  let cursor = 4;
+  for (let i = 0; i < items.length; i++) {
+    const optBytes = encodedOpts[i];
+    const imgBytes = items[i].bytes;
+    view.setUint32(cursor, optBytes.byteLength, true);
+    cursor += 4;
+    out.set(optBytes, cursor);
+    cursor += optBytes.byteLength;
+    view.setUint32(cursor, imgBytes.byteLength, true);
+    cursor += 4;
+    out.set(imgBytes, cursor);
+    cursor += imgBytes.byteLength;
+  }
+  return out;
+}
+
+function packZipEntriesPayload(
+  entries: Array<{ name: string; bytes: Uint8Array }>,
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const encodedNames = entries.map((e) => encoder.encode(e.name));
+  let totalBytes = 4;
+  for (let i = 0; i < entries.length; i++) {
+    totalBytes += 8 + encodedNames[i].byteLength + entries[i].bytes.byteLength;
+  }
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, entries.length, true);
+  let cursor = 4;
+  for (let i = 0; i < entries.length; i++) {
+    const nameBytes = encodedNames[i];
+    const dataBytes = entries[i].bytes;
+    view.setUint32(cursor, nameBytes.byteLength, true);
+    cursor += 4;
+    out.set(nameBytes, cursor);
+    cursor += nameBytes.byteLength;
+    view.setUint32(cursor, dataBytes.byteLength, true);
+    cursor += 4;
+    out.set(dataBytes, cursor);
+    cursor += dataBytes.byteLength;
+  }
+  return out;
 }
 
 function defaultCpuThreads(): number {
@@ -123,18 +188,23 @@ export function buildHardwareVideoEncoderArgs(
     crf: number;
     preset?: string;
     videoBitrateKbps?: number;
+    targetVideoBitrateKbps?: number;
   },
 ): HardwareVideoEncoderPlan {
   const crf = Math.max(16, Math.min(42, Math.round(options.crf)));
   const preset = options.preset || 'veryfast';
+  const targetKbps = options.targetVideoBitrateKbps
+    ? Math.max(80, Math.round(options.targetVideoBitrateKbps))
+    : undefined;
 
   if (options.format === 'webm') {
-    const kbps = Math.max(150, Math.round(options.videoBitrateKbps ?? 1200));
+    const kbps = targetKbps ?? Math.max(150, Math.round(options.videoBitrateKbps ?? 1200));
     const vp9Args = [
       '-threads', '0',
       '-vcodec', 'libvpx-vp9',
       '-crf', String(crf),
       '-b:v', `${kbps}k`,
+      ...(targetKbps ? ['-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`] : []),
       '-row-mt', '1',
       '-pix_fmt', 'yuv420p',
     ];
@@ -146,10 +216,14 @@ export function buildHardwareVideoEncoderArgs(
   }
 
   const faststart = options.format === 'mp4' ? ['-movflags', '+faststart'] : [];
+  const rateControlCpu = targetKbps
+    ? ['-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
+    : ['-crf', String(crf)];
+
   const cpuFallback = [
     '-threads', '0',
     '-vcodec', 'libx264',
-    '-crf', String(crf),
+    ...rateControlCpu,
     '-preset', preset,
     '-pix_fmt', 'yuv420p',
     ...faststart,
@@ -157,14 +231,18 @@ export function buildHardwareVideoEncoderArgs(
 
   const encoders = caps.hwVideoEncoders ?? [];
   if (encoders.includes('h264_nvenc')) {
+    const nvencRate = targetKbps
+      ? ['-rc', 'vbr', '-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
+      : ['-rc', 'vbr', '-cq', String(crf), '-b:v', '0'];
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_nvenc',
         '-preset', 'p4',
-        '-rc', 'vbr',
-        '-cq', String(crf),
-        '-b:v', '0',
+        '-tune', 'hq',
+        '-spatial-aq', '1',
+        '-bf', '2',
+        ...nvencRate,
         '-pix_fmt', 'yuv420p',
         ...faststart,
       ],
@@ -174,12 +252,14 @@ export function buildHardwareVideoEncoderArgs(
   }
 
   if (encoders.includes('h264_videotoolbox')) {
-    const vtQuality = String(Math.max(35, Math.min(85, 105 - crf * 2)));
+    const vtRate = targetKbps
+      ? ['-b:v', `${targetKbps}k`]
+      : ['-q:v', String(Math.max(35, Math.min(85, 105 - crf * 2)))];
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_videotoolbox',
-        '-q:v', vtQuality,
+        ...vtRate,
         '-pix_fmt', 'yuv420p',
         ...faststart,
       ],
@@ -189,12 +269,16 @@ export function buildHardwareVideoEncoderArgs(
   }
 
   if (encoders.includes('h264_qsv')) {
+    const qsvRate = targetKbps
+      ? ['-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
+      : ['-global_quality', String(crf)];
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_qsv',
-        '-global_quality', String(crf),
+        ...qsvRate,
         '-preset', 'faster',
+        '-async_depth', '4',
         '-pix_fmt', 'nv12',
         ...faststart,
       ],
@@ -204,14 +288,15 @@ export function buildHardwareVideoEncoderArgs(
   }
 
   if (encoders.includes('h264_amf')) {
+    const amfRate = targetKbps
+      ? ['-rc', 'vbr_peak', '-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
+      : ['-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)];
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_amf',
-        '-rc', 'cqp',
-        '-qp_i', String(crf),
-        '-qp_p', String(crf),
-        '-quality', 'speed',
+        ...amfRate,
+        '-quality', 'balanced',
         '-pix_fmt', 'yuv420p',
         ...faststart,
       ],
@@ -235,12 +320,11 @@ export async function convertOfficeToPdfWithDesktop(
   if (!caps.isDesktop || !caps.hasLibreOffice) return null;
 
   try {
-    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-    const pdfBytes = await invokeTauri<number[]>('native_convert_office_to_pdf', {
-      bytes,
-      extension,
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    const out = await invokeTauriRawBytes('native_convert_office_to_pdf_raw', rawBytes, {
+      'x-extension': extension,
     });
-    return new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+    return new Blob([new Uint8Array(out)], { type: 'application/pdf' });
   } catch {
     return null;
   }
@@ -251,9 +335,9 @@ export async function convertPdfToDocxWithDesktop(file: File): Promise<Blob | nu
   if (!caps.isDesktop || !caps.hasLibreOffice) return null;
 
   try {
-    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-    const docxBytes = await invokeTauri<number[]>('native_convert_pdf_to_docx', { bytes });
-    return new Blob([new Uint8Array(docxBytes)], {
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    const out = await invokeTauriRawBytes('native_convert_pdf_to_docx_raw', rawBytes, {});
+    return new Blob([new Uint8Array(out)], {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
   } catch {
@@ -267,11 +351,9 @@ export async function compressPdfWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_compress_pdf', {
-      bytes: Array.from(bytes),
-      removeMetadata,
+    return await invokeTauriRawBytes('native_compress_pdf_raw', bytes, {
+      'x-remove-metadata': removeMetadata ? 'true' : 'false',
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -302,16 +384,21 @@ async function appendTempChunkStreamed(
   inputExt: string,
   chunkBytes: Uint8Array,
   preferRaw: boolean,
+  inputSlot = 'input',
 ): Promise<boolean> {
   if (preferRaw) {
     try {
-      await invokeTauriRaw('native_append_temp_chunk_raw', chunkBytes, {
-        'x-session-id': sessionId,
-        'x-input-ext': inputExt,
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('native_append_temp_chunk_raw', chunkBytes, {
+        headers: {
+          'x-session-id': sessionId,
+          'x-input-ext': inputExt,
+          'x-input-slot': inputSlot,
+        },
       });
       return true;
     } catch {
-      // Fallback to standard JSON-serialized command when raw body transport is unavailable
+      // Fallback to legacy JSON chunk command only when uploading default slot
     }
   }
   await invokeTauri('native_append_temp_chunk', {
@@ -328,11 +415,9 @@ export async function reorganizePdfWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_reorganize_pdf', {
-      bytes: Array.from(bytes),
-      commands,
+    return await invokeTauriRawBytes('native_reorganize_pdf_raw', bytes, {
+      'x-page-commands': JSON.stringify(commands),
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -344,11 +429,9 @@ export async function rotateAllPdfPagesWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_rotate_all_pdf_pages', {
-      bytes: Array.from(bytes),
-      degrees,
+    return await invokeTauriRawBytes('native_rotate_all_pdf_pages_raw', bytes, {
+      'x-degrees': String(Math.round(degrees)),
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -360,11 +443,9 @@ export async function extractPdfPagesWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_extract_pdf_pages', {
-      bytes: Array.from(bytes),
-      indices: indicesZeroBased,
+    return await invokeTauriRawBytes('native_extract_pdf_pages_raw', bytes, {
+      'x-indices': JSON.stringify(indicesZeroBased),
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -376,11 +457,9 @@ export async function cropPdfMarginsWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_crop_pdf_margins', {
-      bytes: Array.from(bytes),
-      marginPct,
+    return await invokeTauriRawBytes('native_crop_pdf_margins_raw', bytes, {
+      'x-margin-pct': String(marginPct),
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -389,9 +468,8 @@ export async function cropPdfMarginsWithDesktop(
 export async function pdfPageCountWithDesktop(bytes: Uint8Array): Promise<number | null> {
   if (!isTauriDesktop()) return null;
   try {
-    return await invokeTauri<number>('native_pdf_page_count', {
-      bytes: Array.from(bytes),
-    });
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<number>('native_pdf_page_count_raw', bytes);
   } catch {
     return null;
   }
@@ -403,11 +481,10 @@ export async function createZipWithDesktop(
 ): Promise<Uint8Array | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const out = await invokeTauri<number[]>('native_create_zip', {
-      entries: entries.map((e) => ({ name: e.name, bytes: Array.from(e.bytes) })),
-      level,
+    const packed = packZipEntriesPayload(entries);
+    return await invokeTauriRawBytes('native_create_zip_raw', packed, {
+      'x-zip-level': String(Math.max(0, Math.min(9, Math.round(level)))),
     });
-    return new Uint8Array(out);
   } catch {
     return null;
   }
@@ -432,17 +509,20 @@ export async function inspectZipWithDesktop(bytes: Uint8Array): Promise<DesktopZ
 
 export async function hashFileWithDesktop(
   input: Blob | Uint8Array,
+  onProgress?: (progress: { percent: number; processedBytes?: number; totalBytes?: number; detail?: string }) => void,
 ): Promise<NativeHashDigest | null> {
   if (!isTauriDesktop()) return null;
 
-  const SINGLE_BUFFER_CAP = 32 * 1024 * 1024;
+  const SINGLE_BUFFER_CAP = 64 * 1024 * 1024;
   if (ArrayBuffer.isView(input)) {
-    if (input.byteLength > 128 * 1024 * 1024) return null;
+    if (input.byteLength > 256 * 1024 * 1024) return null;
     try {
+      onProgress?.({ percent: 35, processedBytes: 0, totalBytes: input.byteLength, detail: 'Computing native hashes...' });
       const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-      return await invokeTauri<NativeHashDigest>('native_hash_bytes', {
-        bytes: Array.from(view),
-      });
+      const { invoke } = await import('@tauri-apps/api/core');
+      const digest = await invoke<NativeHashDigest>('native_hash_bytes_raw', view);
+      onProgress?.({ percent: 100, processedBytes: input.byteLength, totalBytes: input.byteLength, detail: 'Digests ready' });
+      return digest;
     } catch {
       return null;
     }
@@ -450,16 +530,19 @@ export async function hashFileWithDesktop(
 
   if (input.size <= SINGLE_BUFFER_CAP) {
     try {
+      onProgress?.({ percent: 25, processedBytes: 0, totalBytes: input.size, detail: 'Reading file bytes...' });
       const bytes = new Uint8Array(await input.arrayBuffer());
-      return await invokeTauri<NativeHashDigest>('native_hash_bytes', {
-        bytes: Array.from(bytes),
-      });
+      onProgress?.({ percent: 70, processedBytes: input.size, totalBytes: input.size, detail: 'Computing native hashes...' });
+      const { invoke } = await import('@tauri-apps/api/core');
+      const digest = await invoke<NativeHashDigest>('native_hash_bytes_raw', bytes);
+      onProgress?.({ percent: 100, processedBytes: input.size, totalBytes: input.size, detail: 'Digests ready' });
+      return digest;
     } catch {
       return null;
     }
   }
 
-  const CHUNK_BYTES = 8 * 1024 * 1024;
+  const CHUNK_BYTES = 24 * 1024 * 1024;
   let sessionId: string | null = null;
   const inputExt = input instanceof File ? input.name.split('.').pop()?.toLowerCase() || 'bin' : 'bin';
   try {
@@ -469,11 +552,21 @@ export async function hashFileWithDesktop(
       const slice = input.slice(offset, Math.min(input.size, offset + CHUNK_BYTES));
       const chunkBytes = new Uint8Array(await slice.arrayBuffer());
       preferRaw = await appendTempChunkStreamed(sessionId, inputExt, chunkBytes, preferRaw);
+      const processed = Math.min(input.size, offset + chunkBytes.byteLength);
+      onProgress?.({
+        percent: input.size > 0 ? Math.min(82, Math.round((processed / input.size) * 82)) : 82,
+        processedBytes: processed,
+        totalBytes: input.size,
+        detail: 'Streaming file to native hash engine...',
+      });
     }
-    return await invokeTauri<NativeHashDigest>('native_hash_temp_session', {
+    onProgress?.({ percent: 88, processedBytes: input.size, totalBytes: input.size, detail: 'Finalizing SHA digests...' });
+    const digest = await invokeTauri<NativeHashDigest>('native_hash_temp_session', {
       sessionId,
       inputExt,
     });
+    onProgress?.({ percent: 100, processedBytes: input.size, totalBytes: input.size, detail: 'Digests ready' });
+    return digest;
   } catch {
     return null;
   } finally {
@@ -502,8 +595,8 @@ export async function runFfmpegWithDesktop(
   const mappedArgs = args.map(mapArgToken);
   const mappedFallbackArgs = extra?.fallbackArgs?.map(mapArgToken) ?? null;
 
-  // Stream in 8 MB binary slices so multi-GB (3GB+) files never hit 2GB ArrayBuffer limits
-  const CHUNK_BYTES = 8 * 1024 * 1024;
+  // Stream in 24 MB binary slices to maximize throughput and keep peak IPC RAM tiny (well below 32 MB ceiling)
+  const CHUNK_BYTES = 24 * 1024 * 1024;
   let sessionId: string | null = null;
   let unlistenProgress: (() => void) | null = null;
 
@@ -518,6 +611,14 @@ export async function runFfmpegWithDesktop(
       if (onProgress && file.size > 0) {
         onProgress(Math.min(35, Math.round(((offset + chunkBytes.byteLength) / file.size) * 35)));
       }
+    }
+
+    let durationSecs = extra?.durationSecs;
+    if ((!durationSecs || durationSecs <= 0) && caps.hasFfprobe) {
+      durationSecs = await invokeTauri<number>('native_probe_media_duration', {
+        sessionId,
+        inputExt,
+      }).catch(() => undefined);
     }
 
     if (onProgress) {
@@ -545,7 +646,114 @@ export async function runFfmpegWithDesktop(
       outputExt,
       args: mappedArgs,
       fallbackArgs: mappedFallbackArgs,
-      durationSecs: extra?.durationSecs ?? null,
+      durationSecs: durationSecs ?? null,
+    });
+
+    onProgress?.(85);
+    const outputChunks: BlobPart[] = [];
+    for (let offset = 0; offset < outputSize; offset += CHUNK_BYTES) {
+      const len = Math.min(CHUNK_BYTES, outputSize - offset);
+      const outBytes = await invokeTauri<ArrayBuffer | ArrayBufferView | number[]>(
+        'native_read_temp_chunk',
+        {
+          sessionId,
+          outputExt,
+          offset,
+          length: len,
+        },
+      );
+      outputChunks.push(toUint8Array(outBytes) as BlobPart);
+    }
+
+    onProgress?.(100);
+    return new Blob(outputChunks, { type: outputMime });
+  } catch {
+    return null;
+  } finally {
+    if (unlistenProgress) {
+      unlistenProgress();
+    }
+    if (sessionId) {
+      await invokeTauri('native_cleanup_temp_session', { sessionId }).catch(() => undefined);
+    }
+  }
+}
+
+export async function runFfmpegMultiInputWithDesktop(
+  files: Blob[],
+  inputNames: string[],
+  outputName: string,
+  args: string[],
+  outputMime: string,
+  onProgress?: (percent: number) => void,
+  durationSecs?: number,
+): Promise<Blob | null> {
+  const caps = await getDesktopCapabilities();
+  if (!caps.isDesktop || !caps.hasFfmpeg || files.length === 0) return null;
+
+  const firstExt = inputNames[0]?.split('.').pop()?.toLowerCase() || 'bin';
+  const outputExt = outputName.split('.').pop()?.toLowerCase() || 'wav';
+  const mappedArgs = args.map((token) => {
+    if (token === outputName) return '{OUTPUT}';
+    const idx = inputNames.indexOf(token);
+    if (idx >= 0) return `{INPUT_${idx}}`;
+    return token;
+  });
+
+  const CHUNK_BYTES = 24 * 1024 * 1024;
+  let sessionId: string | null = null;
+  let unlistenProgress: (() => void) | null = null;
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+
+  try {
+    sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt: firstExt });
+
+    let uploadedBytes = 0;
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx];
+      const ext = inputNames[idx]?.split('.').pop()?.toLowerCase() || 'bin';
+      const slot = `input_${idx}`;
+      if (file.size === 0) {
+        await appendTempChunkStreamed(sessionId, ext, new Uint8Array(0), true, slot);
+      } else {
+        for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
+          const slice = file.slice(offset, Math.min(file.size, offset + CHUNK_BYTES));
+          const chunkBytes = new Uint8Array(await slice.arrayBuffer());
+          await appendTempChunkStreamed(sessionId, ext, chunkBytes, true, slot);
+          uploadedBytes += chunkBytes.byteLength;
+          if (onProgress && totalBytes > 0) {
+            onProgress(Math.min(35, Math.round((uploadedBytes / totalBytes) * 35)));
+          }
+        }
+      }
+    }
+
+    if (onProgress) {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        const activeSessionId = sessionId;
+        unlistenProgress = await listen<{ sessionId: string; percent: number }>(
+          'compactor://ffmpeg-progress',
+          (event) => {
+            if (event.payload?.sessionId === activeSessionId) {
+              const pct = Math.max(0, Math.min(100, event.payload.percent));
+              onProgress(35 + Math.round(pct * 0.5));
+            }
+          },
+        );
+      } catch {
+        // Optional listener
+      }
+    }
+
+    onProgress?.(40);
+    const outputSize = await invokeTauri<number>('native_run_ffmpeg_session', {
+      sessionId,
+      inputExt: firstExt,
+      outputExt,
+      args: mappedArgs,
+      fallbackArgs: null,
+      durationSecs: durationSecs ?? null,
     });
 
     onProgress?.(85);
@@ -604,20 +812,19 @@ export async function processImageWithDesktop(
 ): Promise<DesktopImageResult | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const res = await invokeTauri<{
-      bytes: number[];
-      width: number;
-      height: number;
-      mime: string;
-    }>('native_process_image', {
-      bytes: Array.from(bytes),
-      options: serializeDesktopImageOptions(options),
+    const out = await invokeTauriRawBytes('native_process_image_raw', bytes, {
+      'x-image-options': JSON.stringify(serializeDesktopImageOptions(options)),
     });
+    if (out.byteLength < 9) return null;
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+    const width = view.getUint32(0, true);
+    const height = view.getUint32(4, true);
+    const mime = MIME_FROM_CODE[out[8]] ?? 'image/jpeg';
     return {
-      bytes: new Uint8Array(res.bytes),
-      width: res.width,
-      height: res.height,
-      mime: res.mime,
+      bytes: out.subarray(9),
+      width,
+      height,
+      mime,
     };
   } catch {
     return null;
@@ -629,20 +836,30 @@ export async function processImageBatchWithDesktop(
 ): Promise<DesktopImageResult[] | null> {
   if (!isTauriDesktop() || items.length === 0) return null;
   try {
-    const res = await invokeTauri<
-      Array<{ bytes: number[]; width: number; height: number; mime: string }>
-    >('native_process_images_batch', {
-      items: items.map((item) => ({
-        bytes: Array.from(item.bytes),
-        options: serializeDesktopImageOptions(item.options),
-      })),
-    });
-    return res.map((entry) => ({
-      bytes: new Uint8Array(entry.bytes),
-      width: entry.width,
-      height: entry.height,
-      mime: entry.mime,
-    }));
+    const packed = packBatchImagePayload(items);
+    const out = await invokeTauriRawBytes('native_process_images_batch_raw', packed, {});
+    if (out.byteLength < 4) return null;
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+    const count = view.getUint32(0, true);
+    let cursor = 4;
+    const results: DesktopImageResult[] = [];
+    for (let i = 0; i < count; i++) {
+      if (cursor + 13 > out.byteLength) return null;
+      const width = view.getUint32(cursor, true);
+      const height = view.getUint32(cursor + 4, true);
+      const mime = MIME_FROM_CODE[out[cursor + 8]] ?? 'image/jpeg';
+      const len = view.getUint32(cursor + 9, true);
+      cursor += 13;
+      if (cursor + len > out.byteLength) return null;
+      results.push({
+        bytes: out.subarray(cursor, cursor + len),
+        width,
+        height,
+        mime,
+      });
+      cursor += len;
+    }
+    return results;
   } catch {
     return null;
   }

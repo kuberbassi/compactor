@@ -101,7 +101,7 @@ function dispatchToSlot(slot: WorkerSlot, job: PendingJob): void {
 
 function drainQueue(): void {
   if (pendingQueue.length === 0) return;
-  const maxWorkers = getOptimalConcurrency(4, true);
+  const maxWorkers = getOptimalConcurrency(16, true);
 
   while (pendingQueue.length > 0) {
     let slot = poolSlots.find(s => !s.busy);

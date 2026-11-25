@@ -18,12 +18,19 @@ describe('archiveAndHash utilities', () => {
     const fileA = new File(['hello world'], 'notes.txt', { type: 'text/plain' });
     const fileB = new File(['second copy'], 'notes.txt', { type: 'text/plain' });
 
-    const { blob, entryCount, totalInputBytes } = await createZipArchive([fileA, fileB], 6);
+    const progressEvents: number[] = [];
+    const { blob, entryCount, totalInputBytes } = await createZipArchive([fileA, fileB], 6, (p) => {
+      progressEvents.push(p.percent);
+    });
     expect(entryCount).toBe(2);
     expect(totalInputBytes).toBe(22);
+    expect(progressEvents.length).toBeGreaterThan(0);
+    expect(progressEvents[progressEvents.length - 1]).toBe(100);
 
     const zipBytes = new Uint8Array(await blob.arrayBuffer());
-    const entries = await inspectZipArchive(zipBytes);
+    const inspectEvents: number[] = [];
+    const entries = await inspectZipArchive(zipBytes, (p) => inspectEvents.push(p.percent));
+    expect(inspectEvents[inspectEvents.length - 1]).toBe(100);
     expect(entries.map((entry) => entry.name)).toEqual(['notes.txt', 'notes (1).txt']);
     expect(new TextDecoder().decode(entries[0].data)).toBe('hello world');
     expect(new TextDecoder().decode(entries[1].data)).toBe('second copy');
@@ -31,7 +38,10 @@ describe('archiveAndHash utilities', () => {
 
   it('computes SHA-256, SHA-1, and SHA-512 hashes and verifies matches', async () => {
     const payload = new TextEncoder().encode('compactor-hash-check');
-    const digests = await computeFileHashes(payload, 'sample.bin');
+    const hashEvents: number[] = [];
+    const digests = await computeFileHashes(payload, 'sample.bin', (p) => hashEvents.push(p.percent));
+    expect(hashEvents.length).toBeGreaterThan(0);
+    expect(hashEvents[hashEvents.length - 1]).toBe(100);
 
     expect(digests.size).toBe(payload.byteLength);
     expect(digests.sha256).toHaveLength(64);

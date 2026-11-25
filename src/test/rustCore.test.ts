@@ -230,8 +230,16 @@ describe('compactor-core Rust WASM engine', () => {
     );
     expect(nvencPlan.encoderName).toBe('h264_nvenc');
     expect(nvencPlan.videoArgs).toContain('h264_nvenc');
+    expect(nvencPlan.videoArgs).toContain('-spatial-aq');
     expect(nvencPlan.fallbackVideoArgs).toContain('libx264');
     expect(nvencPlan.fallbackVideoArgs).toContain('-threads');
+
+    const nvencCappedPlan = buildHardwareVideoEncoderArgs(
+      { ...baseCaps, hwVideoEncoders: ['h264_nvenc'] },
+      { format: 'mp4', crf: 28, targetVideoBitrateKbps: 1400 },
+    );
+    expect(nvencCappedPlan.videoArgs).toContain('1400k');
+    expect(nvencCappedPlan.fallbackVideoArgs).toContain('1400k');
 
     const cpuPlan = buildHardwareVideoEncoderArgs(
       { ...baseCaps, hwVideoEncoders: [] },

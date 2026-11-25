@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import ReactCrop, { type PercentCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { FileUploader } from '../../components/Common/FileUploader';
@@ -22,6 +22,14 @@ import {
 import { renderClassicHalftone } from '../../utils/posterEngine';
 import { ImageSidebarControls } from './components/ImageSidebarControls';
 import { ImageBatchResults } from './components/ImageBatchResults';
+import {
+  FabricPdfLayer,
+  type FabricPdfLayerHandle,
+  type PdfCanvasObjectSummary,
+  type PdfCanvasTool,
+  type PdfStyleDefaults,
+} from '../PdfTools/components/FabricPdfLayer';
+import { renderFabricStateToCanvas, type FabricSerializedState } from '../../utils/fabricRender';
 import { createObjectUrlOwner } from '../../utils/objectUrl';
 import { IMAGE_TABS as TABS, normalizeImageTab } from './imageToolsConfig';
 import type { FileSettings, ImageTabId as TabId, LegacyImageTabId } from './imageToolsConfig';
@@ -93,7 +101,7 @@ const HalftoneImagePreview: React.FC<{
     <canvas
       ref={canvasRef}
       draggable={false}
-      className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-all duration-300"
+      className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none"
       style={{
         transform: transform || undefined,
         clipPath: clipPath || undefined,
@@ -140,7 +148,7 @@ const DocumentFilterPreview: React.FC<{
     <canvas
       ref={canvasRef}
       draggable={false}
-      className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-transform duration-300"
+      className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none"
       style={{ transform: transform || undefined }}
       aria-label={`${filter} document filter preview`}
     />
@@ -198,8 +206,36 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const cancellationRef = useRef<boolean>(false);
   const { panOffset, isPanning, handleViewportPanStart, resetPan } = useViewportPan({
     viewportRef: previewViewportRef,
-    disabled: cropMode,
+    disabled: cropMode || activeTab === 'annotate',
   });
+
+  // ── Fabric Canvas Overlay (Edit Image: Text, Shapes, Uploaded Overlays) ──
+  const [canvasTool, setCanvasTool] = useState<PdfCanvasTool>('select');
+  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const [canvasObjects, setCanvasObjects] = useState<PdfCanvasObjectSummary[]>([]);
+  const [, setAnnotationHistoryTick] = useState(0);
+  const [annotationDefaults, setAnnotationDefaults] = useState<PdfStyleDefaults>({
+    strokeColor: '#ff4d2e',
+    fillColor: 'transparent',
+    strokeWidth: 3,
+    opacity: 1,
+    fontSize: 28,
+    textColor: '#ffffff',
+    fontFamily: 'Helvetica',
+    textAlign: 'left',
+    lineHeight: 1.2,
+    letterSpacing: 0,
+    isBold: false,
+    isItalic: false,
+    isUnderline: false,
+    isStrikethrough: false,
+    redactStyle: 'blackout',
+    redactText: '',
+  });
+  const fabricLayerRef = useRef<FabricPdfLayerHandle>(null);
+  const overlayImageInputRef = useRef<HTMLInputElement>(null);
+  const annotationStatesRef = useRef<Record<string, FabricSerializedState | null>>({});
+  const [imageDisplaySize, setImageDisplaySize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
   useEffect(() => {
     setActiveTab(normalizeImageTab(initialTab));
@@ -218,6 +254,24 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     saveSetting('compactor_image_remove_metadata', removeMetadata);
   }, [compressionPreset, removeMetadata]);
 
+  const pendingZoomAnchorRef = useRef<{
+    cursorX: number;
+    cursorY: number;
+    clientX: number;
+    clientY: number;
+    ratio: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    const viewport = previewViewportRef.current;
+    if (!anchor || !viewport) return;
+    pendingZoomAnchorRef.current = null;
+    const rect = viewport.getBoundingClientRect();
+    viewport.scrollLeft = anchor.cursorX * anchor.ratio - (anchor.clientX - rect.left);
+    viewport.scrollTop = anchor.cursorY * anchor.ratio - (anchor.clientY - rect.top);
+  }, [imageZoom]);
+
   useEffect(() => {
     const viewport = previewViewportRef.current;
     if (!viewport) return;
@@ -227,15 +281,19 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       const rect = viewport.getBoundingClientRect();
       const cursorX = event.clientX - rect.left + viewport.scrollLeft;
       const cursorY = event.clientY - rect.top + viewport.scrollTop;
-      const direction = event.deltaY < 0 ? 1 : -1;
+      const stepDelta = Math.abs(event.deltaY) >= 40
+        ? Math.sign(-event.deltaY) * 15
+        : Math.round(-event.deltaY * 0.28) || (event.deltaY < 0 ? 5 : -5);
       setImageZoom(current => {
-        const next = Math.max(10, Math.min(1600, current + direction * 15));
+        const next = Math.max(10, Math.min(1600, current + stepDelta));
         if (next === current) return current;
-        const ratio = next / current;
-        requestAnimationFrame(() => {
-          viewport.scrollLeft = cursorX * ratio - (event.clientX - rect.left);
-          viewport.scrollTop = cursorY * ratio - (event.clientY - rect.top);
-        });
+        pendingZoomAnchorRef.current = {
+          cursorX,
+          cursorY,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          ratio: next / current,
+        };
         return next;
       });
     };
@@ -377,6 +435,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         left: img.offsetLeft,
         top: img.offsetTop,
       });
+      setImageDisplaySize({
+        width: img.clientWidth,
+        height: img.clientHeight,
+      });
     }
   };
 
@@ -384,6 +446,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     window.addEventListener('resize', measureImage);
     return () => window.removeEventListener('resize', measureImage);
   }, []);
+
+  useEffect(() => {
+    const img = imageRef.current;
+    if (!img || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => measureImage());
+    ro.observe(img);
+    return () => ro.disconnect();
+  }, [activeIndex, activeTab, files.length]);
 
   useEffect(() => {
     setTimeout(measureImage, 150);
@@ -447,7 +517,16 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     }
   };
 
+  const persistCurrentAnnotationState = () => {
+    if (activeIndex === null || !files[activeIndex] || !fabricLayerRef.current) return;
+    const key = getQueueFileKey(files[activeIndex]);
+    annotationStatesRef.current[key] = fabricLayerRef.current.exportState();
+  };
+
   const selectActiveFile = (index: number) => {
+    persistCurrentAnnotationState();
+    setSelectedObjectId(null);
+    setCanvasObjects([]);
     setActiveIndex(index);
     const s = fileSettingsList[index];
     if (!s) return;
@@ -523,17 +602,26 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   };
 
   const removeFile = (index: number) => {
+    const fileToRemove = files[index];
+    if (fileToRemove) {
+      delete annotationStatesRef.current[getQueueFileKey(fileToRemove)];
+    }
     const urlToRemove = previewUrls[index];
     if (urlToRemove) URL.revokeObjectURL(urlToRemove);
     setPreviewUrls(prev => prev.filter((_, i) => i !== index));
     setFiles(prev => prev.filter((_, i) => i !== index));
     setFileSettingsList(prev => prev.filter((_, i) => i !== index));
-    if (activeIndex === index) setActiveIndex(files.length > 1 ? Math.min(index, files.length - 2) : null);
+    if (activeIndex === index) {
+      setSelectedObjectId(null);
+      setCanvasObjects([]);
+      setActiveIndex(files.length > 1 ? Math.min(index, files.length - 2) : null);
+    }
     else if (activeIndex !== null && activeIndex > index) setActiveIndex(activeIndex - 1);
   };
 
   const reorderQueue = (from: number, to: number) => {
     if (from === to || from < 0 || to < 0 || from >= files.length || to >= files.length) return;
+    persistCurrentAnnotationState();
     setFiles(items => moveQueueItem(items, from, to));
     setPreviewUrls(items => moveQueueItem(items, from, to));
     setFileSettingsList(items => moveQueueItem(items, from, to));
@@ -542,6 +630,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
   const clearQueue = () => {
     previewUrls.forEach(u => URL.revokeObjectURL(u));
+    annotationStatesRef.current = {};
+    setSelectedObjectId(null);
+    setCanvasObjects([]);
+    setCanvasTool('select');
     setPreviewUrls([]);
     setFiles([]); setFileSettingsList([]); setActiveIndex(null); replaceResults([]);
     setFailedFileIndexes([]); setSameForAll(true);
@@ -554,29 +646,244 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     setCropApplied(false); setImageZoom(80); resetPan();
   };
 
+  const selectedAnnotationObject = canvasObjects.find(obj => obj.id === selectedObjectId) ?? null;
+
+  const updateAnnotationProp = (updates: Partial<PdfCanvasObjectSummary> & Partial<PdfStyleDefaults>) => {
+    setAnnotationDefaults(prev => ({ ...prev, ...updates }));
+    if (selectedObjectId && fabricLayerRef.current) {
+      fabricLayerRef.current.updateById(selectedObjectId, updates);
+    }
+  };
+
+  const handleAddAnnotationText = () => {
+    setCanvasTool('select');
+    fabricLayerRef.current?.addTextbox(annotationDefaults);
+  };
+
+  const handleOverlayImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    if (picked) {
+      setCanvasTool('select');
+      await fabricLayerRef.current?.addImageFile(picked);
+    }
+    e.target.value = '';
+  };
+
+  const buildAnnotatedImageFile = async (sourceFile: File, index: number): Promise<File> => {
+    const key = getQueueFileKey(sourceFile);
+    const liveState = index === activeIndex ? fabricLayerRef.current?.exportState() ?? null : null;
+    const savedState = liveState ?? annotationStatesRef.current[key] ?? null;
+    if (!savedState) return sourceFile;
+
+    try {
+      const img = await loadImage(sourceFile);
+      const targetW = img.naturalWidth || origWidth || savedState.width;
+      const targetH = img.naturalHeight || origHeight || savedState.height;
+      const overlayCanvas =
+        index === activeIndex && fabricLayerRef.current
+          ? fabricLayerRef.current.exportToCanvas(Math.max(targetW / savedState.width, targetH / savedState.height))
+          : await renderFabricStateToCanvas(savedState, targetW, targetH);
+
+      if (!overlayCanvas) return sourceFile;
+
+      const composite = document.createElement('canvas');
+      composite.width = targetW;
+      composite.height = targetH;
+      const ctx = composite.getContext('2d');
+      if (!ctx) {
+        composite.width = 0;
+        composite.height = 0;
+        overlayCanvas.width = 0;
+        overlayCanvas.height = 0;
+        return sourceFile;
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      ctx.drawImage(overlayCanvas, 0, 0, targetW, targetH);
+      overlayCanvas.width = 0;
+      overlayCanvas.height = 0;
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        if (typeof composite.toBlob !== 'function') {
+          resolve(null);
+          return;
+        }
+        const timer = window.setTimeout(() => resolve(null), 1500);
+        try {
+          composite.toBlob((b) => {
+            window.clearTimeout(timer);
+            resolve(b);
+          }, 'image/png');
+        } catch {
+          window.clearTimeout(timer);
+          resolve(null);
+        }
+      });
+      composite.width = 0;
+      composite.height = 0;
+      if (!blob) return sourceFile;
+      return new File([blob], sourceFile.name, { type: sourceFile.type || 'image/png' });
+    } catch {
+      return sourceFile;
+    }
+  };
+
   const startBatchCompression = async (retryIndexes?: number[]) => {
     if (files.length === 0) return;
     const indexes = retryIndexes ?? files.map((_, index) => index);
     setProcessing(true);
+    setCurrentFileIndex(0);
+    setProgress(12);
     if (!retryIndexes) replaceResults([]);
 
     cancellationRef.current = false;
     const resultSlots = new Array<ImageProcessResult | undefined>(indexes.length);
     const failedIndexes: number[] = [];
 
+    const resolveSettings = (i: number) =>
+      fileSettingsList[i] || {
+        quality, format, maxWidth, maxHeight, compressMethod, targetSize, targetUnit,
+        aspectRatioLocked, origWidth, origHeight, rotation, flipH, flipV, cropAspect,
+        grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
+        watermarkText: '', watermarkPosition: 'center' as const, watermarkOpacity: 0.4,
+        watermarkFontSize: 48, watermarkColor: '#ffffff',
+        scanEnhanceMode: 'smart-contrast' as const,
+      };
+
+    persistCurrentAnnotationState();
+    const preparedFiles = await Promise.all(
+      indexes.map((origIdx) => buildAnnotatedImageFile(files[origIdx], origIdx)),
+    );
+
+    // On Tauri Desktop, route eligible batches through native Rayon multi-core Rust pipeline
+    const fallbackPositions: number[] = [];
+    const { isTauriDesktop, processImageBatchWithDesktop } = await import('../../utils/desktopBridge');
+    if (isTauriDesktop() && indexes.length > 1) {
+      const batchEligible: Array<{
+        position: number;
+        file: File;
+        options: import('../../utils/desktopBridge').DesktopImageOptions;
+        targetMime: string;
+        hasVisualTransform: boolean;
+      }> = [];
+
+      for (let position = 0; position < indexes.length; position++) {
+        const file = preparedFiles[position];
+        const s = resolveSettings(indexes[position]);
+        const parsedFormat = s.format === 'preserve' || s.format === 'original' ? file.type : s.format;
+        const targetMime = ['image/jpeg', 'image/png', 'image/webp'].includes(parsedFormat) ? parsedFormat : 'image/jpeg';
+        const lowerName = file.name.toLowerCase();
+        const isEligible =
+          s.compressMethod !== 'target' &&
+          (targetMime === 'image/jpeg' || targetMime === 'image/png') &&
+          !s.blurRegions?.length &&
+          !(s.cropAspect && s.cropAspect !== 'none') &&
+          Boolean(file.type) &&
+          !lowerName.endsWith('.heic') &&
+          !lowerName.endsWith('.heif');
+
+        if (!isEligible) {
+          fallbackPositions.push(position);
+          continue;
+        }
+
+        const q = Math.max(1, Math.min(100, Math.round(s.quality)));
+        const hasVisualTransform =
+          Boolean(s.rotation && s.rotation % 360 !== 0) ||
+          Boolean(s.flipH) ||
+          Boolean(s.flipV) ||
+          Boolean(s.cropApplied) ||
+          Boolean(s.grayscale) ||
+          Boolean(s.dpi) ||
+          Boolean(s.maxWidth) ||
+          Boolean(s.maxHeight) ||
+          targetMime !== file.type;
+
+        batchEligible.push({
+          position,
+          file,
+          targetMime,
+          hasVisualTransform,
+          options: {
+            quality: q,
+            maxWidth: s.maxWidth ? parseInt(s.maxWidth, 10) : undefined,
+            maxHeight: s.maxHeight ? parseInt(s.maxHeight, 10) : undefined,
+            rotation: s.rotation,
+            flipH: s.flipH,
+            flipV: s.flipV,
+            grayscale: s.grayscale,
+            dpi: s.compressMethod === 'dpi' ? (s.dpi > 0 ? s.dpi : undefined) : undefined,
+            downsampleByDpi: s.compressMethod === 'dpi',
+            format: targetMime,
+            cropLeftPct: s.cropApplied ? s.cropLeftPct : undefined,
+            cropTopPct: s.cropApplied ? s.cropTopPct : undefined,
+            cropWidthPct: s.cropApplied ? s.cropWidthPct : undefined,
+            cropHeightPct: s.cropApplied ? s.cropHeightPct : undefined,
+          },
+        });
+      }
+
+      // Chunk Rayon IPC payloads cleanly around ~40 MB so RAM stays low while all CPU cores stay busy
+      let completedCount = 0;
+      const MAX_BATCH_BYTES = 40 * 1024 * 1024;
+      let cursor = 0;
+      while (cursor < batchEligible.length && !cancellationRef.current) {
+        const group: typeof batchEligible = [];
+        let groupBytes = 0;
+        while (cursor < batchEligible.length) {
+          const candidate = batchEligible[cursor];
+          if (group.length > 0 && groupBytes + candidate.file.size > MAX_BATCH_BYTES) break;
+          group.push(candidate);
+          groupBytes += candidate.file.size;
+          cursor += 1;
+        }
+
+        const payload = await Promise.all(
+          group.map(async (item) => ({
+            bytes: new Uint8Array(await item.file.arrayBuffer()),
+            options: item.options,
+          })),
+        );
+        const batchRes = await processImageBatchWithDesktop(payload);
+        if (!batchRes || batchRes.length !== group.length) {
+          group.forEach((item) => fallbackPositions.push(item.position));
+          continue;
+        }
+        group.forEach((item, gIdx) => {
+          const out = batchRes[gIdx];
+          if (out && out.bytes.byteLength > 0 && (out.bytes.byteLength < item.file.size || item.hasVisualTransform)) {
+            const mime = out.mime || item.targetMime;
+            const blob = new Blob([new Uint8Array(out.bytes)], { type: mime });
+            const ext = mime.split('/')[1] || 'jpg';
+            const base = item.file.name.includes('.') ? item.file.name.substring(0, item.file.name.lastIndexOf('.')) : item.file.name;
+            resultSlots[item.position] = {
+              blob,
+              url: URL.createObjectURL(blob),
+              name: `${base}_optimized.${ext}`,
+              originalSize: item.file.size,
+              newSize: blob.size,
+              width: out.width,
+              height: out.height,
+            };
+            onUploadSuccess();
+          } else {
+            fallbackPositions.push(item.position);
+          }
+          completedCount += 1;
+          setProgress((completedCount / indexes.length) * 100);
+        });
+      }
+    } else {
+      for (let p = 0; p < indexes.length; p++) fallbackPositions.push(p);
+    }
+
+    const baseCompleted = indexes.length - fallbackPositions.length;
     await runParallelPool(
-      indexes,
-      async (i, position) => {
+      fallbackPositions,
+      async (position) => {
+        const i = indexes[position];
         setCurrentFileIndex(i);
-        const file = files[i];
-        const s = fileSettingsList[i] || {
-          quality, format, maxWidth, maxHeight, compressMethod, targetSize, targetUnit,
-          aspectRatioLocked, origWidth, origHeight, rotation, flipH, flipV, cropAspect,
-          grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
-          watermarkText: '', watermarkPosition: 'center' as const, watermarkOpacity: 0.4,
-          watermarkFontSize: 48, watermarkColor: '#ffffff',
-          scanEnhanceMode: 'smart-contrast' as const,
-        };
+        const file = preparedFiles[position];
+        const s = resolveSettings(i);
 
         const parsedFormat = s.format === 'preserve' || s.format === 'original' ? file.type : s.format;
         const sizeVal = parseFloat(s.targetSize);
@@ -603,17 +910,18 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         return result;
       },
       {
-        concurrency: getOptimalConcurrency(4, true),
+        concurrency: getOptimalConcurrency(16, true),
         shouldCancel: () => cancellationRef.current,
-        onItemComplete: (position, itemResult) => {
+        onItemComplete: (fallbackIdx, itemResult) => {
           if (itemResult.status === 'rejected') {
+            const position = fallbackPositions[fallbackIdx];
             const origIdx = indexes[position];
             failedIndexes.push(origIdx);
             console.error(`Failed: ${files[origIdx]?.name}`, itemResult.reason);
           }
         },
-        onProgress: ({ completed, total }) => {
-          setProgress((completed / total) * 100);
+        onProgress: ({ completed }) => {
+          setProgress(((baseCompleted + completed) / indexes.length) * 100);
         },
       },
     );
@@ -629,14 +937,19 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const startBatchWatermark = async () => {
     if (files.length === 0) return;
     setProcessing(true);
+    setCurrentFileIndex(0);
+    setProgress(12);
     replaceResults([]);
 
     cancellationRef.current = false;
     const resultSlots = new Array<ImageProcessResult | undefined>(files.length);
     const failedIndexes: number[] = [];
 
+    persistCurrentAnnotationState();
+    const preparedFiles = await Promise.all(files.map((f, i) => buildAnnotatedImageFile(f, i)));
+
     await runParallelPool(
-      files,
+      preparedFiles,
       async (file, i) => {
         setCurrentFileIndex(i);
         const s = fileSettingsList[i];
@@ -653,7 +966,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         return result;
       },
       {
-        concurrency: getOptimalConcurrency(4, true),
+        concurrency: getOptimalConcurrency(16, true),
         shouldCancel: () => cancellationRef.current,
         onItemComplete: (i, itemResult) => {
           if (itemResult.status === 'rejected') {
@@ -680,12 +993,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     setProcessing(true);
     replaceResults([]);
    
+    persistCurrentAnnotationState();
     cancellationRef.current = false;
     const { imagesToPdf } = await import('../../utils/pdf');
     try {
       setCurrentFileIndex(0);
       setProgress(20);
-      const blob = await imagesToPdf(files, {
+      const preparedFiles = await Promise.all(files.map((f, i) => buildAnnotatedImageFile(f, i)));
+      const blob = await imagesToPdf(preparedFiles, {
         pageSize: pdfPageSize,
         orientation: pdfOrientation,
         margin: pdfMargin,
@@ -717,6 +1032,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const startBatchScanEnhance = async () => {
     if (files.length === 0) return;
     setProcessing(true);
+    setCurrentFileIndex(0);
+    setProgress(12);
     replaceResults([]);
 
     cancellationRef.current = false;
@@ -725,8 +1042,11 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
     const { enhanceScanImage } = await import('../../utils/imageCleanup');
 
+    persistCurrentAnnotationState();
+    const preparedFiles = await Promise.all(files.map((f, i) => buildAnnotatedImageFile(f, i)));
+
     await runParallelPool(
-      files,
+      preparedFiles,
       async (file, i) => {
         setCurrentFileIndex(i);
         const s = fileSettingsList[i];
@@ -740,7 +1060,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         return result;
       },
       {
-        concurrency: getOptimalConcurrency(4, true),
+        concurrency: getOptimalConcurrency(16, true),
         shouldCancel: () => cancellationRef.current,
         onItemComplete: (i, itemResult) => {
           if (itemResult.status === 'rejected') {
@@ -781,20 +1101,23 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     else startBatchCompression();
   };
 
+  const shortcutHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  shortcutHandlerRef.current = (event: KeyboardEvent) => {
+    if (isEditableShortcutTarget(event.target)) return;
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && files.length > 0 && !processing) {
+      event.preventDefault();
+      handlePrimaryAction();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && results.length > 0) {
+      event.preventDefault();
+      downloadAll(results);
+    }
+  };
+
   useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (isEditableShortcutTarget(event.target)) return;
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && files.length > 0 && !processing) {
-        event.preventDefault();
-        handlePrimaryAction();
-      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && results.length > 0) {
-        event.preventDefault();
-        downloadAll(results);
-      }
-    };
-    window.addEventListener('keydown', handleShortcut);
-    return () => window.removeEventListener('keydown', handleShortcut);
-  });
+    const onKeyDown = (event: KeyboardEvent) => shortcutHandlerRef.current(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // ── Active image info ──────────────────────────────────────────────────────
   const activeFile = activeIndex !== null ? files[activeIndex] : null;
@@ -822,6 +1145,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   ].filter(Boolean).join(' ');
 
 
+
+  const naturalW = activeSettings?.origWidth || origWidth || imageDisplaySize.width || 640;
+  const naturalH = activeSettings?.origHeight || origHeight || imageDisplaySize.height || 480;
+  const fabricBaseScale = Math.min(1, 760 / Math.max(1, naturalW, naturalH));
+  const fabricLogicalW = Math.max(1, Math.round(naturalW * fabricBaseScale));
+  const fabricLogicalH = Math.max(1, Math.round(naturalH * fabricBaseScale));
+  const fabricScaleX = imageDisplaySize.width > 0 ? imageDisplaySize.width / fabricLogicalW : 1;
+  const fabricScaleY = imageDisplaySize.height > 0 ? imageDisplaySize.height / fabricLogicalH : 1;
 
   // ── RENDER ─────────────────────────────────────────────────────────────────
   return (
@@ -891,10 +1222,16 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
               onGoHome();
             }
           }}
-          onUndo={() => updateSetting('rotation', (rotation + 270) % 360)}
-          onRedo={() => updateSetting('rotation', (rotation + 90) % 360)}
-          canUndo={files.length > 0 && !processing && results.length === 0}
-          canRedo={files.length > 0 && !processing && results.length === 0}
+          onUndo={() => {
+            if (activeTab === 'annotate') void fabricLayerRef.current?.undo();
+            else updateSetting('rotation', (rotation + 270) % 360);
+          }}
+          onRedo={() => {
+            if (activeTab === 'annotate') void fabricLayerRef.current?.redo();
+            else updateSetting('rotation', (rotation + 90) % 360);
+          }}
+          canUndo={activeTab === 'annotate' ? Boolean(fabricLayerRef.current?.canUndo()) : files.length > 0 && !processing && results.length === 0}
+          canRedo={activeTab === 'annotate' ? Boolean(fabricLayerRef.current?.canRedo()) : files.length > 0 && !processing && results.length === 0}
           modeSwitcher={!processing && results.length === 0 ? (
             <ToolModeSwitcher
               label="Image tools"
@@ -943,6 +1280,24 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 setPdfPageSize={setPdfPageSize}
                 pdfMargin={pdfMargin}
                 setPdfMargin={setPdfMargin}
+                canvasTool={canvasTool}
+                setCanvasTool={setCanvasTool}
+                annotationDefaults={annotationDefaults}
+                updateAnnotationProp={updateAnnotationProp}
+                selectedObject={selectedAnnotationObject}
+                canvasObjectCount={canvasObjects.length}
+                onAddText={handleAddAnnotationText}
+                onRequestOverlayImage={() => overlayImageInputRef.current?.click()}
+                onToggleList={(listStyle) => {
+                  if (selectedObjectId) fabricLayerRef.current?.toggleListFormat(selectedObjectId, listStyle);
+                }}
+                onMoveSelectedLayer={(dir) => {
+                  if (selectedObjectId) fabricLayerRef.current?.moveLayer(selectedObjectId, dir);
+                }}
+                onDeleteSelectedObject={() => {
+                  if (selectedObjectId) fabricLayerRef.current?.deleteById(selectedObjectId);
+                }}
+                onClearAllAnnotations={() => fabricLayerRef.current?.clearAll()}
               />
             ),
           })) : undefined}
@@ -950,6 +1305,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           onRibbonTabChange={(id) => {
             setActiveTab(id as TabId);
             if (id !== 'transform') setCropMode(false);
+            if (id !== 'annotate') setCanvasTool('select');
           }}
         >
         <div className={`image-workbench image-workbench--ribbon ${results.length > 0 && !processing ? 'is-results' : ''}`}>
@@ -961,6 +1317,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             {files.length > 0 && results.length === 0 && (
           <>
             <input ref={addMoreRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { handleFilesSelected(Array.from(e.target.files || [])); e.target.value = ''; }} />
+            <input ref={overlayImageInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/svg+xml" aria-label="Insert overlay image" onChange={(e) => void handleOverlayImagePicked(e)} />
 
             {/* Image preview and bottom horizontal queue strip */}
             <div className="image-editor-stage image-editor-stage--ribbon relative">
@@ -969,9 +1326,9 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
               ref={previewViewportRef}
               onMouseDown={handleViewportPanStart}
               onDoubleClick={() => {
-                if (!cropMode) resetPan();
+                if (!cropMode && activeTab !== 'annotate') resetPan();
               }}
-              className={`image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative ${cropMode ? '' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+              className={`image-preview-viewport workbench-scroll-region flex-1 bg-[var(--bg-color)] relative ${cropMode || activeTab === 'annotate' ? 'cursor-default' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
             >
                {activeIndex !== null && previewUrls[activeIndex] ? (
                 <div
@@ -986,7 +1343,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                     }
                   >
                     <div className="image-preview-zoom-layer" style={{ zoom: `${imageZoom}%` }}>
-                    <div className="image-preview-image-frame relative inline-flex">
+                    <div
+                      className="image-preview-image-frame relative inline-flex"
+                      style={!cropMode && activeTab !== 'image-to-pdf' ? { transform: previewTransform || undefined } : undefined}
+                    >
                     {activeTab === 'image-to-pdf' ? (
                       <DocumentFilterPreview
                         key={activeIndex}
@@ -1001,7 +1361,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           src={previewUrls[activeIndex]}
                           dotSize={activeSettings?.halftoneDotSize ?? 10}
                           invert={activeSettings?.halftoneInvert ?? false}
-                          transform={previewTransform}
+                          transform={cropMode ? previewTransform : undefined}
                           clipPath={cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined}
                           onLoad={measureImage}
                         />
@@ -1011,10 +1371,11 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           ref={imageRef}
                           src={previewUrls[activeIndex]}
                           alt={activeFile?.name ?? 'Preview'}
-                          className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none transition-all duration-300"
+                          decoding="async"
+                          className="max-w-full max-h-[calc(100vh-14rem)] object-contain rounded-lg shadow-2xl select-none"
                           style={{
                             filter: previewFilter || 'none',
-                            transform: previewTransform || undefined,
+                            transform: cropMode ? (previewTransform || undefined) : undefined,
                             clipPath: cropApplied ? `inset(${cropTopPct}% ${100 - cropLeftPct - cropWidthPct}% ${100 - cropTopPct - cropHeightPct}% ${cropLeftPct}%)` : undefined,
                           }}
                           draggable={false}
@@ -1054,6 +1415,48 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
                       return previewMedia;
                     })()}
+
+                    {/* Interactive Fabric Annotation Canvas Overlay (Text, Uploaded Images, Shapes) */}
+                    {activeTab !== 'image-to-pdf' && !cropMode && activeFile && (
+                      <div
+                        className={`absolute top-0 left-0 ${activeTab === 'annotate' ? 'pointer-events-auto' : 'pointer-events-none'}`}
+                        style={{
+                          width: fabricLogicalW,
+                          height: fabricLogicalH,
+                          transform: `scale(${fabricScaleX}, ${fabricScaleY})`,
+                          transformOrigin: 'top left',
+                          zIndex: 18,
+                        }}
+                      >
+                        <FabricPdfLayer
+                          key={getQueueFileKey(activeFile)}
+                          ref={fabricLayerRef}
+                          pageIndex={activeIndex ?? 0}
+                          width={fabricLogicalW}
+                          height={fabricLogicalH}
+                          initialState={annotationStatesRef.current[getQueueFileKey(activeFile)] ?? null}
+                          activeTool={activeTab === 'annotate' ? canvasTool : 'copy-text'}
+                          defaults={annotationDefaults}
+                          onToolComplete={() => setCanvasTool('select')}
+                          onPageActivated={() => undefined}
+                          onObjectsChanged={(_idx, list) => {
+                            setCanvasObjects(list);
+                            if (activeIndex !== null && files[activeIndex]) {
+                              annotationStatesRef.current[getQueueFileKey(files[activeIndex])] =
+                                fabricLayerRef.current?.exportState() ?? null;
+                            }
+                          }}
+                          onSelectionChanged={(_idx, id) => setSelectedObjectId(id)}
+                          onHistoryChanged={() => {
+                            setAnnotationHistoryTick(t => t + 1);
+                            if (activeIndex !== null && files[activeIndex]) {
+                              annotationStatesRef.current[getQueueFileKey(files[activeIndex])] =
+                                fabricLayerRef.current?.exportState() ?? null;
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
 
                     {/* Live privacy & face blur region preview overlays */}
                     {activeSettings?.blurRegions && activeSettings.blurRegions.length > 0 && activeSettings.blurRegions.map((region, idx) => (

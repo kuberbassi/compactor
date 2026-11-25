@@ -19,6 +19,10 @@ import {
   writeJpegMetadata,
   stripJpegMetadata,
 } from './imageMetadata';
+import {
+  writePngMetadata,
+  stripPngMetadata,
+} from './pngMetadata';
 
 let metadataJobSequence = 0;
 const createJobName = (prefix: string, ext: string) => {
@@ -36,16 +40,21 @@ const safeDelete = async (ffmpeg: any, name: string) => {
  */
 export const readAnyMetadata = async (
   file: File,
-  onLog: (msg: string) => void = () => {}
+  onLog: (msg: string) => void = () => {},
+  onProgress: (percent: number) => void = () => {},
 ): Promise<MetadataReadResult> => {
   const category = getMetadataFormatCategory(file);
   const capabilities = getCapabilitiesForFile(file.name);
   const containerFormat = getFormatKey(file.name);
 
+  onProgress(12);
+
   // If it's an image file handled by exifr
   if (category === 'image' && capabilities.readEngine === 'exifr') {
     onLog('Reading image metadata client-side via exifr...');
+    onProgress(42);
     const { entries, friendlyValues } = await readImageMetadata(file);
+    onProgress(100);
     return {
       formatCategory: 'image',
       containerFormat,
@@ -61,8 +70,11 @@ export const readAnyMetadata = async (
   // Audio / Video media probed via FFmpeg (using bounded header slicing for multi-GB files)
   if (capabilities.readEngine === 'ffmpeg') {
     onLog(file.size > 64 * 1024 * 1024 ? 'Probing large media headers without loading payload...' : 'Initializing media container probe...');
+    onProgress(20);
     const { bytes: probeBytes, isBoundedSlice } = await extractBoundedMediaProbeBytes(file, containerFormat);
+    onProgress(40);
     const ffmpeg = await getFFmpeg(onLog);
+    onProgress(60);
     const inputExt = containerFormat || 'mp3';
     const inputName = createJobName('meta_probe_in', inputExt);
     const coverName = createJobName('meta_cover_extract', 'jpg');
@@ -84,6 +96,7 @@ export const readAnyMetadata = async (
       }
 
       const rawTags = parseAllFFmpegTags(accumulatedLogs);
+      onProgress(80);
       const { entries, friendlyValues } = buildMediaTagEntries(
         rawTags,
         containerFormat,
@@ -97,6 +110,7 @@ export const readAnyMetadata = async (
       if (capabilities.canEditCoverArt && !isBoundedSlice) {
         try {
           onLog('Inspecting file for embedded album artwork...');
+          onProgress(90);
           const exitCode = await ffmpeg.exec([
             '-i',
             inputName,
@@ -123,6 +137,7 @@ export const readAnyMetadata = async (
         }
       }
 
+      onProgress(100);
       return {
         formatCategory: category,
         containerFormat,
@@ -141,6 +156,7 @@ export const readAnyMetadata = async (
     }
   }
 
+  onProgress(100);
   // Fallback for unsupported formats
   return {
     formatCategory: 'unsupported',
@@ -175,6 +191,12 @@ export const writeAnyMetadata = async (
   if (capabilities.writeEngine === 'piexif') {
     onLog('Writing JPEG EXIF metadata losslessly...');
     return await writeJpegMetadata(file, updates);
+  }
+
+  // PNG via lossless chunk framing + CRC-32 recalculation
+  if (capabilities.writeEngine === 'png') {
+    onLog('Writing PNG metadata chunks losslessly...');
+    return await writePngMetadata(file, updates);
   }
 
   // Audio / Video via FFmpeg (desktop chunked native pipeline for multi-GB support, WASM fallback)
@@ -321,6 +343,12 @@ export const stripAnyMetadata = async (
   if (capabilities.writeEngine === 'piexif') {
     onLog('Losslessly stripping EXIF/GPS metadata from JPEG...');
     return await stripJpegMetadata(file);
+  }
+
+  // PNG via lossless chunk filtering + CRC-32 recalculation
+  if (capabilities.writeEngine === 'png') {
+    onLog('Losslessly stripping PNG metadata chunks...');
+    return await stripPngMetadata(file);
   }
 
   // Audio / Video via FFmpeg (desktop chunked native pipeline for multi-GB support, WASM fallback)

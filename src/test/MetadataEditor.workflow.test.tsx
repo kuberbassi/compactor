@@ -31,29 +31,29 @@ describe('MetadataEditor Component Workflow', () => {
   });
 
   it('handles read-only format correctly, disabling save and explaining write limitations', async () => {
-    const pngFile = new File(['fake-png-data'], 'test.png', { type: 'image/png' });
+    const webpFile = new File(['fake-webp-data'], 'test.webp', { type: 'image/webp' });
 
     vi.mocked(metadataUtils.readAnyMetadata).mockResolvedValueOnce({
       formatCategory: 'image',
-      containerFormat: 'png',
+      containerFormat: 'webp',
       entries: [
         {
           id: 'chunk:Title',
           rawKey: 'Title',
           label: 'Title',
-          value: 'PNG Test Title',
+          value: 'WebP Test Title',
           source: 'chunk',
           isEditable: false,
-          readOnlyReason: 'PNG format metadata is read-only client-side',
-          group: 'PNG CHUNKS',
+          readOnlyReason: 'WEBP format metadata is read-only client-side',
+          group: 'WEBP CHUNKS',
         },
       ],
       friendlyValues: {
-        imageDescription: 'PNG Test Title',
+        imageDescription: 'WebP Test Title',
       },
       coverUrl: null,
       coverBlob: null,
-      capabilities: metadataUtils.FORMAT_CAPABILITY_REGISTRY.png,
+      capabilities: metadataUtils.FORMAT_CAPABILITY_REGISTRY.webp,
       hasMetadata: true,
     });
 
@@ -61,7 +61,7 @@ describe('MetadataEditor Component Workflow', () => {
 
     // Select file
     const uploaderInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    fireEvent.change(uploaderInput, { target: { files: [pngFile] } });
+    fireEvent.change(uploaderInput, { target: { files: [webpFile] } });
 
     await waitFor(() => {
       expect(screen.getAllByText('Read-Only Format').length).toBeGreaterThan(0);
@@ -73,7 +73,7 @@ describe('MetadataEditor Component Workflow', () => {
     expect(screen.getByText(/Save disabled \(read-only format\)/i)).toBeInTheDocument();
 
     // Check read-only badge and notice
-    expect(screen.getByText(/PNG metadata modification is not safely supported client-side/i)).toBeInTheDocument();
+    expect(screen.getByText(/WebP metadata writing is not safely supported client-side/i)).toBeInTheDocument();
   });
 
   it('allows editing an editable format and disables Save when there are no changes', async () => {
@@ -429,5 +429,54 @@ describe('MetadataEditor Component Workflow', () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue('Big Recording')).toBeInTheDocument();
     });
+  });
+
+  it('opens a 1:1 square crop modal when uploading cover art and applies confirmed cover image', async () => {
+    const mp3File = new File(['fake-mp3-data'], 'track.mp3', { type: 'audio/mpeg' });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:cover-url');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    vi.mocked(metadataUtils.readAnyMetadata).mockResolvedValueOnce({
+      formatCategory: 'audio',
+      containerFormat: 'mp3',
+      entries: [],
+      friendlyValues: { title: 'Track 1' },
+      coverUrl: null,
+      coverBlob: null,
+      capabilities: metadataUtils.FORMAT_CAPABILITY_REGISTRY.mp3,
+      hasMetadata: true,
+    });
+
+    render(<MetadataEditor onGoHome={() => {}} onUploadSuccess={() => {}} />);
+
+    const uploaderInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(uploaderInput, { target: { files: [mp3File] } });
+    await screen.findByDisplayValue('Track 1');
+
+    const coverInput = screen.getByLabelText('Upload cover art image') as HTMLInputElement;
+    const coverFile = new File(['cover'], 'album.png', { type: 'image/png' });
+    fireEvent.change(coverInput, { target: { files: [coverFile] } });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Crop cover artwork to square' });
+    expect(dialog).toBeVisible();
+    expect(dialog.textContent).toContain('CROP COVER ART (1:1 SQUARE)');
+
+    // Landscape 1920x1080 artwork load should keep the 1:1 crop box strictly inside image bounds
+    const cropImg = screen.getByAltText('Crop uploaded cover art') as HTMLImageElement;
+    Object.defineProperty(cropImg, 'naturalWidth', { configurable: true, value: 1920 });
+    Object.defineProperty(cropImg, 'naturalHeight', { configurable: true, value: 1080 });
+    fireEvent.load(cropImg);
+    const cropSelection = dialog.querySelector('.ReactCrop__crop-selection') as HTMLElement | null;
+    if (cropSelection) {
+      expect(parseFloat(cropSelection.style.height)).toBeLessThanOrEqual(100);
+      expect(parseFloat(cropSelection.style.width)).toBeLessThan(60);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Crop' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Crop cover artwork to square' })).not.toBeInTheDocument();
+    });
+    expect(await screen.findByAltText('New cover')).toBeVisible();
+    expect(screen.getByRole('button', { name: /Save File/i })).toBeEnabled();
   });
 });

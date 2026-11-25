@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -13,6 +13,7 @@ function PdfPage({ pdf, number, width, scrollRoot }: { pdf: PDFDocumentProxy; nu
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(false);
   const [ratio, setRatio] = useState(1.414);
+  const [renderWidth, setRenderWidth] = useState(width);
   const [textLayerData, setTextLayerData] = useState<{ textContent: TextContent; viewport: PageViewport } | null>(null);
   const [error, setError] = useState('');
 
@@ -21,17 +22,22 @@ function PdfPage({ pdf, number, width, scrollRoot }: { pdf: PDFDocumentProxy; nu
     if (!canvas) return;
     const observer = new IntersectionObserver(
       entries => setVisible(entries.some(entry => entry.isIntersecting)),
-      { root: scrollRoot, rootMargin: '600px' },
+      { root: scrollRoot, rootMargin: '800px' },
     );
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [scrollRoot]);
 
+  // Debounce expensive PDF.js rasterization on rapid wheel zoom so CSS scales smoothly at 60fps
   useEffect(() => {
-    if (!visible) {
-      if (canvasRef.current) { canvasRef.current.width = 0; canvasRef.current.height = 0; }
-      return;
-    }
+    if (!visible) return;
+    const timer = window.setTimeout(() => setRenderWidth(width), 140);
+    return () => window.clearTimeout(timer);
+  }, [width, visible]);
+
+  // Do not wipe canvas dimensions before visibility check; keep rendered bitmap buffered in offscreen pass
+  useEffect(() => {
+    if (!visible) return;
     let cancelled = false;
     let task: ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']> | undefined;
     const render = async () => {
@@ -41,38 +47,70 @@ function PdfPage({ pdf, number, width, scrollRoot }: { pdf: PDFDocumentProxy; nu
       const nextRatio = base.height / base.width;
       setRatio(nextRatio);
 
-      const displayScale = width / base.width;
+      const displayScale = renderWidth / base.width;
       const textViewport = page.getViewport({ scale: displayScale });
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const viewport = page.getViewport({ scale: displayScale * dpr });
-      const canvas = canvasRef.current;
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      task = page.render({ canvas, viewport });
+      // High-DPI super-sampled render capped at 3.5x DPR (and 4096px max edge) for print-sharp local text
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1.5, 2) * 1.4, 3.5);
+      const maxEdgeScale = 4096 / Math.max(base.width, base.height);
+      const safeRenderScale = Math.min(displayScale * dpr, maxEdgeScale);
+      const viewport = page.getViewport({ scale: safeRenderScale });
+
+      const offscreen = document.createElement('canvas');
+      offscreen.width = Math.max(1, Math.ceil(viewport.width));
+      offscreen.height = Math.max(1, Math.ceil(viewport.height));
+      task = page.render({ canvas: offscreen, viewport });
       const [textContent] = await Promise.all([
         page.getTextContent({ includeMarkedContent: true }).catch(() => ({ items: [], styles: {}, lang: null })),
         task.promise,
       ]);
-      if (!cancelled) {
+      if (!cancelled && canvasRef.current) {
+        const target = canvasRef.current;
+        if (target.width !== offscreen.width || target.height !== offscreen.height) {
+          target.width = offscreen.width;
+          target.height = offscreen.height;
+        }
+        const ctx = target.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, target.width, target.height);
+          ctx.drawImage(offscreen, 0, 0);
+        }
+        offscreen.width = 0;
+        offscreen.height = 0;
         setTextLayerData({ textContent, viewport: textViewport });
         setError('');
+      } else {
+        offscreen.width = 0;
+        offscreen.height = 0;
       }
     };
     void render().catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : 'Could not render page'); });
     return () => { cancelled = true; task?.cancel(); };
-  }, [pdf, number, width, visible]);
+  }, [pdf, number, renderWidth, visible]);
 
   const height = Math.round(width * ratio);
+  const layerScale = renderWidth > 0 ? width / renderWidth : 1;
   return (
-    <figure className={`markdown-pdf-page ${error ? 'has-error' : ''}`} style={{ width, height }}>
-      <canvas ref={canvasRef} role="img" aria-label={`PDF page ${number}`} style={{ width, height }} />
+    <figure className={`markdown-pdf-page ${error ? 'has-error' : ''}`} style={{ width, height, position: 'relative', overflow: 'hidden' }}>
+      <canvas ref={canvasRef} role="img" aria-label={`PDF page ${number}`} style={{ width, height, display: 'block' }} />
       {textLayerData && (
-        <SelectablePdfTextLayer
-          textContent={textLayerData.textContent}
-          viewport={textLayerData.viewport}
-          interactive={true}
-          ariaLabel={`Selectable text for preview page ${number}`}
-        />
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: renderWidth,
+            height: Math.round(renderWidth * ratio),
+            transform: layerScale === 1 ? undefined : `scale(${layerScale})`,
+            transformOrigin: 'top left',
+          }}
+        >
+          <SelectablePdfTextLayer
+            textContent={textLayerData.textContent}
+            viewport={textLayerData.viewport}
+            interactive={true}
+            ariaLabel={`Selectable text for preview page ${number}`}
+          />
+        </div>
       )}
       <figcaption className={error ? '' : 'sr-only'}>{error || `Page ${number}`}</figcaption>
     </figure>
@@ -88,6 +126,13 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const suppressScrollReportRef = useRef(false);
+  const pendingZoomAnchorRef = useRef<{
+    contentX: number;
+    contentY: number;
+    pointerX: number;
+    pointerY: number;
+    ratio: number;
+  } | null>(null);
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(520);
   const [loaded, setLoaded] = useState<{
@@ -175,6 +220,15 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
     requestAnimationFrame(() => { suppressScrollReportRef.current = false; });
   }, [pageWidth, pdf, scrollProgress]);
 
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    const container = containerRef.current;
+    if (!anchor || !container) return;
+    pendingZoomAnchorRef.current = null;
+    container.scrollLeft = anchor.contentX * anchor.ratio - anchor.pointerX;
+    container.scrollTop = anchor.contentY * anchor.ratio - anchor.pointerY;
+  }, [pageWidth]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -190,12 +244,14 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
       const currentScale = zoom / 100;
       const next = nextPreviewZoom(currentScale, event.deltaY);
       if (Math.abs(next - currentScale) < 0.001) return;
-      const ratio = next / currentScale;
+      pendingZoomAnchorRef.current = {
+        contentX,
+        contentY,
+        pointerX,
+        pointerY,
+        ratio: next / currentScale,
+      };
       onZoomChange(Math.round(next * 100));
-      requestAnimationFrame(() => {
-        container.scrollLeft = contentX * ratio - pointerX;
-        container.scrollTop = contentY * ratio - pointerY;
-      });
     };
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);

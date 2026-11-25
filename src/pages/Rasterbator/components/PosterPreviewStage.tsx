@@ -201,7 +201,7 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
           >
             <div className="image-preview-zoom-layer" style={{ zoom: `${posterZoom}%` }}>
           <div
-            className="relative rounded-lg overflow-hidden border border-zinc-800 shadow-2xl bg-zinc-950 select-none flex items-center justify-center transition-all duration-300"
+            className="relative rounded-lg overflow-hidden border border-zinc-800 shadow-2xl bg-zinc-950 select-none flex items-center justify-center"
             style={{
               aspectRatio: `${imgW} / ${imgH}`,
               maxHeight: 'calc(100cqh - 3rem)',
@@ -221,7 +221,7 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
 
               {/* Active printable region & tiled grid overlay */}
               <div
-                className="absolute border-2 border-white rounded-sm pointer-events-none transition-all duration-300 z-10"
+                className="absolute border-2 border-white rounded-sm pointer-events-none z-10"
                 style={{
                   ...gridStyle,
                   boxShadow: '0 0 0 9999px rgba(4, 6, 10, 0.70)',

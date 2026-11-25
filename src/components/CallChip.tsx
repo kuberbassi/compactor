@@ -75,6 +75,7 @@ const CallChip: React.FC<CallChipProps> = ({
   const rootRef = useRef<HTMLSpanElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
+  const pctRef = useRef<HTMLSpanElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
   const mountedRef = useRef(false);
   const fraction = useRef(0);
@@ -149,6 +150,10 @@ const CallChip: React.FC<CallChipProps> = ({
     const write = (ms: number) => {
       clock.current.ms = ms;
       if (timerRef.current) timerRef.current.textContent = fmt(ms);
+      if (pctRef.current && clampedPct === null && status === 'running') {
+        const est = Math.min(95, Math.max(0, Math.round(95 * (1 - Math.exp(-(ms / Math.max(400, expectedMs)) * 2.4)))));
+        pctRef.current.textContent = `${est}%`;
+      }
     };
     if (status !== 'running') {
       if ((status === 'idle' || !clock.current.ms) && timerRef.current) timerRef.current.textContent = '—';
@@ -173,7 +178,7 @@ const CallChip: React.FC<CallChipProps> = ({
       cancelAnimationFrame(raf);
       write(performance.now() - startedAt);
     };
-  }, [status]);
+  }, [status, clampedPct, expectedMs]);
 
   useEffect(() => {
     const ms = showTimer && clock.current.ms ? Math.round(clock.current.ms) : 0;
@@ -261,19 +266,19 @@ const CallChip: React.FC<CallChipProps> = ({
         {argument}
       </span>
 
-      {clampedPct !== null && status === 'running' ? (
+      {status === 'running' ? (
         <span
           className="relative min-w-[4.5ch] w-[4.5ch] flex-none text-right font-mono font-bold tabular-nums text-[#2ce583]"
           aria-hidden="true"
         >
-          {Math.round(clampedPct)}%
+          {clampedPct !== null ? `${Math.round(clampedPct)}%` : <span ref={pctRef}>0%</span>}
         </span>
       ) : null}
 
       {showTimer ? (
         <span
           ref={timerRef}
-          className={`relative flex-none text-right tabular-nums opacity-55 ${status === 'running' ? 'min-w-[7.5ch] w-[7.5ch]' : 'min-w-[2ch]'}`}
+          className={`relative flex-none text-right tabular-nums opacity-45 text-[0.9em] ${status === 'running' ? 'min-w-[7ch] w-[7ch]' : 'min-w-[2ch]'}`}
           aria-hidden="true"
         >
           0 ms

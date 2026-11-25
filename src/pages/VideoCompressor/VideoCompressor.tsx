@@ -12,8 +12,8 @@ import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../../utils/medi
 import { isTauriDesktop } from '../../utils/desktopBridge';
 import { isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
-import { 
-  Video as FileVideo, 
+import {
+  Video as FileVideo,
   AlertTriangle as WarningIcon,
   Zap,
   Scissors,
@@ -23,9 +23,9 @@ import {
   Pause,
   Camera,
   X,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
+import { MediaTransportControls } from '../../components/Common/MediaTransportControls';
+import { getDesktopCapabilities } from '../../utils/desktopBridge';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
 import { VideoSettingsPanel, type VideoTabId } from './components/VideoSettingsPanel';
@@ -50,14 +50,6 @@ const VIDEO_TABS: WorkspaceToolItem<VideoTabId>[] = [
   { id: 'format', label: 'Format', Icon: Film },
   { id: 'audio', label: 'Audio', Icon: Music },
 ];
-
-function formatMediaClock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const total = Math.floor(seconds);
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
 
 const TARGET_PRESET_MAP: Record<string, { name: string; maxMB?: number; badge: string }> = {
   general: { name: 'General / Custom Compression', maxMB: undefined, badge: 'Standard quality compression' },
@@ -130,6 +122,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [volume, setVolume] = useState(0.8);
   const [videoRotation, setVideoRotation] = useState<0 | 90 | 180 | 270>(0);
   const [videoFlipH, setVideoFlipH] = useState(false);
   const [videoFlipV, setVideoFlipV] = useState(false);
@@ -142,6 +135,28 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
         videoRef.current.pause();
         setIsPlaying(false);
       }
+    }
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      if (!nextMuted && volume === 0) {
+        videoRef.current.volume = 0.8;
+        setVolume(0.8);
+      }
+    }
+  };
+
+  const handleVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    setIsMuted(clamped === 0);
+    if (videoRef.current) {
+      videoRef.current.volume = clamped;
+      videoRef.current.muted = clamped === 0;
     }
   };
 
@@ -331,10 +346,14 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
   const executeWasmCompress = async () => {
     if (!file) return;
-    setStatusText('Loading FFmpeg core libraries (approx. 30MB, cached locally)...');
-    await getFFmpeg(handleLog, setProgress);
-    
-    setStatusText('Encoding video frames client-side using WASM...');
+    const desktopCaps = await getDesktopCapabilities();
+    if (desktopCaps.isDesktop && desktopCaps.hasFfmpeg) {
+      setStatusText('Streaming to native CPU & GPU hardware pipeline...');
+    } else {
+      setStatusText('Loading FFmpeg core libraries (approx. 30MB, cached locally)...');
+      await getFFmpeg(handleLog, setProgress);
+      setStatusText('Encoding video frames client-side using WASM...');
+    }
 
     let targetVideoBitrate: string | undefined;
     let targetAudioBitrate: string | undefined;
@@ -673,91 +692,73 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                     )}
                   </div>
 
-                  {/* Bottom Horizontal Strip with Scrubbable Progress, Clock & Extreme-Right SlideCommit */}
+                  {/* Bottom Horizontal Strip with Shared Hardware Media Transport & Extreme-Right SlideCommit */}
                   <footer className="workspace-bottom-strip">
                     <div className="workspace-bottom-strip__queue">
                       <span className="px-2 py-0.5 bg-[#151615] border border-[var(--hw-border)] text-[10px] font-mono font-semibold text-zinc-300 uppercase shrink-0">
                         {getFileFormatLabel(file)}
                       </span>
                       {!sourceIsGif && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={togglePlay}
-                            className="ribbon-action-btn shrink-0"
-                          >
-                            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                            <span>{isPlaying ? 'Pause' : 'Play'}</span>
-                          </button>
-                          <div className="video-bottom-transport">
-                            <span className="video-bottom-transport__time" aria-label="Playback timestamp">
-                              <b>{formatMediaClock(currentTime)}</b>
-                              <span>/</span>
-                              <span>{formatMediaClock(videoDuration)}</span>
-                            </span>
-                            <input
-                              type="range"
-                              min={0}
-                              max={videoDuration || 0}
-                              step={0.05}
-                              value={Math.min(currentTime, videoDuration || 0)}
-                              onChange={e => handleSeek(Number(e.target.value))}
-                              aria-label="Video playback progress"
-                              className="video-bottom-scrub"
-                              style={{ '--seek-pct': `${videoDuration > 0 ? Math.min(100, (currentTime / videoDuration) * 100) : 0}%` } as React.CSSProperties}
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = !isMuted;
-                              setIsMuted(next);
-                              if (videoRef.current) videoRef.current.muted = next;
-                            }}
-                            title={isMuted ? 'Unmute preview' : 'Mute preview'}
-                            aria-label={isMuted ? 'Unmute preview' : 'Mute preview'}
-                            className="ribbon-action-btn shrink-0 !px-2"
-                          >
-                            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const v = videoRef.current;
-                              if (!v || !v.videoWidth || !v.videoHeight) return;
-                              const canvas = document.createElement('canvas');
-                              canvas.width = v.videoWidth;
-                              canvas.height = v.videoHeight;
-                              const ctx = canvas.getContext('2d');
-                              if (!ctx) return;
-                              ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-                              let blob: Blob | null = null;
-                              try {
-                                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                                blob = await encodePngWithRust(imgData.data, canvas.width, canvas.height, { quality: 1.0, effort: 1, dither: false });
-                              } catch {
-                                // fallback below
-                              }
-                              if (!blob) {
-                                blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-                              }
-                              if (!blob) return;
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              const base = file.name.replace(/\.[^.]+$/, '');
-                              const sec = Math.floor(v.currentTime || 0);
-                              a.href = url;
-                              a.download = `${base}_frame_${sec}s.png`;
-                              a.click();
-                              setTimeout(() => URL.revokeObjectURL(url), 1000);
-                            }}
-                            title="Save current frame as PNG"
-                            className="ribbon-action-btn shrink-0"
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                            <span>Grab Frame</span>
-                          </button>
-                        </>
+                        <MediaTransportControls
+                          isPlaying={isPlaying}
+                          currentTime={currentTime}
+                          duration={videoDuration}
+                          isMuted={isMuted}
+                          volume={volume}
+                          onTogglePlay={togglePlay}
+                          onSeek={handleSeek}
+                          onToggleMute={toggleMute}
+                          onVolumeChange={handleVolumeChange}
+                          skipSeconds={10}
+                          seekAriaLabel="Video playback progress"
+                          timeMode="duration"
+                          variant="inline"
+                          extraControls={
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const v = videoRef.current;
+                                if (!v || !v.videoWidth || !v.videoHeight) return;
+                                const canvas = document.createElement('canvas');
+                                canvas.width = v.videoWidth;
+                                canvas.height = v.videoHeight;
+                                const ctx = canvas.getContext('2d');
+                                if (!ctx) {
+                                  canvas.width = 0;
+                                  canvas.height = 0;
+                                  return;
+                                }
+                                ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+                                let blob: Blob | null = null;
+                                try {
+                                  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                                  blob = await encodePngWithRust(imgData.data, canvas.width, canvas.height, { quality: 1.0, effort: 1, dither: false });
+                                } catch {
+                                  // fallback below
+                                }
+                                if (!blob) {
+                                  blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+                                }
+                                canvas.width = 0;
+                                canvas.height = 0;
+                                if (!blob) return;
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                const base = file.name.replace(/\.[^.]+$/, '');
+                                const sec = Math.floor(v.currentTime || 0);
+                                a.href = url;
+                                a.download = `${base}_frame_${sec}s.png`;
+                                a.click();
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                              }}
+                              title="Save current frame as PNG"
+                              className="ribbon-action-btn shrink-0"
+                            >
+                              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="hidden sm:inline">Grab Frame</span>
+                            </button>
+                          }
+                        />
                       )}
                     </div>
 

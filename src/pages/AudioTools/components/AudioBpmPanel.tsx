@@ -143,18 +143,17 @@ export function AudioBpmPanel({
 
         {/* Reference Monitor Player always accessible regardless of scan status */}
         {previewUrl && (
-          <div className="audio-workbench-card border border-[var(--hw-border)] bg-[#141514] p-3">
-            <CustomAudioPlayer
-              src={previewUrl}
-              file={file}
-              title={file.name}
-              subtitle={
-                analysisResult
-                  ? `${analysisResult.bpm} BPM · ${analysisResult.key} (${analysisResult.camelot})`
-                  : `${ext} Audio Monitor`
-              }
-            />
-          </div>
+          <CustomAudioPlayer
+            src={previewUrl}
+            file={file}
+            title={file.name}
+            subtitle={
+              analysisResult
+                ? `${analysisResult.bpm} BPM · ${analysisResult.key} (${analysisResult.camelot})`
+                : `${ext} Audio Monitor`
+            }
+            className="audio-workbench-card"
+          />
         )}
       </section>
     </AudioEditorFrame>

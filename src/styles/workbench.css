@@ -95,7 +95,7 @@
     overflow: hidden !important;
   }
 
-  .main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) {
+  .main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) {
     height: 100svh !important;
     min-height: 100svh !important;
     padding: .85rem !important;
@@ -103,16 +103,16 @@
     background: #090a0d !important;
   }
 
-  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) {
+  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) {
     height: 100svh;
     min-height: 100svh;
     overflow: hidden;
   }
 
-  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) #simple-nav,
-  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) > .site-footer,
-  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) > .embed-watermark { display: none; }
-  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) .main-content.tool-page-active {
+  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) #simple-nav,
+  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) > .site-footer,
+  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) > .embed-watermark { display: none; }
+  .app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) .main-content.tool-page-active {
     height: 100svh !important;
     min-height: 100svh !important;
     padding: .85rem !important;
@@ -121,7 +121,7 @@
   }
 }
 
-.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout) {
+.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout) {
   display: flex !important;
   flex-direction: column !important;
   width: 100%;
@@ -976,7 +976,7 @@
     --workbench-gutter: .75rem;
   }
 
-  .main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) {
+  .main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) {
     padding: .5rem !important;
   }
 
@@ -2870,14 +2870,14 @@ body,
 }
 
 /* Kill outer .85rem box padding & .9rem rounded border on active full-window editors */
-.app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)) .main-content.tool-page-active,
-.main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout)),
+.app-container:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)) .main-content.tool-page-active,
+.main-content.tool-page-active:has(.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout)),
 .app-container:has(.image-tool-layout.has-active-session) .main-content.tool-page-active {
   padding: 0 !important;
   background: #151615 !important;
 }
 
-.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout) {
+.has-active-session:is(.video-tool-layout,.audio-tool-layout,.pdf-tool-layout,.metadata-tool-layout,.converter-tool-layout,.rasterbator-tool-layout,.image-tool-layout,.archive-tool-layout) {
   border: 0 !important;
   border-radius: 0 !important;
   background: #151615 !important;

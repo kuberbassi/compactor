@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -14,6 +14,7 @@ import {
   ArrowUp,
   Bold,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -162,16 +163,76 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const [fontFamily, setFontFamily] = useState<string>(savedPreferences.fontFamily ?? 'sans-serif');
   const [textAlign, setTextAlign] = useState<'left' | 'center' | 'right' | 'justify'>(savedPreferences.textAlign ?? 'left');
   const [lineHeight, setLineHeight] = useState<number>(savedPreferences.lineHeight ?? 1.2);
+  const [letterSpacing, setLetterSpacing] = useState<number>(savedPreferences.letterSpacing ?? 0);
   const [isBold, setIsBold] = useState<boolean>(savedPreferences.isBold ?? false);
   const [isItalic, setIsItalic] = useState<boolean>(savedPreferences.isItalic ?? false);
   const [isUnderline, setIsUnderline] = useState<boolean>(savedPreferences.isUnderline ?? false);
   const [isStrikethrough, setIsStrikethrough] = useState<boolean>(savedPreferences.isStrikethrough ?? false);
   const [redactText, setRedactText] = useState<string>(savedPreferences.redactText ?? '[REDACTED]');
   const [redactStyle, setRedactStyle] = useState<'blackout' | 'whiteout' | 'custom-text'>(savedPreferences.redactStyle ?? 'blackout');
+  const [redactColor, setRedactColor] = useState<string>(savedPreferences.redactColor ?? '#000000');
+  const [signatureStyle, setSignatureStyle] = useState<'executive' | 'minimal' | 'seal'>(savedPreferences.signatureStyle ?? 'executive');
+  const [signatureName, setSignatureName] = useState<string>(savedPreferences.signatureName ?? 'Authorized Signer');
+  const [signatureColor, setSignatureColor] = useState<string>(savedPreferences.signatureColor ?? '#0f172a');
+  const [signatureMenuOpen, setSignatureMenuOpen] = useState<boolean>(false);
+  const [signatureMenuCoords, setSignatureMenuCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
+  const signatureTriggerRef = useRef<HTMLButtonElement>(null);
+  const signaturePopoverRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const imageUploadRef = useRef<HTMLInputElement>(null);
   const sourcePdfBytesRef = useRef<ArrayBuffer | null>(null);
+  const pageObjectUrlsRef = useRef<string[]>([]);
+  const pendingZoomAnchorRef = useRef<{
+    cursorX: number;
+    cursorY: number;
+    clientX: number;
+    clientY: number;
+    ratio: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!signatureMenuOpen || !signatureTriggerRef.current) return;
+    const updatePosition = () => {
+      const rect = signatureTriggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuW = 260;
+      const menuH = 260;
+      const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.left));
+      const top =
+        rect.bottom + menuH + 8 <= window.innerHeight
+          ? rect.bottom + 6
+          : Math.max(8, rect.top - menuH - 6);
+      setSignatureMenuCoords({ top, left });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [signatureMenuOpen]);
+
+  useEffect(() => {
+    if (!signatureMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (signatureTriggerRef.current?.contains(target) || signaturePopoverRef.current?.contains(target)) {
+        return;
+      }
+      setSignatureMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSignatureMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [signatureMenuOpen]);
 
   useEffect(() => {
     if (mode === 'redact') {
@@ -196,12 +257,17 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       fontFamily,
       textAlign,
       lineHeight,
+      letterSpacing,
       isBold,
       isItalic,
       isUnderline,
       isStrikethrough,
       redactText,
       redactStyle,
+      redactColor,
+      signatureStyle,
+      signatureName,
+      signatureColor,
       watermarkText,
       watermarkOpacity,
       watermarkRotation,
@@ -220,10 +286,10 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       // Ignore storage blocks cleanly
     }
   }, [
-    elementScope, fillColor, fontFamily, fontSize, isBold, isItalic, isStrikethrough, isUnderline, lineHeight, opacity,
+    elementScope, fillColor, fontFamily, fontSize, isBold, isItalic, isStrikethrough, isUnderline, letterSpacing, lineHeight, opacity,
     patternWatermarkColor, patternWatermarkFontSize, patternWatermarkOpacity,
-    patternWatermarkRotation, patternWatermarkText, redactStyle, redactText,
-    rotation, strokeColor, strokeWidth, textAlign, textColor, watermarkColor,
+    patternWatermarkRotation, patternWatermarkText, redactColor, redactStyle, redactText,
+    rotation, signatureColor, signatureName, signatureStyle, strokeColor, strokeWidth, textAlign, textColor, watermarkColor,
     watermarkDensity, watermarkFontSize, watermarkOpacity, watermarkRotation,
     watermarkText, zoom,
   ]);
@@ -239,16 +305,22 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       fontFamily,
       textAlign,
       lineHeight,
+      letterSpacing,
       isBold,
       isItalic,
       isUnderline,
       isStrikethrough,
       redactStyle,
       redactText,
+      redactColor,
+      signatureStyle,
+      signatureName,
+      signatureColor,
     }),
     [
       strokeColor, fillColor, strokeWidth, opacity, fontSize, textColor,
-      fontFamily, textAlign, lineHeight, isBold, isItalic, isUnderline, isStrikethrough, redactStyle, redactText,
+      fontFamily, textAlign, lineHeight, letterSpacing, isBold, isItalic, isUnderline, isStrikethrough,
+      redactColor, redactStyle, redactText, signatureColor, signatureName, signatureStyle,
     ],
   );
 
@@ -273,11 +345,45 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
     return allObjects.find(item => item.id === selectedId) ?? null;
   }, [allObjects, objectsByPage, selectedId, selectedPageIdx]);
 
-  // Render PDF pages to high-DPI page canvases + extract selectable text layer
+  // Render PDF pages to print-sharp local ObjectURLs + extract selectable text layer
   useEffect(() => {
     let isMounted = true;
     let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
     sourcePdfBytesRef.current = null;
+    for (const prevUrl of pageObjectUrlsRef.current) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    pageObjectUrlsRef.current = [];
+
+    const canvasToPreviewSrc = async (canvas: HTMLCanvasElement): Promise<string> => {
+      if (typeof canvas.toBlob === 'function') {
+        const blob = await new Promise<Blob | null>(resolve => {
+          let settled = false;
+          const finish = (value: Blob | null) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(fallbackTimer);
+            resolve(value);
+          };
+          const fallbackTimer = window.setTimeout(() => finish(null), 1500);
+          try {
+            canvas.toBlob(result => finish(result), 'image/webp', 0.94);
+          } catch {
+            finish(null);
+          }
+        });
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          if (!isMounted) {
+            URL.revokeObjectURL(url);
+            return '';
+          }
+          pageObjectUrlsRef.current.push(url);
+          return url;
+        }
+      }
+      return canvas.toDataURL('image/png');
+    };
 
     const loadPdf = async () => {
       setLoading(true);
@@ -297,19 +403,35 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         if (!isMounted) return;
 
         setNumPages(pdf.numPages);
-        const imgs: string[] = [];
+        const imgs: string[] = Array.from({ length: pdf.numPages }, () => '');
         const dims: { width: number; height: number }[] = [];
         const textContents: TextContent[] = [];
         const viewports: PageViewport[] = [];
+        const pages: Awaited<ReturnType<typeof pdf.getPage>>[] = [];
+        const targetHiResScale = Math.max(3.2, Math.min(4.5, 2.0 * (window.devicePixelRatio || 1.5)));
 
+        // Fast metadata pass (<15ms) so document dimensions & scroll bounds stabilize immediately
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           if (!isMounted) return;
           const displayViewport = page.getViewport({ scale: 1.6 });
-          const renderViewport = page.getViewport({ scale: 2 });
+          pages.push(page);
+          dims.push({ width: displayViewport.width, height: displayViewport.height });
+          viewports.push(displayViewport);
+          textContents.push({ items: [], styles: {}, lang: null } as TextContent);
+        }
+
+        const renderSinglePage = async (pageIdx: number) => {
+          const page = pages[pageIdx];
+          const baseVp = page.getViewport({ scale: 1 });
+          const safeHiResScale = Math.min(
+            targetHiResScale,
+            4096 / Math.max(1, baseVp.width, baseVp.height),
+          );
+          const renderViewport = page.getViewport({ scale: safeHiResScale });
           const canvas = document.createElement('canvas');
-          canvas.width = Math.floor(renderViewport.width);
-          canvas.height = Math.floor(renderViewport.height);
+          canvas.width = Math.max(1, Math.floor(renderViewport.width));
+          canvas.height = Math.max(1, Math.floor(renderViewport.height));
           const ctx = canvas.getContext('2d');
           if (ctx) {
             await (page.render as any)({ canvasContext: ctx, viewport: renderViewport, canvas }).promise;
@@ -317,25 +439,54 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           if (!isMounted) {
             canvas.width = 0;
             canvas.height = 0;
-            return;
+            return null;
           }
-          imgs.push(canvas.toDataURL('image/png'));
+          const imgUrl = await canvasToPreviewSrc(canvas);
           canvas.width = 0;
           canvas.height = 0;
-          dims.push({ width: displayViewport.width, height: displayViewport.height });
-          viewports.push(displayViewport);
-          textContents.push(
-            await page.getTextContent({ includeMarkedContent: true }).catch(() => ({ items: [], styles: {}, lang: null })),
-          );
+          const textContent = await page.getTextContent({ includeMarkedContent: true }).catch(() => ({
+            items: [],
+            styles: {},
+            lang: null,
+          }));
+          return { imgUrl, textContent };
+        };
+
+        // Render Page 1 immediately and unlock editor interactivity without waiting on pages 2..N
+        if (pdf.numPages >= 1) {
+          const first = await renderSinglePage(0);
+          if (!isMounted || !first) return;
+          imgs[0] = first.imgUrl;
+          textContents[0] = first.textContent;
         }
 
         if (isMounted) {
-          setPageImages(imgs);
+          setPageImages([...imgs]);
           setPageDimensions(dims);
           setPageViewports(viewports);
-          setPageTextContents(textContents);
+          setPageTextContents([...textContents]);
           setCurrentPage(0);
           setLoading(false);
+        }
+
+        // Progressively hydrate pages 2..N yielding each frame to prevent UI jank
+        for (let i = 1; i < pdf.numPages; i++) {
+          await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+          if (!isMounted) return;
+          const rendered = await renderSinglePage(i);
+          if (!isMounted || !rendered) return;
+          setPageImages(prev => {
+            if (prev.length !== pdf.numPages) return prev;
+            const next = [...prev];
+            next[i] = rendered.imgUrl;
+            return next;
+          });
+          setPageTextContents(prev => {
+            if (prev.length !== pdf.numPages) return prev;
+            const next = [...prev];
+            next[i] = rendered.textContent;
+            return next;
+          });
         }
       } catch (err) {
         console.error('Failed to load PDF pages for editor:', err);
@@ -350,6 +501,10 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
 
     return () => {
       isMounted = false;
+      for (const prevUrl of pageObjectUrlsRef.current) {
+        URL.revokeObjectURL(prevUrl);
+      }
+      pageObjectUrlsRef.current = [];
       void loadingTask?.destroy();
     };
   }, [file]);
@@ -383,7 +538,18 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       viewport.removeEventListener('scroll', updateCurrentPage);
       resizeObserver.disconnect();
     };
-  }, [loading, pageImages.length, zoom]);
+  }, [loading, pageImages.length]);
+
+  // Synchronize viewport scroll position on exact zoom commit frame (zero jitter)
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    const elem = viewportRef.current;
+    if (!anchor || !elem) return;
+    pendingZoomAnchorRef.current = null;
+    const rect = elem.getBoundingClientRect();
+    elem.scrollLeft = anchor.cursorX * anchor.ratio - (anchor.clientX - rect.left);
+    elem.scrollTop = anchor.cursorY * anchor.ratio - (anchor.clientY - rect.top);
+  }, [zoom]);
 
   // Cursor-anchored Ctrl/Cmd + wheel zoom
   useEffect(() => {
@@ -395,15 +561,17 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       const rect = elem.getBoundingClientRect();
       const cursorX = e.clientX - rect.left + elem.scrollLeft;
       const cursorY = e.clientY - rect.top + elem.scrollTop;
-      const direction = e.deltaY < 0 ? 1 : -1;
+      const stepDelta = Math.abs(e.deltaY) >= 40 ? Math.sign(-e.deltaY) * 6 : Math.round(-e.deltaY * 0.15) || (e.deltaY < 0 ? 4 : -4);
       setZoom(currentZoom => {
-        const nextZoom = Math.max(40, Math.min(200, currentZoom + direction * 5));
+        const nextZoom = Math.max(40, Math.min(200, currentZoom + stepDelta));
         if (nextZoom === currentZoom) return currentZoom;
-        const ratio = nextZoom / currentZoom;
-        requestAnimationFrame(() => {
-          elem.scrollLeft = cursorX * ratio - (e.clientX - rect.left);
-          elem.scrollTop = cursorY * ratio - (e.clientY - rect.top);
-        });
+        pendingZoomAnchorRef.current = {
+          cursorX,
+          cursorY,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          ratio: nextZoom / currentZoom,
+        };
         return nextZoom;
       });
     };
@@ -529,6 +697,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
     if (updates.fontFamily !== undefined) setFontFamily(updates.fontFamily);
     if (updates.textAlign !== undefined) setTextAlign(updates.textAlign);
     if (updates.lineHeight !== undefined) setLineHeight(updates.lineHeight);
+    if (updates.letterSpacing !== undefined) setLetterSpacing(updates.letterSpacing);
     if (updates.isBold !== undefined) setIsBold(updates.isBold);
     if (updates.isItalic !== undefined) setIsItalic(updates.isItalic);
     if (updates.isUnderline !== undefined) setIsUnderline(updates.isUnderline);
@@ -577,8 +746,12 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const addSignatureToTargets = () => {
     setActiveTool('select');
     const dateStr = new Date().toLocaleDateString();
+    const resolvedName = signatureName.trim() || 'Authorized Signer';
     for (const pIdx of targetPageIndexes()) {
-      fabricRefs.current[pIdx]?.addSignature('Authorized Signer', dateStr);
+      fabricRefs.current[pIdx]?.addSignature(resolvedName, dateStr, {
+        style: signatureStyle,
+        inkColor: signatureColor,
+      });
     }
   };
 
@@ -660,7 +833,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         const page = pages[pIdx];
         const { width: pWidth, height: pHeight } = page.getSize();
         const displayWidth = pageDimensions[pIdx]?.width || pWidth * 1.6;
-        const scale = 3;
+        const scale = Math.min(3.5, 4096 / Math.max(1, pWidth, pHeight));
 
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.floor(pWidth * scale));
@@ -782,6 +955,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const effectiveTextColor = selectedSummary?.textColor ?? textColor;
   const effectiveAlign = selectedSummary?.textAlign ?? textAlign;
   const effectiveLineHeight = selectedSummary?.lineHeight ?? lineHeight;
+  const effectiveLetterSpacing = selectedSummary?.letterSpacing ?? letterSpacing;
   const effectiveBold = selectedSummary?.isBold ?? isBold;
   const effectiveItalic = selectedSummary?.isItalic ?? isItalic;
   const effectiveUnderline = selectedSummary?.isUnderline ?? isUnderline;
@@ -919,31 +1093,42 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
 
               <div className="ribbon-group">
                 <span className="ribbon-group__label">Stamp & Sign</span>
-                <GlideSelect
-                  placeholder="Stamp"
-                  ariaLabel="Stamp preset"
-                  options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
-                  onChange={val => {
-                    const found = STAMP_PRESETS.find(item => item.label === val);
-                    if (found) addStampToTargets(found);
-                  }}
-                  surfaceColor="#151615"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  menuWidth={172}
-                  className="font-mono text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={addSignatureToTargets}
-                  className="ribbon-action-btn"
-                >
-                  <Signature className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Signature</span>
-                </button>
+                <WarmTooltip content="Insert vector document stamp" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <GlideSelect
+                      placeholder="Stamp"
+                      ariaLabel="Stamp preset"
+                      options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
+                      onChange={val => {
+                        const found = STAMP_PRESETS.find(item => item.label === val);
+                        if (found) addStampToTargets(found);
+                      }}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={172}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Configure & place digital signature" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    ref={signatureTriggerRef}
+                    type="button"
+                    onClick={() => setSignatureMenuOpen(prev => !prev)}
+                    className={`ribbon-action-btn ${signatureMenuOpen ? 'is-active' : ''}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={signatureMenuOpen}
+                    aria-label="Signature"
+                  >
+                    <Signature className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Signature</span>
+                    <ChevronDown className="w-3 h-3 opacity-70" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
               </div>
 
               {selectedSummary && (
@@ -951,25 +1136,28 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                   <span className="ribbon-divider" aria-hidden="true" />
                   <div className="ribbon-group">
                     <span className="ribbon-group__label">Selected</span>
-                    <HoldButton
-                      size="sm"
-                      radius={0}
-                      holdTime={340}
-                      resetAfter={200}
-                      backgroundColor="#151615"
-                      fillColor="#ff4d2e"
-                      textColor="#a1a1aa"
-                      fillTextColor="#ffffff"
-                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                      doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                      doneLabel={null}
-                      onHold={() => fabricRefs.current[selectedSummary.pageIndex]?.deleteById(selectedSummary.id)}
-                      title="Hold to delete selected element"
-                      aria-label="Delete selected element"
-                      className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
-                    >
-                      {null}
-                    </HoldButton>
+                    <WarmTooltip content="Hold to delete selected element" shortcut="Del" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                      <div>
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={340}
+                          resetAfter={200}
+                          backgroundColor="#151615"
+                          fillColor="#ff4d2e"
+                          textColor="#a1a1aa"
+                          fillTextColor="#ffffff"
+                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                          doneLabel={null}
+                          onHold={() => fabricRefs.current[selectedSummary.pageIndex]?.deleteById(selectedSummary.id)}
+                          aria-label="Delete selected element"
+                          className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
+                        >
+                          {null}
+                        </HoldButton>
+                      </div>
+                    </WarmTooltip>
                   </div>
                 </>
               )}
@@ -982,456 +1170,581 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       id: 'format',
       label: 'Format & Style',
       content: (
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Stroke</span>
-              <ColorPopoverButton
-                label="Stroke"
-                value={effectiveStroke}
-                allowTransparent
-                ariaLabel="Stroke color"
-                onChange={color => applyPropertyChange({ strokeColor: color })}
-              />
-              <ScrubField
-                label="Width"
-                suffix="px"
-                value={effectiveStrokeW}
-                min={0}
-                max={20}
-                step={1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
-                className="w-24 font-mono text-xs"
-              />
-            </div>
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="ribbon-toolbar-strip">
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Stroke</span>
+                <WarmTooltip content="Border / line stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Stroke"
+                      value={effectiveStroke}
+                      allowTransparent
+                      ariaLabel="Stroke color"
+                      onChange={color => applyPropertyChange({ strokeColor: color })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Stroke thickness in pixels (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Width"
+                      suffix="px"
+                      value={effectiveStrokeW}
+                      min={0}
+                      max={20}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+              <span className="ribbon-divider" aria-hidden="true" />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Fill</span>
-              <ColorPopoverButton
-                label="Fill"
-                value={effectiveFill}
-                allowTransparent
-                ariaLabel="Fill color"
-                onChange={color => applyPropertyChange({ fillColor: color })}
-              />
-              <ScrubField
-                label="Opacity"
-                suffix="%"
-                value={Math.round(effectiveOpacity * 100)}
-                min={10}
-                max={100}
-                step={5}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
-                className="w-24 font-mono text-xs"
-              />
-              <ScrubField
-                label="Angle"
-                suffix="°"
-                value={effectiveRotation}
-                min={0}
-                max={359}
-                step={5}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
-                className="w-24 font-mono text-xs"
-              />
-              <ScrubField
-                label="Radius"
-                suffix="px"
-                value={effectiveRadius}
-                min={0}
-                max={40}
-                step={2}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
-                className="w-24 font-mono text-xs"
-              />
-            </div>
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Fill</span>
+                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Fill"
+                      value={effectiveFill}
+                      allowTransparent
+                      ariaLabel="Fill color"
+                      onChange={color => applyPropertyChange({ fillColor: color })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Opacity"
+                      suffix="%"
+                      value={Math.round(effectiveOpacity * 100)}
+                      min={10}
+                      max={100}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Rotation angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Angle"
+                      suffix="°"
+                      value={effectiveRotation}
+                      min={0}
+                      max={359}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Corner radius for rectangle boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Radius"
+                      suffix="px"
+                      value={effectiveRadius}
+                      min={0}
+                      max={40}
+                      step={2}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+              <span className="ribbon-divider" aria-hidden="true" />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Text</span>
-              <GlideSelect
-                value={effectiveFontFamily}
-                ariaLabel="Font family"
-                options={[
-                  { value: 'sans-serif', label: 'Sans-serif' },
-                  { value: 'serif', label: 'Serif' },
-                  { value: 'monospace', label: 'Monospace' },
-                  { value: 'Arial, sans-serif', label: 'Arial' },
-                  { value: 'Georgia, serif', label: 'Georgia' },
-                  { value: 'Courier New, monospace', label: 'Courier New' },
-                ]}
-                onChange={v => v && applyPropertyChange({ fontFamily: v })}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                menuWidth={172}
-                className="font-mono text-xs"
-              />
-              <ScrubField
-                label="Size"
-                suffix="pt"
-                value={effectiveFontSize}
-                min={8}
-                max={72}
-                step={1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ fontSize: Math.round(v) })}
-                className="w-24 font-mono text-xs"
-              />
-              <ColorPopoverButton
-                label="Text"
-                value={effectiveTextColor}
-                ariaLabel="Text color"
-                onChange={color => applyPropertyChange({ textColor: color })}
-              />
-              <button
-                type="button"
-                onClick={() => applyPropertyChange({ isBold: !effectiveBold })}
-                className={`ribbon-icon-btn ${effectiveBold ? 'is-active' : ''}`}
-                aria-label="Bold"
-                aria-pressed={effectiveBold}
-                title="Bold (Ctrl+B)"
-              >
-                <Bold className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPropertyChange({ isItalic: !effectiveItalic })}
-                className={`ribbon-icon-btn ${effectiveItalic ? 'is-active' : ''}`}
-                aria-label="Italic"
-                aria-pressed={effectiveItalic}
-                title="Italic (Ctrl+I)"
-              >
-                <Italic className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPropertyChange({ isUnderline: !effectiveUnderline })}
-                className={`ribbon-icon-btn ${effectiveUnderline ? 'is-active' : ''}`}
-                aria-label="Underline"
-                aria-pressed={effectiveUnderline}
-                title="Underline (Ctrl+U)"
-              >
-                <Underline className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPropertyChange({ isStrikethrough: !effectiveStrikethrough })}
-                className={`ribbon-icon-btn ${effectiveStrikethrough ? 'is-active' : ''}`}
-                aria-label="Strikethrough"
-                aria-pressed={effectiveStrikethrough}
-                title="Strikethrough"
-              >
-                <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <span className="ribbon-divider" aria-hidden="true" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Paragraph</span>
-              <button
-                type="button"
-                onClick={() => toggleTextListFormat('bullet')}
-                className="ribbon-icon-btn"
-                aria-label="Bulleted list"
-                title="Toggle bulleted list"
-              >
-                <List className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleTextListFormat('number')}
-                className="ribbon-icon-btn"
-                aria-label="Numbered list"
-                title="Toggle numbered list"
-              >
-                <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              {(['left', 'center', 'right', 'justify'] as const).map(alignVal => {
-                const Icon =
-                  alignVal === 'left'
-                    ? AlignLeft
-                    : alignVal === 'center'
-                      ? AlignCenter
-                      : alignVal === 'right'
-                        ? AlignRight
-                        : AlignJustify;
-                return (
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Text</span>
+                <WarmTooltip content="Typeface for text boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <GlideSelect
+                      value={effectiveFontFamily}
+                      ariaLabel="Font family"
+                      options={[
+                        { value: 'sans-serif', label: 'Sans-serif' },
+                        { value: 'serif', label: 'Serif' },
+                        { value: 'monospace', label: 'Monospace' },
+                        { value: 'Arial, sans-serif', label: 'Arial' },
+                        { value: 'Georgia, serif', label: 'Georgia' },
+                        { value: 'Courier New, monospace', label: 'Courier New' },
+                      ]}
+                      onChange={v => v && applyPropertyChange({ fontFamily: v })}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={172}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Font size in points" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Size"
+                      suffix="pt"
+                      value={effectiveFontSize}
+                      min={8}
+                      max={72}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ fontSize: Math.round(v) })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Text ink color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Text"
+                      value={effectiveTextColor}
+                      ariaLabel="Text color"
+                      onChange={color => applyPropertyChange({ textColor: color })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Bold" shortcut="Ctrl+B" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                   <button
-                    key={alignVal}
                     type="button"
-                    onClick={() => applyPropertyChange({ textAlign: alignVal })}
-                    className={`ribbon-icon-btn ${effectiveAlign === alignVal ? 'is-active' : ''}`}
-                    aria-label={`Align ${alignVal}`}
-                    aria-pressed={effectiveAlign === alignVal}
-                    title={`Align ${alignVal}`}
+                    onClick={() => applyPropertyChange({ isBold: !effectiveBold })}
+                    className={`ribbon-icon-btn ${effectiveBold ? 'is-active' : ''}`}
+                    aria-label="Bold"
+                    aria-pressed={effectiveBold}
                   >
-                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Bold className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                );
-              })}
-              <ScrubField
-                label="Line"
-                suffix="×"
-                value={Number(effectiveLineHeight.toFixed(1))}
-                min={1}
-                max={2.5}
-                step={0.1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => applyPropertyChange({ lineHeight: Math.max(1, Math.min(2.5, Number(v.toFixed(2)))) })}
-                className="w-24 font-mono text-xs"
-              />
+                </WarmTooltip>
+                <WarmTooltip content="Italic" shortcut="Ctrl+I" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => applyPropertyChange({ isItalic: !effectiveItalic })}
+                    className={`ribbon-icon-btn ${effectiveItalic ? 'is-active' : ''}`}
+                    aria-label="Italic"
+                    aria-pressed={effectiveItalic}
+                  >
+                    <Italic className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Underline" shortcut="Ctrl+U" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => applyPropertyChange({ isUnderline: !effectiveUnderline })}
+                    className={`ribbon-icon-btn ${effectiveUnderline ? 'is-active' : ''}`}
+                    aria-label="Underline"
+                    aria-pressed={effectiveUnderline}
+                  >
+                    <Underline className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Strikethrough" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => applyPropertyChange({ isStrikethrough: !effectiveStrikethrough })}
+                    className={`ribbon-icon-btn ${effectiveStrikethrough ? 'is-active' : ''}`}
+                    aria-label="Strikethrough"
+                    aria-pressed={effectiveStrikethrough}
+                  >
+                    <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Paragraph</span>
+                <WarmTooltip content="Bulleted list" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => toggleTextListFormat('bullet')}
+                    className="ribbon-icon-btn"
+                    aria-label="Bulleted list"
+                  >
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Numbered list" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={() => toggleTextListFormat('number')}
+                    className="ribbon-icon-btn"
+                    aria-label="Numbered list"
+                  >
+                    <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </WarmTooltip>
+                {(['left', 'center', 'right', 'justify'] as const).map(alignVal => {
+                  const Icon =
+                    alignVal === 'left'
+                      ? AlignLeft
+                      : alignVal === 'center'
+                        ? AlignCenter
+                        : alignVal === 'right'
+                          ? AlignRight
+                          : AlignJustify;
+                  const alignLabel = `Align ${alignVal}`;
+                  return (
+                    <WarmTooltip key={alignVal} content={alignLabel} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                      <button
+                        type="button"
+                        onClick={() => applyPropertyChange({ textAlign: alignVal })}
+                        className={`ribbon-icon-btn ${effectiveAlign === alignVal ? 'is-active' : ''}`}
+                        aria-label={alignLabel}
+                        aria-pressed={effectiveAlign === alignVal}
+                      >
+                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </WarmTooltip>
+                  );
+                })}
+                <WarmTooltip content="Line height multiplier" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Line"
+                      suffix="×"
+                      value={Number(effectiveLineHeight.toFixed(1))}
+                      min={1}
+                      max={2.5}
+                      step={0.1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ lineHeight: Math.max(1, Math.min(2.5, Number(v.toFixed(2)))) })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Letter spacing (character tracking)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Tracking"
+                      suffix="em"
+                      value={Number(effectiveLetterSpacing.toFixed(2))}
+                      min={-0.08}
+                      max={0.5}
+                      step={0.02}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ letterSpacing: Math.max(-0.08, Math.min(0.5, Number(v.toFixed(2)))) })}
+                      className="w-28 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
             </div>
           </div>
-        </div>
+        </WarmTooltipGroup>
       ),
     },
     {
       id: 'redact',
       label: 'Redact',
       content: (
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Tool</span>
-              <button
-                type="button"
-                onClick={() => setActiveTool(prev => (prev === 'redact' ? 'select' : 'redact'))}
-                className={`ribbon-action-btn ${activeTool === 'redact' ? 'is-active' : ''}`}
-                aria-pressed={activeTool === 'redact'}
-              >
-                <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{activeTool === 'redact' ? 'Drag Area on Page' : 'Draw Redact Box'}</span>
-              </button>
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="ribbon-toolbar-strip">
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Redact Box</span>
+                <WarmTooltip content="Choose redaction box color (blackout, whiteout, or custom hex) and drag across content" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Redact Box"
+                      value={redactStyle === 'whiteout' ? '#ffffff' : redactColor}
+                      ariaLabel="Redact box color"
+                      onChange={color => {
+                        setRedactColor(color);
+                        setRedactStyle(prev => {
+                          if (prev === 'custom-text') return 'custom-text';
+                          return color.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout';
+                        });
+                        setActiveTool('redact');
+                      }}
+                    />
+                  </div>
+                </WarmTooltip>
+
+                <span className="ribbon-divider" aria-hidden="true" />
+
+                <div className="flex items-center gap-1.5">
+                  <WarmTooltip content="Stamp custom text inside the redaction bar" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRedactStyle(prev =>
+                          prev === 'custom-text'
+                            ? (redactColor.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout')
+                            : 'custom-text',
+                        );
+                        setActiveTool('redact');
+                      }}
+                      className={`ribbon-action-btn ${redactStyle === 'custom-text' && activeTool === 'redact' ? 'is-active' : ''}`}
+                      aria-pressed={redactStyle === 'custom-text'}
+                    >
+                      <Shield className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Labeled</span>
+                    </button>
+                  </WarmTooltip>
+                  <WarmTooltip content="Text stamp centered inside labeled redaction box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <input
+                      type="text"
+                      value={redactText}
+                      onChange={e => {
+                        setRedactText(e.target.value);
+                        if (redactStyle !== 'custom-text') setRedactStyle('custom-text');
+                        setActiveTool('redact');
+                      }}
+                      maxLength={32}
+                      placeholder="[REDACTED]"
+                      className="h-7 px-2 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-32"
+                      aria-label="Redaction label"
+                    />
+                  </WarmTooltip>
+                </div>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <span className="font-mono text-[11px] text-zinc-400">
+                Drag across document content to permanently burn redaction boxes on export.
+              </span>
             </div>
-
-            <span className="ribbon-divider" aria-hidden="true" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Style</span>
-              {(['blackout', 'whiteout', 'custom-text'] as const).map(style => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => setRedactStyle(style)}
-                  className={`ribbon-action-btn ${redactStyle === style ? 'is-active' : ''}`}
-                  aria-pressed={redactStyle === style}
-                >
-                  {style === 'blackout' ? 'Blackout' : style === 'whiteout' ? 'Whiteout' : 'Labeled'}
-                </button>
-              ))}
-              {redactStyle === 'custom-text' && (
-                <input
-                  type="text"
-                  value={redactText}
-                  onChange={e => setRedactText(e.target.value)}
-                  maxLength={32}
-                  placeholder="[REDACTED]"
-                  className="h-7 px-2 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-32"
-                  aria-label="Redaction label"
-                />
-              )}
-            </div>
-
-            <span className="ribbon-divider" aria-hidden="true" />
-
-            <span className="font-mono text-[11px] text-zinc-400">
-              Redacted regions are permanently rasterized into pixels on export.
-            </span>
           </div>
-        </div>
+        </WarmTooltipGroup>
       ),
     },
     {
       id: 'watermark',
       label: 'Watermark',
       content: (
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Apply</span>
-              <button
-                type="button"
-                onClick={toggleWatermark}
-                className={`ribbon-action-btn ${
-                  targetPageIndexes().every(idx => watermarkPages.includes(idx)) ? 'is-active' : ''
-                }`}
-                aria-pressed={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
-              >
-                <span>Center Watermark</span>
-              </button>
-              <button
-                type="button"
-                onClick={togglePatternWatermark}
-                className={`ribbon-action-btn ${
-                  targetPageIndexes().every(idx => patternWatermarkPages.includes(idx)) ? 'is-active' : ''
-                }`}
-                aria-pressed={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
-              >
-                <span>Tiled Pattern</span>
-              </button>
-            </div>
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="ribbon-toolbar-strip">
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Apply</span>
+                <WarmTooltip content="Toggle large diagonal watermark across target pages" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={toggleWatermark}
+                    className={`ribbon-action-btn ${
+                      targetPageIndexes().every(idx => watermarkPages.includes(idx)) ? 'is-active' : ''
+                    }`}
+                    aria-pressed={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
+                  >
+                    <span>Center Watermark</span>
+                  </button>
+                </WarmTooltip>
+                <WarmTooltip content="Toggle repeating tiled security watermark" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <button
+                    type="button"
+                    onClick={togglePatternWatermark}
+                    className={`ribbon-action-btn ${
+                      targetPageIndexes().every(idx => patternWatermarkPages.includes(idx)) ? 'is-active' : ''
+                    }`}
+                    aria-pressed={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
+                  >
+                    <span>Tiled Pattern</span>
+                  </button>
+                </WarmTooltip>
+              </div>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+              <span className="ribbon-divider" aria-hidden="true" />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Text</span>
-              <input
-                type="text"
-                value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
-                maxLength={48}
-                onChange={e => {
-                  setWatermarkText(e.target.value);
-                  setPatternWatermarkText(e.target.value);
-                }}
-                aria-label="Watermark text"
-                className="h-7 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-44"
-              />
-              <ColorPopoverButton
-                label="Watermark"
-                value={watermarkColor}
-                ariaLabel="Watermark color"
-                onChange={c => {
-                  setWatermarkColor(c);
-                  setPatternWatermarkColor(c);
-                }}
-              />
-            </div>
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Text</span>
+                <WarmTooltip content="Watermark text string" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <input
+                    type="text"
+                    value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
+                    maxLength={48}
+                    onChange={e => {
+                      setWatermarkText(e.target.value);
+                      setPatternWatermarkText(e.target.value);
+                    }}
+                    aria-label="Watermark text"
+                    className="h-7 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-44"
+                  />
+                </WarmTooltip>
+                <WarmTooltip content="Watermark ink color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Watermark"
+                      value={watermarkColor}
+                      ariaLabel="Watermark color"
+                      onChange={c => {
+                        setWatermarkColor(c);
+                        setPatternWatermarkColor(c);
+                      }}
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+              <span className="ribbon-divider" aria-hidden="true" />
 
-            <div className="ribbon-group">
-              <ScrubField
-                label="Opacity"
-                suffix="%"
-                value={watermarkOpacity}
-                min={5}
-                max={60}
-                step={1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => {
-                  const rounded = Math.round(v);
-                  setWatermarkOpacity(rounded);
-                  setPatternWatermarkOpacity(rounded);
-                }}
-                className="w-28 font-mono text-xs"
-              />
-              <ScrubField
-                label="Angle"
-                suffix="°"
-                value={watermarkRotation}
-                min={-180}
-                max={180}
-                step={5}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => {
-                  const rounded = Math.round(v);
-                  setWatermarkRotation(rounded);
-                  setPatternWatermarkRotation(rounded);
-                }}
-                className="w-24 font-mono text-xs"
-              />
-              <ScrubField
-                label="Size"
-                suffix="pt"
-                value={watermarkFontSize}
-                min={12}
-                max={144}
-                step={2}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => setWatermarkFontSize(Math.round(v))}
-                className="w-24 font-mono text-xs"
-              />
-              <ScrubField
-                label="Tiles"
-                suffix="x"
-                value={watermarkDensity}
-                min={2}
-                max={6}
-                step={1}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => {
-                  setWatermarkDensity(Math.round(v));
-                  setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
-                }}
-                className="w-24 font-mono text-xs"
-              />
+              <div className="ribbon-group">
+                <WarmTooltip content="Watermark opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Opacity"
+                      suffix="%"
+                      value={watermarkOpacity}
+                      min={5}
+                      max={60}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => {
+                        const rounded = Math.round(v);
+                        setWatermarkOpacity(rounded);
+                        setPatternWatermarkOpacity(rounded);
+                      }}
+                      className="w-28 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Watermark angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Angle"
+                      suffix="°"
+                      value={watermarkRotation}
+                      min={-180}
+                      max={180}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => {
+                        const rounded = Math.round(v);
+                        setWatermarkRotation(rounded);
+                        setPatternWatermarkRotation(rounded);
+                      }}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Watermark font size" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Size"
+                      suffix="pt"
+                      value={watermarkFontSize}
+                      min={12}
+                      max={144}
+                      step={2}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => setWatermarkFontSize(Math.round(v))}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Grid columns per page row for tiled pattern" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Tiles"
+                      suffix="x"
+                      value={watermarkDensity}
+                      min={2}
+                      max={6}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => {
+                        setWatermarkDensity(Math.round(v));
+                        setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
+                      }}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
             </div>
           </div>
-        </div>
+        </WarmTooltipGroup>
       ),
     },
     {
       id: 'view',
       label: 'View',
       content: (
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Zoom</span>
-              <GlideSelect
-                value={String(zoom)}
-                ariaLabel="Zoom level"
-                options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
-                  value: String(preset),
-                  label: `${preset}%`,
-                }))}
-                onChange={v => {
-                  const n = Number(v);
-                  if (Number.isFinite(n) && n > 0) setZoom(n);
-                }}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                menuWidth={128}
-                className="font-mono text-xs"
-              />
-            </div>
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="ribbon-toolbar-strip">
+            <div className="ribbon-toolbar-row">
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Zoom</span>
+                <WarmTooltip content="Select canvas magnification preset" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <GlideSelect
+                      value={String(zoom)}
+                      ariaLabel="Zoom level"
+                      options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
+                        value: String(preset),
+                        label: `${preset}%`,
+                      }))}
+                      onChange={v => {
+                        const n = Number(v);
+                        if (Number.isFinite(n) && n > 0) setZoom(n);
+                      }}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={128}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+              <span className="ribbon-divider" aria-hidden="true" />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Shortcuts</span>
-              <span className="font-mono text-[11px] text-zinc-400">
-                Space + Drag = Pan · Ctrl + Scroll = Zoom · Double-Click Text = Edit · Ctrl + Z / Y = Undo / Redo · Del = Remove
-              </span>
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Shortcuts</span>
+                <div className="shortcut-keycap-row">
+                  <span className="shortcut-keycap"><kbd>Space</kbd>+<kbd>Drag</kbd><span>Pan</span></span>
+                  <span className="shortcut-keycap"><kbd>Ctrl</kbd>+<kbd>Scroll</kbd><span>Zoom</span></span>
+                  <span className="shortcut-keycap"><kbd>Shift</kbd>+<kbd>Drag</kbd><span>Constrain</span></span>
+                  <span className="shortcut-keycap"><kbd>Dbl-Click</kbd><span>Edit Text</span></span>
+                  <span className="shortcut-keycap"><kbd>Ctrl+Z/Y</kbd><span>Undo/Redo</span></span>
+                  <span className="shortcut-keycap"><kbd>Del</kbd><span>Delete</span></span>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </WarmTooltipGroup>
       ),
     },
   ];
@@ -1488,19 +1801,25 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         ) : undefined
       }
       actions={
-        <button
-          type="button"
-          onClick={() => setShowLayersDrawer(prev => !prev)}
-          className={`workspace-icon-button ${showLayersDrawer ? 'text-white' : ''}`}
-          aria-label="Toggle layers drawer"
-          title="Toggle layers panel"
-        >
-          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
+        <WarmTooltip content={showLayersDrawer ? 'Hide layers panel' : 'Show layers panel'} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+          <button
+            type="button"
+            onClick={() => setShowLayersDrawer(prev => !prev)}
+            className={`workspace-icon-button ${showLayersDrawer ? 'text-white' : ''}`}
+            aria-label="Toggle layers drawer"
+          >
+            <Layers className="w-3.5 h-3.5 text-white" aria-hidden="true" />
+          </button>
+        </WarmTooltip>
       }
       ribbonTabs={ribbonTabs}
       activeRibbonTab={activeRibbonTab}
-      onRibbonTabChange={setActiveRibbonTab}
+      onRibbonTabChange={tabId => {
+        setActiveRibbonTab(tabId);
+        if (tabId === 'redact') {
+          setActiveTool('redact');
+        }
+      }}
     >
       <input
         ref={imageUploadRef}
@@ -1533,100 +1852,118 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                 <span className="font-mono text-xs uppercase tracking-widest">Rendering PDF Pages...</span>
               </div>
             ) : (
-              <div className="flex flex-col gap-8 items-center" style={{ zoom: `${zoom}%` }}>
+              <div className="flex flex-col gap-8 items-center">
                 {pageImages.map((imgUrl, pageIdx) => {
                   const dims = pageDimensions[pageIdx] || { width: 600, height: 800 };
                   const isCurrent = pageIdx === currentPage;
+                  const zoomScale = zoom / 100;
+                  const scaledWidth = Math.round(dims.width * zoomScale);
+                  const scaledHeight = Math.round(dims.height * zoomScale);
 
                   return (
                     <div
                       key={pageIdx}
                       data-pdf-page-index={pageIdx}
                       onMouseDown={() => setCurrentPage(pageIdx)}
-                      className={`relative bg-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] border ${
+                      className={`relative bg-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] border overflow-hidden ${
                         isCurrent ? 'border-[#ececed]/60' : 'border-white/15'
                       }`}
-                      style={{ width: dims.width, height: dims.height }}
+                      style={{ width: scaledWidth, height: scaledHeight, contain: 'layout paint' }}
                     >
-                      <img
-                        src={imgUrl}
-                        alt={`Page ${pageIdx + 1}`}
-                        className="w-full h-full object-contain pointer-events-none select-none"
-                        draggable={false}
-                      />
-
-                      {pageTextContents[pageIdx] && pageViewports[pageIdx] && (
-                        <SelectablePdfTextLayer
-                          textContent={pageTextContents[pageIdx]}
-                          viewport={pageViewports[pageIdx]}
-                          interactive={activeTool === 'copy-text'}
+                      {imgUrl ? (
+                        <img
+                          src={imgUrl}
+                          alt={`Page ${pageIdx + 1}`}
+                          decoding="async"
+                          className="w-full h-full object-contain pointer-events-none select-none block"
+                          draggable={false}
                         />
+                      ) : (
+                        <div className="w-full h-full bg-white" aria-label={`Rendering Page ${pageIdx + 1}`} />
                       )}
 
-                      {watermarkPages.includes(pageIdx) && (
-                        <div
-                          className="pdf-editor__page-watermark-single"
-                          style={{
-                            color: watermarkColor,
-                            fontSize: `${watermarkFontSize * 1.6}px`,
-                            opacity: watermarkOpacity / 100,
-                            transform: `translate(-50%, -50%) rotate(${watermarkRotation}deg)`,
+                      <div
+                        className="absolute top-0 left-0"
+                        style={{
+                          width: dims.width,
+                          height: dims.height,
+                          transform: zoomScale === 1 ? undefined : `scale(${zoomScale})`,
+                          transformOrigin: 'top left',
+                        }}
+                      >
+                        {pageTextContents[pageIdx] && pageViewports[pageIdx] && (
+                          <SelectablePdfTextLayer
+                            textContent={pageTextContents[pageIdx]}
+                            viewport={pageViewports[pageIdx]}
+                            interactive={activeTool === 'copy-text'}
+                          />
+                        )}
+
+                        {watermarkPages.includes(pageIdx) && (
+                          <div
+                            className="pdf-editor__page-watermark-single"
+                            style={{
+                              color: watermarkColor,
+                              fontSize: `${watermarkFontSize * 1.6}px`,
+                              opacity: watermarkOpacity / 100,
+                              transform: `translate(-50%, -50%) rotate(${watermarkRotation}deg)`,
+                            }}
+                            aria-label="Watermark applied"
+                          >
+                            {watermarkText || 'WATERMARK'}
+                          </div>
+                        )}
+
+                        {patternWatermarkPages.includes(pageIdx) && (
+                          <div
+                            className="pdf-editor__page-watermark"
+                            style={{
+                              opacity: patternWatermarkOpacity / 100,
+                              color: patternWatermarkColor,
+                              fontSize: `${patternWatermarkFontSize * 1.6}px`,
+                            }}
+                            aria-label="Pattern watermark applied"
+                          >
+                            {getWatermarkPatternPositions(watermarkDensity).map((pos, idx) => (
+                              <span
+                                key={idx}
+                                style={{
+                                  left: `${pos.x}%`,
+                                  top: `${pos.y}%`,
+                                  transform: `translate(-50%, -50%) rotate(${patternWatermarkRotation}deg)`,
+                                }}
+                              >
+                                {patternWatermarkText || 'WATERMARK'}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <FabricPdfLayer
+                          ref={el => {
+                            fabricRefs.current[pageIdx] = el;
                           }}
-                          aria-label="Watermark applied"
-                        >
-                          {watermarkText || 'WATERMARK'}
-                        </div>
-                      )}
-
-                      {patternWatermarkPages.includes(pageIdx) && (
-                        <div
-                          className="pdf-editor__page-watermark"
-                          style={{
-                            opacity: patternWatermarkOpacity / 100,
-                            color: patternWatermarkColor,
-                            fontSize: `${patternWatermarkFontSize * 1.6}px`,
+                          pageIndex={pageIdx}
+                          width={dims.width}
+                          height={dims.height}
+                          activeTool={isSpaceHeld ? 'select' : activeTool}
+                          defaults={styleDefaults}
+                          onToolComplete={() => {
+                            if (activeTool !== 'copy-text') {
+                              setActiveTool('select');
+                            }
                           }}
-                          aria-label="Pattern watermark applied"
-                        >
-                          {getWatermarkPatternPositions(watermarkDensity).map((pos, idx) => (
-                            <span
-                              key={idx}
-                              style={{
-                                left: `${pos.x}%`,
-                                top: `${pos.y}%`,
-                                transform: `translate(-50%, -50%) rotate(${patternWatermarkRotation}deg)`,
-                              }}
-                            >
-                              {patternWatermarkText || 'WATERMARK'}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <FabricPdfLayer
-                        ref={el => {
-                          fabricRefs.current[pageIdx] = el;
-                        }}
-                        pageIndex={pageIdx}
-                        width={dims.width}
-                        height={dims.height}
-                        activeTool={isSpaceHeld ? 'select' : activeTool}
-                        defaults={styleDefaults}
-                        onToolComplete={() => {
-                          if (activeTool !== 'copy-text') {
-                            setActiveTool('select');
-                          }
-                        }}
-                        onPageActivated={idx => setCurrentPage(idx)}
-                        onObjectsChanged={(idx, items) => {
-                          setObjectsByPage(prev => ({ ...prev, [idx]: items }));
-                        }}
-                        onSelectionChanged={(idx, id) => {
-                          setSelectedId(id);
-                          setSelectedPageIdx(id ? idx : null);
-                        }}
-                        onHistoryChanged={() => setHistoryTick(t => t + 1)}
-                      />
+                          onPageActivated={idx => setCurrentPage(idx)}
+                          onObjectsChanged={(idx, items) => {
+                            setObjectsByPage(prev => ({ ...prev, [idx]: items }));
+                          }}
+                          onSelectionChanged={(idx, id) => {
+                            setSelectedId(id);
+                            setSelectedPageIdx(id ? idx : null);
+                          }}
+                          onHistoryChanged={() => setHistoryTick(t => t + 1)}
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -1673,7 +2010,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           <aside className="pdf-editor__layers" aria-label="Document layers">
             <div className="pdf-editor__layers-header px-3 py-2 border-b border-[var(--hw-border)] flex items-center justify-between gap-2">
               <h3 className="font-mono text-[11px] font-bold uppercase tracking-widest text-zinc-200 flex items-center gap-2 min-w-0">
-                <Layers className="w-3.5 h-3.5 text-[#2ce583] shrink-0" aria-hidden="true" />
+                <Layers className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
                 <span>Layers</span>
                 <span className="px-1.5 py-0.5 text-[10px] bg-[#141514] border border-[var(--hw-border)] text-zinc-400">
                   {allObjects.length}
@@ -1877,7 +2214,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
 
               {!hasDocumentChanges && (
                 <div className="py-6 px-3 flex flex-col items-center gap-2 text-center font-mono text-[11px] text-zinc-500 border border-dashed border-[var(--hw-border)] bg-[#141514]">
-                  <Layers className="w-4 h-4 text-zinc-600" aria-hidden="true" />
+                  <Layers className="w-4 h-4 text-white/50" aria-hidden="true" />
                   <span>No elements added yet</span>
                   <span className="text-[10px] text-zinc-600 leading-relaxed">
                     Insert text, images, shapes, or redactions using the ribbon tabs above.
@@ -1891,65 +2228,176 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
 
       {/* Bottom Obsidian Status & Export Strip */}
       <footer className="workspace-bottom-strip">
-        <div className="flex items-center gap-3 min-w-0 font-mono text-xs text-zinc-300">
-          <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => jumpToPage(currentPage - 1)}
-              disabled={currentPage <= 0}
-              className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-2 font-mono text-xs font-semibold text-white">
-              Page {currentPage + 1} of {numPages}
+        <WarmTooltipGroup delay={200} warmWindow={400}>
+          <div className="flex items-center gap-3 min-w-0 font-mono text-xs text-zinc-300">
+            <div className="inline-flex items-center gap-1">
+              <WarmTooltip content="Previous page" side="top" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => jumpToPage(currentPage - 1)}
+                  disabled={currentPage <= 0}
+                  className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+              <span className="px-2 font-mono text-xs font-semibold text-white">
+                Page {currentPage + 1} of {numPages}
+              </span>
+              <WarmTooltip content="Next page" side="top" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                <button
+                  type="button"
+                  onClick={() => jumpToPage(currentPage + 1)}
+                  disabled={currentPage >= numPages - 1}
+                  className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                  aria-label="Next page"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </WarmTooltip>
+            </div>
+            <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+              <FileText className="w-3 h-3 text-zinc-500" aria-hidden="true" />
+              <span>
+                {activeTool === 'copy-text'
+                  ? 'Copy Text Mode — Drag across text & Ctrl+C'
+                  : `${allObjects.length} element${allObjects.length === 1 ? '' : 's'} placed`}
+              </span>
             </span>
-            <button
-              type="button"
-              onClick={() => jumpToPage(currentPage + 1)}
-              disabled={currentPage >= numPages - 1}
-              className="w-6 h-6 flex items-center justify-center border border-[var(--hw-border)] bg-[#151615] text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
           </div>
-          <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <FileText className="w-3 h-3 text-zinc-500" aria-hidden="true" />
-            <span>
-              {activeTool === 'copy-text'
-                ? 'Copy Text Mode — Drag across text & Ctrl+C'
-                : `${allObjects.length} element${allObjects.length === 1 ? '' : 's'} placed`}
-            </span>
-          </span>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleSaveChanges()}
-            disabled={saving || !hasDocumentChanges}
-            className={`h-8 px-4 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition cursor-pointer ${
-              !hasDocumentChanges || saving
-                ? 'bg-[#222422] text-zinc-500 border border-[var(--hw-border)] cursor-not-allowed'
-                : 'bg-[#ececed] hover:bg-white text-[#151615] border border-[#ececed]'
-            }`}
-          >
-            {saving ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                <span>Building PDF...</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Download PDF</span>
-              </>
-            )}
-          </button>
-        </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <WarmTooltip content="Flatten & download edited PDF" shortcut="Ctrl+S" side="top" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+              <button
+                type="button"
+                onClick={() => void handleSaveChanges()}
+                disabled={saving || !hasDocumentChanges}
+                className={`h-8 px-4 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition cursor-pointer ${
+                  !hasDocumentChanges || saving
+                    ? 'bg-[#222422] text-zinc-500 border border-[var(--hw-border)] cursor-not-allowed'
+                    : 'bg-[#ececed] hover:bg-white text-[#151615] border border-[#ececed]'
+                }`}
+              >
+                {saving ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    <span>Building PDF...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Download PDF</span>
+                  </>
+                )}
+              </button>
+            </WarmTooltip>
+          </div>
+        </WarmTooltipGroup>
       </footer>
+
+      {/* Signature Mini-Menu Portal */}
+      {signatureMenuOpen &&
+        createPortal(
+          <div
+            ref={signaturePopoverRef}
+            role="dialog"
+            aria-label="Signature menu"
+            className="color-popover-panel !w-[260px]"
+            style={{ top: signatureMenuCoords.top, left: signatureMenuCoords.left }}
+          >
+            <div className="space-y-3">
+              <div>
+                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Signer Name
+                </span>
+                <input
+                  type="text"
+                  value={signatureName}
+                  onChange={e => setSignatureName(e.target.value)}
+                  maxLength={40}
+                  placeholder="Authorized Signer"
+                  aria-label="Signature signer name"
+                  className="w-full h-7 px-2 font-mono text-xs bg-[#141514] border border-[var(--hw-border)] text-white focus:border-white/40 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Signature Style
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'executive', label: 'Executive' },
+                    { id: 'minimal', label: 'Minimal' },
+                    { id: 'seal', label: 'Seal' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSignatureStyle(opt.id)}
+                      aria-pressed={signatureStyle === opt.id}
+                      className={`h-7 px-1 font-mono text-[10px] font-semibold border cursor-pointer transition-colors ${
+                        signatureStyle === opt.id
+                          ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
+                          : 'bg-[#141514] text-zinc-300 border-[var(--hw-border)] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  Ink Color
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {['#0f172a', '#1e3a8a', '#111827', '#991b1b', '#065f46', '#4338ca'].map(hex => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setSignatureColor(hex)}
+                      aria-label={`Signature color ${hex}`}
+                      className={`w-5 h-5 border cursor-pointer ${
+                        signatureColor.toLowerCase() === hex.toLowerCase()
+                          ? 'border-white ring-1 ring-white/50'
+                          : 'border-white/25'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="text"
+                    value={signatureColor.toUpperCase()}
+                    onChange={e => {
+                      const next = e.target.value;
+                      if (/^#?[0-9a-f]{0,6}$/i.test(next)) {
+                        setSignatureColor(next.startsWith('#') ? next : `#${next}`);
+                      }
+                    }}
+                    maxLength={7}
+                    aria-label="Signature hex color"
+                    className="ml-auto w-[74px] h-6 px-1.5 font-mono text-[11px] bg-[#141514] border border-[var(--hw-border)] text-white"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  addSignatureToTargets();
+                  setSignatureMenuOpen(false);
+                }}
+                className="w-full h-8 font-mono text-[11px] font-bold uppercase tracking-wider bg-[#ececed] hover:bg-white text-[#151615] cursor-pointer transition-colors"
+              >
+                Add Signature
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Clear All Confirmation Portal */}
       {showRemoveAllConfirm &&

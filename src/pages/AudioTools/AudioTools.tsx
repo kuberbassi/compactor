@@ -12,7 +12,7 @@ import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell } from '../../components/Workspace/WorkspaceShell';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import AnimatedContent from '../../components/AnimatedContent';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { getDesktopCapabilities, isTauriDesktop } from '../../utils/desktopBridge';
 
 import { compressAudio, getFFmpeg, terminateFFmpeg, beginFFmpegJob, endFFmpegJob } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';
@@ -189,9 +189,25 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
     const tempAudio = new Audio(url);
-    tempAudio.onloadedmetadata = () => setAudioDuration(tempAudio.duration);
+    tempAudio.preload = 'metadata';
+    const releaseProbe = () => {
+      tempAudio.onloadedmetadata = null;
+      tempAudio.onerror = null;
+      tempAudio.src = '';
+      tempAudio.load();
+    };
+    tempAudio.onloadedmetadata = () => {
+      if (Number.isFinite(tempAudio.duration)) {
+        setAudioDuration(tempAudio.duration);
+      }
+      releaseProbe();
+    };
+    tempAudio.onerror = releaseProbe;
 
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      releaseProbe();
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
 
   useEffect(() => {
@@ -372,11 +388,21 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
     setProcessing(true);
     setProgress(0);
     setLogs([]);
-    setStatusText('Warming up WebAssembly pipeline...');
-    beginFFmpegJob();
+    const desktopCaps = await getDesktopCapabilities();
+    const usesNativeFfmpeg = desktopCaps.isDesktop && desktopCaps.hasFfmpeg;
+    setStatusText(
+      usesNativeFfmpeg
+        ? 'Streaming audio to native FFmpeg pipeline...'
+        : 'Warming up WebAssembly pipeline...'
+    );
+    if (!usesNativeFfmpeg) {
+      beginFFmpegJob();
+    }
 
     try {
-      await getFFmpeg(handleLog, setProgress);
+      if (!usesNativeFfmpeg) {
+        await getFFmpeg(handleLog, setProgress);
+      }
       const config = {
         bitrate,
         format,
@@ -448,11 +474,13 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
   const hasActiveSession = Boolean(file || joinFiles.length > 0 || result || processing);
   const sourceFormat = file?.name.split('.').pop()?.toUpperCase() || 'AUDIO';
 
-  useEffect(() => {
-    if (result) {
-      notifyExportSuccess('Audio exported', `${result.name} (${formatBytes(result.newSize)})`);
-    }
-  }, [result]);
+  const triggerResultDownload = () => {
+    if (!result) return;
+    const anchor = document.createElement('a');
+    anchor.href = result.url;
+    anchor.download = result.name;
+    anchor.click();
+  };
 
   const activeErrorBanner = errorMessage && !result ? (
     <ErrorBanner
@@ -541,6 +569,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
             }
           }}
           canUndo={activeTool === 'audio-pitch-speed' && (pitchSemitones !== 0 || speedRatio !== 1.0)}
+          onQuickSave={result ? triggerResultDownload : undefined}
         >
 
           {/* ── MODE 2: AUDIO JOINER SETUP ── */}
@@ -740,29 +769,31 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                   </div>
                 </div>
 
-                <div className="ribbon-group basis-full pt-1.5 mt-1 border-t border-[var(--hw-border)]">
+                <span className="ribbon-divider" />
+
+                <div className="ribbon-group">
                   <div className="ribbon-toggle-chip" title="Remove embedded title, artist, album, comments, and other tags.">
-                    <SquishSwitch checked={removeMetadata} onChange={setRemoveMetadata} ariaLabel="Strip Tags" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={removeMetadata} onChange={setRemoveMetadata} ariaLabel="Strip Tags" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Strip Tags</span>
                   </div>
                   <div className="ribbon-toggle-chip" title="Level quiet passages and loud peaks to a consistent broadcast loudness.">
-                    <SquishSwitch checked={normalizeAudio} onChange={setNormalizeAudio} ariaLabel="Normalize" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={normalizeAudio} onChange={setNormalizeAudio} ariaLabel="Normalize" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Normalize</span>
                   </div>
                   <div className="ribbon-toggle-chip" title="Trim long pauses from voice notes, podcasts, and recordings.">
-                    <SquishSwitch checked={removeSilence} onChange={setRemoveSilence} ariaLabel="Trim Silence" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={removeSilence} onChange={setRemoveSilence} ariaLabel="Trim Silence" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Trim Silence</span>
                   </div>
                   <div className="ribbon-toggle-chip" title="Filter low-end rumble and harsh high-frequency background hiss.">
-                    <SquishSwitch checked={noiseReduction} onChange={setNoiseReduction} ariaLabel="Denoise" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={noiseReduction} onChange={setNoiseReduction} ariaLabel="Denoise" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Denoise</span>
                   </div>
                   <div className="ribbon-toggle-chip" title="Add low-end punch and warmth to flat recordings.">
-                    <SquishSwitch checked={bassBoost} onChange={setBassBoost} ariaLabel="Bass +5dB" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={bassBoost} onChange={setBassBoost} ariaLabel="Bass +5dB" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Bass +5dB</span>
                   </div>
                   <div className="ribbon-toggle-chip">
-                    <SquishSwitch checked={enableTrim} onChange={setEnableTrim} ariaLabel="Trim Timeline" width={36} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <SquishSwitch checked={enableTrim} onChange={setEnableTrim} ariaLabel="Trim Timeline" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
                     <span>Trim Timeline</span>
                   </div>
                 </div>
@@ -801,17 +832,16 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
               {/* 02 // Audio Monitor Deck */}
               {previewUrl && (
-                <div className="audio-workbench-card border border-[var(--hw-border)] bg-[#141514] p-3">
-                  <CustomAudioPlayer
-                    src={previewUrl}
-                    file={file}
-                    title={file.name}
-                    subtitle={`${sourceFormat} Audio Track · ${formatBytes(file.size)}`}
-                    onTimeUpdate={(t: number) => setAudioCurrentTime(t)}
-                    onPlayStateChange={(p: boolean) => setIsAudioPlaying(p)}
-                    seekToTime={seekToTime}
-                  />
-                </div>
+                <CustomAudioPlayer
+                  src={previewUrl}
+                  file={file}
+                  title={file.name}
+                  subtitle={`${sourceFormat} Audio Track · ${formatBytes(file.size)}`}
+                  onTimeUpdate={(t: number) => setAudioCurrentTime(t)}
+                  onPlayStateChange={(p: boolean) => setIsAudioPlaying(p)}
+                  seekToTime={seekToTime}
+                  className="audio-workbench-card"
+                />
               )}
 
               {/* 03 // Non-Destructive Trim Timeline */}
@@ -897,6 +927,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                   <div className="w-full max-w-2xl">
                     <CustomAudioPlayer
                       src={result.url}
+                      file={result.blob}
                       title={result.name}
                       subtitle={`${resultExt} · ${formatBytes(result.newSize)}`}
                     />

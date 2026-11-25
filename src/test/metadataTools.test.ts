@@ -15,7 +15,12 @@ import {
   stripJpegMetadata,
   readImageMetadata,
 } from '../utils/metadata/imageMetadata';
-import { verifySavedMetadata } from '../utils/metadata/metadataService';
+import {
+  parsePngChunks,
+  serializePngChunks,
+  crc32OfTypeAndData,
+} from '../utils/metadata/pngMetadata';
+import { verifySavedMetadata, writeAnyMetadata, stripAnyMetadata } from '../utils/metadata/metadataService';
 import { extractIsobmffMetadataProbe, extractBoundedMediaProbeBytes } from '../utils/metadata/largeFileProbe';
 
 describe('Metadata & PDF Utilities', () => {
@@ -136,11 +141,12 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'movie.mp4':
     expect(jpgCaps.readEngine).toBe('exifr');
     expect(jpgCaps.writeEngine).toBe('piexif');
 
-    // PNG: readable via exifr, but marked read-only for writes
+    // PNG: readable, writable, and strippable via lossless chunk engine
     const pngCaps = getCapabilitiesForFile('diagram.png');
     expect(pngCaps.canRead).toBe(true);
-    expect(pngCaps.canWrite).toBe(false);
-    expect(pngCaps.writeEngine).toBe('none');
+    expect(pngCaps.canWrite).toBe(true);
+    expect(pngCaps.canStrip).toBe(true);
+    expect(pngCaps.writeEngine).toBe('png');
 
     // WEBP: readable, but read-only
     const webpCaps = getCapabilitiesForFile('web.webp');
@@ -215,6 +221,81 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'movie.mp4':
     expect(cleanRead.friendlyValues.make).toBeUndefined();
     expect(cleanRead.friendlyValues.model).toBeUndefined();
     expect(cleanRead.friendlyValues.imageDescription).toBeUndefined();
+  });
+
+  it('losslessly edits and strips PNG tEXt/iTXt/eXIf chunks with valid CRC-32 and untouched pixel IDAT bytes', async () => {
+    const { zlibSync } = await import('fflate');
+    const ihdr = new Uint8Array([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+    const srgb = new Uint8Array([0]);
+    const idat = new Uint8Array([0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01]);
+    const enc = new TextEncoder();
+    const secretPayload = zlibSync(enc.encode('Private RAW Comment'));
+    const ztxtKw = enc.encode('SecretComment');
+    const ztxt = new Uint8Array(ztxtKw.length + 2 + secretPayload.length);
+    ztxt.set(ztxtKw, 0);
+    ztxt[ztxtKw.length] = 0;
+    ztxt[ztxtKw.length + 1] = 0;
+    ztxt.set(secretPayload, ztxtKw.length + 2);
+
+    const pngBytes = serializePngChunks([
+      { type: 'IHDR', data: ihdr },
+      { type: 'sRGB', data: srgb },
+      { type: 'zTXt', data: ztxt },
+      { type: 'IDAT', data: idat },
+      { type: 'IEND', data: new Uint8Array(0) },
+    ]);
+    const pngFile = new File([new Uint8Array(pngBytes)], 'render.png', { type: 'image/png' });
+
+    const initialRead = await readImageMetadata(pngFile);
+    expect(initialRead.entries.some(e => e.rawKey === 'SecretComment' && e.value === 'Private RAW Comment')).toBe(true);
+
+    const written = await writeAnyMetadata(pngFile, {
+      imageDescription: 'Chainsaw Render — Studio',
+      make: 'Sony',
+      model: 'ILCE-7RM4',
+      artistCreator: 'Artist K',
+      software: 'Compactor Studio',
+      copyrightNotice: '© 2026 Compactor',
+      dateTime: '2026-11-22T18:00:00',
+    }, undefined);
+    expect(written.name).toBe('render_tagged.png');
+
+    const writtenBytes = new Uint8Array(await written.blob.arrayBuffer());
+    const writtenChunks = parsePngChunks(writtenBytes);
+    expect(writtenChunks.find(c => c.type === 'IHDR')?.data).toEqual(ihdr);
+    expect(writtenChunks.find(c => c.type === 'sRGB')?.data).toEqual(srgb);
+    expect(writtenChunks.find(c => c.type === 'IDAT')?.data).toEqual(idat);
+    expect(writtenChunks.some(c => c.type === 'eXIf')).toBe(true);
+
+    // Every single chunk CRC in the written PNG must match the ISO 3309 CRC-32 specification
+    let pos = 8;
+    for (const chunk of writtenChunks) {
+      const len = (writtenBytes[pos] << 24 | writtenBytes[pos + 1] << 16 | writtenBytes[pos + 2] << 8 | writtenBytes[pos + 3]) >>> 0;
+      const crcOffset = pos + 8 + len;
+      const storedCrc = (writtenBytes[crcOffset] << 24 | writtenBytes[crcOffset + 1] << 16 | writtenBytes[crcOffset + 2] << 8 | writtenBytes[crcOffset + 3]) >>> 0;
+      expect(storedCrc).toBe(crc32OfTypeAndData(chunk.type, chunk.data));
+      pos += 12 + len;
+    }
+
+    const taggedPngFile = new File([written.blob], written.name, { type: 'image/png' });
+    const verification = await verifySavedMetadata(taggedPngFile, {
+      imageDescription: 'Chainsaw Render — Studio',
+      make: 'Sony',
+      model: 'ILCE-7RM4',
+      artistCreator: 'Artist K',
+      software: 'Compactor Studio',
+      copyrightNotice: '© 2026 Compactor',
+    });
+    expect(verification.verified).toBe(true);
+    expect(verification.droppedCount).toBe(0);
+
+    // Lossless strip removes all metadata/text/EXIF chunks while keeping pixels & color profile intact
+    const stripped = await stripAnyMetadata(taggedPngFile);
+    expect(stripped.name).toBe('render_clean.png');
+    const cleanBytes = new Uint8Array(await stripped.blob.arrayBuffer());
+    const cleanChunks = parsePngChunks(cleanBytes);
+    expect(cleanChunks.map(c => c.type)).toEqual(['IHDR', 'sRGB', 'IDAT', 'IEND']);
+    expect(cleanChunks.find(c => c.type === 'IDAT')?.data).toEqual(idat);
   });
 
   it('page range parser correctly expands dash and comma ranges', () => {

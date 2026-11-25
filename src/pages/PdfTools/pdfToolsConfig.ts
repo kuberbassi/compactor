@@ -60,14 +60,15 @@ export const TOOL_GROUPS: ToolGroup[] = [
     id: 'security',
     title: 'Security',
     items: [
-      { id: 'pdf-protect', label: 'PDF Security', icon: LockIcon, desc: 'Protect, unlock, flatten, or make searchable with OCR', category: 'security' },
+      { id: 'pdf-watermark', label: 'Stamp & Sign', icon: LockIcon, desc: 'Add watermarks, vector stamps, or signatures to pages', category: 'security' },
+      { id: 'pdf-protect', label: 'Security', icon: LockIcon, desc: 'Protect, unlock, flatten, or make searchable with OCR', category: 'security' },
     ]
   },
   {
     id: 'convert',
     title: 'Convert',
     items: [
-      { id: 'pdf-to-image', label: 'Export PDF', icon: ImageIcon, desc: 'Export PDF pages as PNG, JPG, or structured Markdown', category: 'convert' },
+      { id: 'pdf-to-image', label: 'Convert', icon: ImageIcon, desc: 'Export pages as PNG, JPG, Markdown, or compile images to PDF', category: 'convert' },
     ]
   }
 ];
@@ -78,7 +79,45 @@ export const PDF_MODE_TABS = [
   { id: 'pdf-word-to-pdf', label: 'Markdown' },
 ] as const;
 
-export const CANVAS_PDF_TOOLS = new Set(['pdf-edit', 'pdf-redact', 'pdf-stamps', 'pdf-sign', 'pdf-watermark']);
+export const PDF_TOOLS_RIBBON_TABS = [
+  {
+    id: 'pdf-organize',
+    label: 'Organize',
+    matches: ['pdf-organize', 'pdf-crop-tool', 'pdf-page-numbers', 'pdf-rotate', 'pdf-remove-blank-pages'],
+  },
+  {
+    id: 'pdf-split',
+    label: 'Split',
+    matches: ['pdf-split'],
+  },
+  {
+    id: 'pdf-merge',
+    label: 'Merge',
+    matches: ['pdf-merge'],
+  },
+  {
+    id: 'pdf-compress',
+    label: 'Compress',
+    matches: ['pdf-compress'],
+  },
+  {
+    id: 'pdf-watermark',
+    label: 'Stamp & Sign',
+    matches: ['pdf-watermark', 'pdf-sign', 'pdf-stamps'],
+  },
+  {
+    id: 'pdf-protect',
+    label: 'Security',
+    matches: ['pdf-protect', 'pdf-unlock', 'pdf-flatten', 'pdf-flatten-forms', 'pdf-flatten-entire', 'pdf-ocr', 'pdf-remove-metadata'],
+  },
+  {
+    id: 'pdf-to-image',
+    label: 'Convert',
+    matches: ['pdf-to-image', 'pdf-to-word', 'pdf-jpg-to-pdf'],
+  },
+] as const;
+
+export const CANVAS_PDF_TOOLS = new Set(['pdf-edit', 'pdf-redact']);
 
 export const parsePageRanges = (rangeStr: string, maxPages: number): number[] => {
   const pages = new Set<number>();

@@ -194,18 +194,11 @@
   height: 100%;
   background-color: #151615 !important;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px) !important;
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px) !important;
   background-size: 56px 56px !important;
+  background-position: -1px -1px !important;
   overflow: hidden;
-}
-
-.markdown-pdf-pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0 auto;
-  gap: 1.25rem;
 }
 
 .markdown-pdf-viewport {
@@ -219,8 +212,24 @@
   align-items: safe center;
   justify-content: flex-start;
   gap: 1.25rem;
+  background-color: #151615 !important;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px) !important;
+  background-size: 56px 56px !important;
+  background-position: -1px -1px !important;
+  background-attachment: local !important;
   scrollbar-width: thin;
   scrollbar-color: #363936 transparent;
+}
+
+.markdown-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 auto;
+  gap: 1.25rem;
+  background: transparent !important;
 }
 
 .markdown-pdf-viewport::-webkit-scrollbar {

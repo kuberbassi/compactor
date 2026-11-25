@@ -62,6 +62,14 @@ export function AudioEditorFrame({
       {/* Pinned Bottom Status & Export Strip */}
       <footer className="workspace-bottom-strip shrink-0">
         <div className="workspace-bottom-strip__queue">
+          <button
+            type="button"
+            onClick={onChangeFile}
+            className="ribbon-action-btn shrink-0"
+            disabled={Boolean(action?.processing)}
+          >
+            Change file
+          </button>
           <span className="text-xs font-mono font-bold text-white truncate max-w-[220px]" title={file.name}>
             {file.name}
           </span>
@@ -70,14 +78,6 @@ export function AudioEditorFrame({
               {metaText}
             </span>
           )}
-          <button
-            type="button"
-            onClick={onChangeFile}
-            className="ribbon-action-btn"
-            disabled={Boolean(action?.processing)}
-          >
-            Change file
-          </button>
         </div>
 
         {action && (

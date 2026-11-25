@@ -66,7 +66,7 @@ export interface FormatMetadataCapabilities {
   canStrip: boolean;
   canEditCoverArt: boolean;
   readEngine: 'ffmpeg' | 'exifr' | 'none';
-  writeEngine: 'ffmpeg' | 'piexif' | 'none';
+  writeEngine: 'ffmpeg' | 'piexif' | 'png' | 'none';
   description: string;
   writeLimitations?: string;
   stripScope: string;
@@ -273,15 +273,15 @@ export const FORMAT_CAPABILITY_REGISTRY: Record<string, FormatMetadataCapabiliti
   },
   png: {
     canRead: true,
-    canWrite: false,
-    canStrip: false,
+    canWrite: true,
+    canStrip: true,
     canEditCoverArt: false,
     readEngine: 'exifr',
-    writeEngine: 'none',
-    description: 'PNG text chunks, EXIF, and ICC profile.',
-    writeLimitations: 'PNG metadata modification is not safely supported client-side without re-encoding. Discovered chunks are displayed read-only.',
-    stripScope: 'PNG chunk editing is not supported client-side.',
-    editableTagIds: [],
+    writeEngine: 'png',
+    description: 'PNG text chunks (tEXt/iTXt/zTXt), eXIf chunk, and ICC profile.',
+    writeLimitations: 'Edits EXIF (eXIf chunk) and PNG text chunks losslessly in-browser without re-encoding pixels.',
+    stripScope: 'Losslessly strips all tEXt, iTXt, zTXt, eXIf, and tIME chunks without re-encoding pixels.',
+    editableTagIds: ['imageDescription', 'make', 'model', 'software', 'artistCreator', 'copyrightNotice', 'dateTime'],
   },
   webp: {
     canRead: true,

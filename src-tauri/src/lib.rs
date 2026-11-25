@@ -24,6 +24,7 @@ use tauri::Emitter;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const MAX_IPC_BYTES: usize = 256 * 1024 * 1024;
+const MAX_BATCH_IPC_BYTES: usize = 512 * 1024 * 1024;
 const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
 const STREAM_SESSION_PREFIX: &str = "compactor-stream-";
 const TEMP_PREFIXES: &[&str] = &[
@@ -393,12 +394,13 @@ fn validate_ffmpeg_args(args: &[String]) -> Result<(), String> {
         if FORBIDDEN_SCHEMES.iter().any(|s| lower.contains(s)) {
             return Err("External FFmpeg URI protocols are not permitted.".to_string());
         }
-        if arg != "{INPUT}" && arg != "{OUTPUT}" {
+        let is_placeholder = arg == "{INPUT}" || arg == "{OUTPUT}" || parse_indexed_input_placeholder(arg).is_some();
+        if !is_placeholder {
             if expect_value_after_input_flag {
                 return Err("All FFmpeg input/output file paths must use sandboxed session placeholders.".to_string());
             }
             if arg.contains("..") || (!arg.starts_with('-') && (arg.contains('/') || arg.contains('\\'))) {
-                // Allow filter strings with ratios or font paths only? No arbitrary filesystem slashes outside placeholders.
+                // Allow filter strings with ratios or arithmetic expressions without path traversal.
                 if !arg.contains("color=") && !arg.contains('=') {
                     return Err(format!("Unexpected path token in FFmpeg arguments: {arg}"));
                 }
@@ -407,6 +409,43 @@ fn validate_ffmpeg_args(args: &[String]) -> Result<(), String> {
         expect_value_after_input_flag = lower == "-i";
     }
     Ok(())
+}
+
+fn parse_indexed_input_placeholder(token: &str) -> Option<usize> {
+    let rest = token.strip_prefix("{INPUT_")?.strip_suffix('}')?;
+    if rest.is_empty() || rest.len() > 2 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse::<usize>().ok()
+}
+
+fn sanitize_slot_name(raw: Option<&str>) -> Result<String, String> {
+    let Some(slot) = raw else {
+        return Ok("input".to_string());
+    };
+    if slot == "input" {
+        return Ok("input".to_string());
+    }
+    if let Some(rest) = slot.strip_prefix("input_") {
+        if !rest.is_empty() && rest.len() <= 2 && rest.bytes().all(|b| b.is_ascii_digit()) {
+            return Ok(format!("input_{rest}"));
+        }
+    }
+    Err("Invalid session input slot name.".to_string())
+}
+
+fn resolve_input_slot_path(dir: &Path, slot_prefix: &str, default_ext: &str) -> PathBuf {
+    if let Ok(entries) = fs::read_dir(dir) {
+        let prefix = format!("{slot_prefix}.");
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with(&prefix) {
+                return entry.path();
+            }
+        }
+    }
+    dir.join(format!("{slot_prefix}.{default_ext}"))
 }
 
 fn to_core_image_options(options: &NativeImageOptions) -> ImageTransformOptions {
@@ -474,6 +513,378 @@ async fn get_desktop_capabilities() -> DesktopCapabilities {
         hw_video_encoders: Vec::new(),
         cpu_threads: 4,
     })
+}
+
+fn encode_mime_code(mime: &str) -> u8 {
+    match mime {
+        "image/png" => 1,
+        "image/webp" => 2,
+        _ => 0,
+    }
+}
+
+fn decode_raw_header_json<T: for<'de> Deserialize<'de>>(
+    request: &tauri::ipc::Request<'_>,
+    header_name: &str,
+) -> Result<T, String> {
+    let raw = request
+        .headers()
+        .get(header_name)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("Missing {header_name} header."))?;
+    serde_json::from_str::<T>(raw).map_err(|e| format!("Invalid {header_name} JSON: {e}"))
+}
+
+fn take_raw_body(request: &tauri::ipc::Request<'_>, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected raw binary request body.".to_string());
+    };
+    if bytes.len() > max_bytes {
+        return Err("Payload exceeds desktop IPC limit.".to_string());
+    }
+    Ok(bytes.clone())
+}
+
+#[tauri::command]
+async fn native_process_image_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let options: NativeImageOptions = decode_raw_header_json(&request, "x-image-options")?;
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let framed = tauri::async_runtime::spawn_blocking(move || {
+        let opts = to_core_image_options(&options);
+        let out = process_image_bytes(&bytes, opts).map_err(|e| e.to_string())?;
+        let mut payload = Vec::with_capacity(9 + out.bytes.len());
+        payload.extend_from_slice(&out.width.to_le_bytes());
+        payload.extend_from_slice(&out.height.to_le_bytes());
+        payload.push(encode_mime_code(out.mime));
+        payload.extend_from_slice(&out.bytes);
+        Ok::<Vec<u8>, String>(payload)
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(framed))
+}
+
+#[tauri::command]
+async fn native_process_images_batch_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = take_raw_body(&request, MAX_BATCH_IPC_BYTES)?;
+    let framed = tauri::async_runtime::spawn_blocking(move || {
+        let mut cursor = 0usize;
+        let read_u32 = |buf: &[u8], pos: &mut usize| -> Result<u32, String> {
+            if *pos + 4 > buf.len() {
+                return Err("Truncated batch frame header.".to_string());
+            }
+            let val = u32::from_le_bytes(buf[*pos..*pos + 4].try_into().unwrap());
+            *pos += 4;
+            Ok(val)
+        };
+        let count = read_u32(&bytes, &mut cursor)? as usize;
+        if count > 2000 {
+            return Err("Batch item count exceeds limit.".to_string());
+        }
+        let mut specs: Vec<(NativeImageOptions, usize, usize)> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let opt_len = read_u32(&bytes, &mut cursor)? as usize;
+            if cursor + opt_len > bytes.len() {
+                return Err("Truncated batch options payload.".to_string());
+            }
+            let opts: NativeImageOptions = serde_json::from_slice(&bytes[cursor..cursor + opt_len])
+                .map_err(|e| format!("Invalid batch options JSON: {e}"))?;
+            cursor += opt_len;
+            let data_len = read_u32(&bytes, &mut cursor)? as usize;
+            if cursor + data_len > bytes.len() {
+                return Err("Truncated batch image payload.".to_string());
+            }
+            let start = cursor;
+            cursor += data_len;
+            specs.push((opts, start, cursor));
+        }
+
+        let results = specs
+            .into_par_iter()
+            .map(|(opt, start, end)| {
+                let core_opts = to_core_image_options(&opt);
+                process_image_bytes(&bytes[start..end], core_opts).map_err(|e| e.to_string())
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+
+        let total_out_len: usize = 4 + results.iter().map(|r| 13 + r.bytes.len()).sum::<usize>();
+        let mut out = Vec::with_capacity(total_out_len);
+        out.extend_from_slice(&(results.len() as u32).to_le_bytes());
+        for entry in results {
+            out.extend_from_slice(&entry.width.to_le_bytes());
+            out.extend_from_slice(&entry.height.to_le_bytes());
+            out.push(encode_mime_code(entry.mime));
+            out.extend_from_slice(&(entry.bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(&entry.bytes);
+        }
+        Ok::<Vec<u8>, String>(out)
+    })
+    .await
+    .map_err(|e| format!("Batch worker failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(framed))
+}
+
+#[tauri::command]
+async fn native_compress_pdf_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let remove_metadata = request
+        .headers()
+        .get("x-remove-metadata")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        compress_pdf_structural(&bytes, remove_metadata).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_reorganize_pdf_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let commands: Vec<NativePageCommand> = decode_raw_header_json(&request, "x-page-commands")?;
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let pairs: Vec<(u32, i32)> = commands
+            .into_iter()
+            .map(|c| (c.page_num_1_based.max(1), c.rot_delta))
+            .collect();
+        reorganize_pdf(&bytes, &pairs).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_rotate_all_pdf_pages_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let degrees = request
+        .headers()
+        .get("x-degrees")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<i32>().ok())
+        .ok_or_else(|| "Invalid x-degrees header.".to_string())?;
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        rotate_all_pages(&bytes, degrees).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_extract_pdf_pages_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let indices: Vec<u32> = decode_raw_header_json(&request, "x-indices")?;
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        extract_pdf_pages(&bytes, &indices).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_crop_pdf_margins_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let margin_pct = request
+        .headers()
+        .get("x-margin-pct")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<f32>().ok())
+        .ok_or_else(|| "Invalid x-margin-pct header.".to_string())?;
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        crop_pdf_margins(&bytes, margin_pct).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_pdf_page_count_raw(request: tauri::ipc::Request<'_>) -> Result<u32, String> {
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    tauri::async_runtime::spawn_blocking(move || pdf_page_count(&bytes).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
+async fn native_hash_bytes_raw(request: tauri::ipc::Request<'_>) -> Result<NativeHashOutput, String> {
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let d = compute_hashes(&bytes);
+        NativeHashOutput {
+            sha256: d.sha256,
+            sha1: d.sha1,
+            sha512: d.sha512,
+            total_bytes: d.total_bytes,
+        }
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))
+}
+
+#[tauri::command]
+async fn native_create_zip_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let level = request
+        .headers()
+        .get("x-zip-level")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u8>().ok())
+        .unwrap_or(6);
+    let bytes = take_raw_body(&request, MAX_BATCH_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let mut cursor = 0usize;
+        let read_u32 = |buf: &[u8], pos: &mut usize| -> Result<u32, String> {
+            if *pos + 4 > buf.len() {
+                return Err("Truncated zip bundle header.".to_string());
+            }
+            let val = u32::from_le_bytes(buf[*pos..*pos + 4].try_into().unwrap());
+            *pos += 4;
+            Ok(val)
+        };
+        let count = read_u32(&bytes, &mut cursor)? as usize;
+        if count > 20_000 {
+            return Err("Archive entry count exceeds limit.".to_string());
+        }
+        let mut entries: Vec<ZipInputEntry<'_>> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name_len = read_u32(&bytes, &mut cursor)? as usize;
+            if cursor + name_len > bytes.len() {
+                return Err("Truncated archive entry name.".to_string());
+            }
+            let name = std::str::from_utf8(&bytes[cursor..cursor + name_len])
+                .map_err(|_| "Invalid UTF-8 archive entry name.".to_string())?;
+            cursor += name_len;
+            let data_len = read_u32(&bytes, &mut cursor)? as usize;
+            if cursor + data_len > bytes.len() {
+                return Err("Truncated archive entry payload.".to_string());
+            }
+            let data = &bytes[cursor..cursor + data_len];
+            cursor += data_len;
+            entries.push(ZipInputEntry { name, data });
+        }
+        create_zip(&entries, level).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_convert_office_to_pdf_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let extension = request
+        .headers()
+        .get("x-extension")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| "Missing x-extension header.".to_string())?
+        .to_string();
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let soffice = find_libreoffice()
+            .ok_or_else(|| "LibreOffice (soffice) was not found on this machine.".to_string())?;
+        let clean_ext = sanitize_ext(&extension)?;
+
+        let work = TempWorkDir::new("office")?;
+        let profile_dir = work.path().join("lo-profile");
+        fs::create_dir_all(&profile_dir).map_err(|e| format!("Failed to create LO profile: {e}"))?;
+        let profile_uri = format!(
+            "file:///{}",
+            profile_dir.to_string_lossy().replace('\\', "/").trim_start_matches('/')
+        );
+
+        let input_path = work.path().join(format!("input.{clean_ext}"));
+        let output_path = work.path().join("input.pdf");
+        fs::write(&input_path, &bytes).map_err(|e| format!("Failed to write temp file: {e}"))?;
+
+        let mut cmd = Command::new(&soffice);
+        configure_quiet_command(&mut cmd);
+        let status = cmd
+            .arg("--headless")
+            .arg("--norestore")
+            .arg(format!("-env:UserInstallation={profile_uri}"))
+            .arg("--convert-to")
+            .arg("pdf")
+            .arg("--outdir")
+            .arg(work.path())
+            .arg(&input_path)
+            .status()
+            .map_err(|e| format!("Failed to launch LibreOffice: {e}"))?;
+
+        if !status.success() || !output_path.exists() {
+            return Err("LibreOffice could not convert this document to PDF.".to_string());
+        }
+        fs::read(&output_path).map_err(|e| format!("Failed to read converted PDF: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command]
+async fn native_convert_pdf_to_docx_raw(
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = take_raw_body(&request, MAX_IPC_BYTES)?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let soffice = find_libreoffice()
+            .ok_or_else(|| "LibreOffice (soffice) was not found on this machine.".to_string())?;
+        let work = TempWorkDir::new("pdf-docx")?;
+        let profile_dir = work.path().join("lo-profile");
+        fs::create_dir_all(&profile_dir).map_err(|e| format!("Failed to create LO profile: {e}"))?;
+        let profile_uri = format!(
+            "file:///{}",
+            profile_dir.to_string_lossy().replace('\\', "/").trim_start_matches('/')
+        );
+
+        let input_path = work.path().join("input.pdf");
+        let output_path = work.path().join("input.docx");
+        fs::write(&input_path, &bytes).map_err(|e| format!("Failed to write temp PDF: {e}"))?;
+
+        let mut cmd = Command::new(&soffice);
+        configure_quiet_command(&mut cmd);
+        let status = cmd
+            .arg("--headless")
+            .arg("--norestore")
+            .arg(format!("-env:UserInstallation={profile_uri}"))
+            .arg("--infilter=writer_pdf_import")
+            .arg("--convert-to")
+            .arg("docx")
+            .arg("--outdir")
+            .arg(work.path())
+            .arg(&input_path)
+            .status()
+            .map_err(|e| format!("Failed to launch LibreOffice: {e}"))?;
+
+        if !status.success() || !output_path.exists() {
+            return Err("LibreOffice could not convert this PDF to Word (.docx).".to_string());
+        }
+        fs::read(&output_path).map_err(|e| format!("Failed to read converted DOCX: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(out))
 }
 
 #[tauri::command]
@@ -806,12 +1217,24 @@ async fn native_convert_pdf_to_docx(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     .map_err(|e| format!("Worker thread failed: {e}"))?
 }
 
+fn args_use_hw_video_encoder(args: &[String]) -> bool {
+    args.iter().any(|arg| {
+        let lower = arg.to_ascii_lowercase();
+        lower.ends_with("_nvenc")
+            || lower.ends_with("_qsv")
+            || lower.ends_with("_amf")
+            || lower.ends_with("_videotoolbox")
+            || lower.ends_with("_vaapi")
+    })
+}
+
 fn build_ffmpeg_command(
     ffmpeg: &Path,
     input_path: &Path,
     output_path: &Path,
     args: &[String],
     with_progress_pipe: bool,
+    use_hw_decode: bool,
 ) -> Result<Command, String> {
     validate_ffmpeg_args(args)?;
 
@@ -821,15 +1244,56 @@ fn build_ffmpeg_command(
     if !args.iter().any(|a| a == "-threads") {
         cmd.args(["-threads", "0"]);
     }
+    if !args.iter().any(|a| a == "-filter_threads") {
+        cmd.args(["-filter_threads", "0"]);
+    }
+    if !args.iter().any(|a| a == "-filter_complex_threads") {
+        cmd.args(["-filter_complex_threads", "0"]);
+    }
     if !args.iter().any(|a| a == "-y") {
         cmd.arg("-y");
     }
 
-    let has_placeholder = args.iter().any(|a| a == "{INPUT}" || a == "{OUTPUT}");
+    let inject_hw_decode =
+        use_hw_decode && args_use_hw_video_encoder(args) && !args.iter().any(|a| a == "-hwaccel");
+    let session_dir = input_path.parent().unwrap_or_else(|| Path::new("."));
+    let default_ext = input_path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+
+    let has_placeholder = args.iter().any(|a| {
+        a == "{INPUT}" || a == "{OUTPUT}" || parse_indexed_input_placeholder(a).is_some()
+    });
     if has_placeholder {
-        for arg in args {
+        let mut idx = 0usize;
+        while idx < args.len() {
+            let arg = &args[idx];
+            if arg == "-i" && idx + 1 < args.len() {
+                if inject_hw_decode {
+                    cmd.args(["-hwaccel", "auto"]);
+                }
+                cmd.args(["-thread_queue_size", "1024", "-i"]);
+                let next_arg = &args[idx + 1];
+                if next_arg == "{INPUT}" {
+                    cmd.arg(input_path);
+                } else if let Some(slot_idx) = parse_indexed_input_placeholder(next_arg) {
+                    cmd.arg(resolve_input_slot_path(
+                        session_dir,
+                        &format!("input_{slot_idx}"),
+                        default_ext,
+                    ));
+                } else {
+                    cmd.arg(next_arg);
+                }
+                idx += 2;
+                continue;
+            }
             if arg == "{INPUT}" {
                 cmd.arg(input_path);
+            } else if let Some(slot_idx) = parse_indexed_input_placeholder(arg) {
+                cmd.arg(resolve_input_slot_path(
+                    session_dir,
+                    &format!("input_{slot_idx}"),
+                    default_ext,
+                ));
             } else if arg == "{OUTPUT}" {
                 if with_progress_pipe {
                     cmd.args(["-progress", "pipe:1", "-nostats"]);
@@ -838,9 +1302,13 @@ fn build_ffmpeg_command(
             } else {
                 cmd.arg(arg);
             }
+            idx += 1;
         }
     } else {
-        cmd.arg("-i").arg(input_path);
+        if inject_hw_decode {
+            cmd.args(["-hwaccel", "auto"]);
+        }
+        cmd.args(["-thread_queue_size", "1024", "-i"]).arg(input_path);
         for arg in args {
             cmd.arg(arg);
         }
@@ -874,7 +1342,7 @@ async fn native_run_ffmpeg(
         let output_path = work.path().join(format!("output.{clean_out}"));
         fs::write(&input_path, &bytes).map_err(|e| format!("Failed to write temp media: {e}"))?;
 
-        let mut cmd = build_ffmpeg_command(&ffmpeg, &input_path, &output_path, &args, false)?;
+        let mut cmd = build_ffmpeg_command(&ffmpeg, &input_path, &output_path, &args, false, false)?;
         let output = cmd
             .output()
             .map_err(|e| format!("Failed to launch FFmpeg: {e}"))?;
@@ -932,30 +1400,33 @@ async fn native_append_temp_chunk(
 /// Binary IPC fast-path: accepts raw `Uint8Array` directly in request body without JSON array expansion.
 #[tauri::command]
 async fn native_append_temp_chunk_raw(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(chunk) = request.body() else {
-        return Err("Expected raw binary request body.".to_string());
-    };
-    if chunk.len() > MAX_CHUNK_BYTES {
-        return Err("Chunk exceeds 32 MB ceiling.".to_string());
-    }
     let session_id = request
         .headers()
         .get("x-session-id")
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "Missing x-session-id header.".to_string())?;
+        .ok_or_else(|| "Missing x-session-id header.".to_string())?
+        .to_string();
     let input_ext = request
         .headers()
         .get("x-input-ext")
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "Missing x-input-ext header.".to_string())?;
+        .ok_or_else(|| "Missing x-input-ext header.".to_string())?
+        .to_string();
+    let slot_name = sanitize_slot_name(
+        request
+            .headers()
+            .get("x-input-slot")
+            .and_then(|v| v.to_str().ok()),
+    )?;
+    let data = take_raw_body(&request, MAX_CHUNK_BYTES)?;
 
-    let clean_in = sanitize_ext(input_ext)?;
-    let dir = session_dir_from_id(session_id)?;
-    let input_path = dir.join(format!("input.{clean_in}"));
-    let data = chunk.clone();
+    let clean_in = sanitize_ext(&input_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let input_path = dir.join(format!("{slot_name}.{clean_in}"));
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut file = OpenOptions::new()
+            .create(true)
             .append(true)
             .open(&input_path)
             .map_err(|e| format!("Failed to open temp input file: {e}"))?;
@@ -974,8 +1445,16 @@ fn execute_ffmpeg_with_progress(
     output_path: &Path,
     args: &[String],
     duration_secs: Option<f64>,
+    use_hw_decode: bool,
 ) -> Result<(), String> {
-    let mut cmd = build_ffmpeg_command(ffmpeg, input_path, output_path, args, true)?;
+    let mut cmd = build_ffmpeg_command(
+        ffmpeg,
+        input_path,
+        output_path,
+        args,
+        true,
+        use_hw_decode,
+    )?;
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let mut child = cmd
@@ -1054,6 +1533,7 @@ async fn native_run_ffmpeg_session(
         let ffmpeg = find_ffmpeg()
             .ok_or_else(|| "Native FFmpeg was not found on this machine.".to_string())?;
 
+        let primary_hw_decode = args_use_hw_video_encoder(&args);
         match execute_ffmpeg_with_progress(
             &app,
             &session_id,
@@ -1062,10 +1542,12 @@ async fn native_run_ffmpeg_session(
             &output_path,
             &args,
             duration_secs,
+            primary_hw_decode,
         ) {
             Ok(()) => {}
             Err(first_err) => {
-                if let Some(ref fb_args) = fallback_args {
+                // If auto hwaccel decode failed on an unusual codec, retry GPU encode with CPU decode first
+                let gpu_retry_ok = if primary_hw_decode {
                     let _ = fs::remove_file(&output_path);
                     execute_ffmpeg_with_progress(
                         &app,
@@ -1073,12 +1555,32 @@ async fn native_run_ffmpeg_session(
                         &ffmpeg,
                         &input_path,
                         &output_path,
-                        fb_args,
+                        &args,
                         duration_secs,
+                        false,
                     )
-                    .map_err(|fb_err| format!("{first_err}\nCPU fallback also failed: {fb_err}"))?;
+                    .is_ok()
                 } else {
-                    return Err(first_err);
+                    false
+                };
+
+                if !gpu_retry_ok {
+                    if let Some(ref fb_args) = fallback_args {
+                        let _ = fs::remove_file(&output_path);
+                        execute_ffmpeg_with_progress(
+                            &app,
+                            &session_id,
+                            &ffmpeg,
+                            &input_path,
+                            &output_path,
+                            fb_args,
+                            duration_secs,
+                            false,
+                        )
+                        .map_err(|fb_err| format!("{first_err}\nCPU fallback also failed: {fb_err}"))?;
+                    } else {
+                        return Err(first_err);
+                    }
                 }
             }
         }
@@ -1086,6 +1588,47 @@ async fn native_run_ffmpeg_session(
         let meta = fs::metadata(&output_path)
             .map_err(|e| format!("Failed to stat FFmpeg output: {e}"))?;
         Ok(meta.len())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
+async fn native_probe_media_duration(
+    session_id: String,
+    input_ext: String,
+) -> Result<f64, String> {
+    let clean_in = sanitize_ext(&input_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let input_path = dir.join(format!("input.{clean_in}"));
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let ffprobe = find_ffprobe()
+            .ok_or_else(|| "Native ffprobe was not found on this machine.".to_string())?;
+        let mut cmd = Command::new(&ffprobe);
+        configure_quiet_command(&mut cmd);
+        let output = cmd
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+            ])
+            .arg(&input_path)
+            .output()
+            .map_err(|e| format!("Failed to launch ffprobe: {e}"))?;
+
+        if !output.status.success() {
+            return Err("Could not read media duration with ffprobe.".to_string());
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|&d| d.is_finite() && d > 0.0)
+            .ok_or_else(|| "Could not parse numeric duration from ffprobe.".to_string())
     })
     .await
     .map_err(|e| format!("Worker thread failed: {e}"))?
@@ -1149,25 +1692,38 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_capabilities,
             native_process_image,
+            native_process_image_raw,
             native_process_images_batch,
+            native_process_images_batch_raw,
             native_compress_pdf,
+            native_compress_pdf_raw,
             native_merge_pdfs,
             native_reorganize_pdf,
+            native_reorganize_pdf_raw,
             native_rotate_all_pdf_pages,
+            native_rotate_all_pdf_pages_raw,
             native_extract_pdf_pages,
+            native_extract_pdf_pages_raw,
             native_crop_pdf_margins,
+            native_crop_pdf_margins_raw,
             native_pdf_page_count,
+            native_pdf_page_count_raw,
             native_create_zip,
+            native_create_zip_raw,
             native_inspect_zip,
             native_hash_bytes,
+            native_hash_bytes_raw,
             native_hash_temp_session,
             native_convert_office_to_pdf,
+            native_convert_office_to_pdf_raw,
             native_convert_pdf_to_docx,
+            native_convert_pdf_to_docx_raw,
             native_run_ffmpeg,
             native_create_temp_session,
             native_append_temp_chunk,
             native_append_temp_chunk_raw,
             native_run_ffmpeg_session,
+            native_probe_media_duration,
             native_read_temp_chunk,
             native_cleanup_temp_session,
         ])
@@ -1225,5 +1781,26 @@ mod tests {
         ";
         let found = parse_hw_encoders_from_output(sample);
         assert_eq!(found, vec!["h264_nvenc", "h264_qsv"]);
+    }
+
+    #[test]
+    fn accepts_indexed_input_placeholders_and_slot_names() {
+        assert_eq!(parse_indexed_input_placeholder("{INPUT_0}"), Some(0));
+        assert_eq!(parse_indexed_input_placeholder("{INPUT_12}"), Some(12));
+        assert_eq!(parse_indexed_input_placeholder("{INPUT_bad}"), None);
+        assert_eq!(sanitize_slot_name(None).unwrap(), "input");
+        assert_eq!(sanitize_slot_name(Some("input_3")).unwrap(), "input_3");
+        assert!(sanitize_slot_name(Some("../escape")).is_err());
+
+        let multi = vec![
+            "-i".to_string(),
+            "{INPUT_0}".to_string(),
+            "-i".to_string(),
+            "{INPUT_1}".to_string(),
+            "-filter_complex".to_string(),
+            "[0:a][1:a]concat=n=2:v=0:a=1[outa]".to_string(),
+            "{OUTPUT}".to_string(),
+        ];
+        assert!(validate_ffmpeg_args(&multi).is_ok());
     }
 }

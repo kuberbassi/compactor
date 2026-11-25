@@ -26,7 +26,7 @@ export interface ParallelPoolOptions {
 /**
  * Computes safe worker concurrency based on CPU logical thread count (`hardwareConcurrency`).
  */
-export function getOptimalConcurrency(cap = 4, reserveUiCore = true): number {
+export function getOptimalConcurrency(cap = 16, reserveUiCore = true): number {
   const rawCores =
     typeof navigator !== 'undefined' &&
     typeof navigator.hardwareConcurrency === 'number' &&

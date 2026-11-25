@@ -224,7 +224,7 @@ export const runPdfBatch = async (
       }
     },
     {
-      concurrency: getOptimalConcurrency(3, true),
+      concurrency: getOptimalConcurrency(8, true),
       signal: abortSignal,
     },
   );

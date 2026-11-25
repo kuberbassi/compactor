@@ -27,12 +27,16 @@ describe('VideoResultCard', () => {
     expect(screen.getByRole('heading', { name: 'Video ready' })).toBeVisible();
     expect(screen.getByText('source-compressed.mp4')).toBeVisible();
     expect(container.querySelector('video')).toHaveAttribute('src', 'blob:video-export');
+    expect(screen.getByRole('button', { name: 'Skip back 10 seconds' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Skip forward 10 seconds' })).toBeVisible();
+    expect(screen.getByRole('slider', { name: 'Volume' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Toggle fullscreen' })).toBeVisible();
     expect(screen.getByRole('button', { name: /download video/i })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /another/i }));
     expect(onReset).toHaveBeenCalledOnce();
   });
 
-  it('uses the correct player and download label for audio exports', () => {
+  it('uses the shared CustomAudioPlayer and download label for audio exports', () => {
     const { container } = render(
       <VideoResultCard
         file={new File(['source'], 'source.mp4', { type: 'video/mp4' })}
@@ -45,6 +49,8 @@ describe('VideoResultCard', () => {
     );
 
     expect(container.querySelector('audio')).toHaveAttribute('src', 'blob:video-export');
+    expect(screen.getByRole('button', { name: 'Skip back 10 seconds' })).toBeVisible();
+    expect(screen.getByRole('slider', { name: 'Seek audio timeline' })).toBeVisible();
     expect(screen.getByRole('button', { name: /download audio/i })).toBeEnabled();
   });
 });

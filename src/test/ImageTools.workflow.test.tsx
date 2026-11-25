@@ -104,4 +104,27 @@ describe('ImageTools workflow', () => {
     const editButtons = screen.getAllByRole('button', { name: 'Edit' });
     expect(editButtons.every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true);
   });
+
+  it('supports Annotate tab with Text, Image overlay upload, shapes, and typography controls', async () => {
+    const { container } = render(
+      <ImageTools initialTab="compress" onGoHome={vi.fn()} onSelectTool={vi.fn()} onUploadSuccess={vi.fn()} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const first = new File(['first'], 'photo.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [first] } });
+
+    const annotateTab = await screen.findByRole('tab', { name: 'Annotate' });
+    fireEvent.click(annotateTab);
+
+    expect(screen.getByRole('button', { name: 'Add Text' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Upload Image' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rectangle tool' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Circle tool' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Arrow tool' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Annotation stroke color' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Bold text' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Text' }));
+    expect(await screen.findByText('Objects (1)')).toBeVisible();
+  });
 });

@@ -408,10 +408,11 @@ export const cropPdfMarginsWithRust = async (
  */
 export const computeFileHashesWithRust = async (
   input: Blob | Uint8Array,
+  onProgress?: (progress: { percent: number; processedBytes?: number; totalBytes?: number; detail?: string }) => void,
 ): Promise<{ sha256: string; sha1: string; sha512: string; size: number } | null> => {
   const { isTauriDesktop, hashFileWithDesktop } = await import('./desktopBridge');
   if (isTauriDesktop()) {
-    const desktopHash = await hashFileWithDesktop(input);
+    const desktopHash = await hashFileWithDesktop(input, onProgress);
     if (desktopHash) {
       return {
         sha256: desktopHash.sha256,
@@ -427,23 +428,52 @@ export const computeFileHashesWithRust = async (
 
   const CHUNK_BYTES = 4 * 1024 * 1024;
   const session = new core.WasmHasherSession();
+  const totalBytes = ArrayBuffer.isView(input) ? input.byteLength : input.size;
+  let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+
   try {
     if (ArrayBuffer.isView(input)) {
       const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
       for (let offset = 0; offset < view.byteLength; offset += CHUNK_BYTES) {
-        session.update(view.subarray(offset, Math.min(view.byteLength, offset + CHUNK_BYTES)));
+        const end = Math.min(view.byteLength, offset + CHUNK_BYTES);
+        session.update(view.subarray(offset, end));
+        const percent = totalBytes > 0 ? Math.min(98, Math.round((end / totalBytes) * 98)) : 98;
+        onProgress?.({
+          percent,
+          processedBytes: end,
+          totalBytes,
+          detail: 'Hashing memory buffer...',
+        });
+        if (totalBytes > CHUNK_BYTES && typeof performance !== 'undefined' && performance.now() - lastYield >= 16) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          lastYield = performance.now();
+        }
       }
     } else {
       for (let offset = 0; offset < input.size; offset += CHUNK_BYTES) {
-        const slice = input.slice(offset, Math.min(input.size, offset + CHUNK_BYTES));
+        const end = Math.min(input.size, offset + CHUNK_BYTES);
+        const slice = input.slice(offset, end);
         const chunk = new Uint8Array(await slice.arrayBuffer());
         session.update(chunk);
+        const percent = totalBytes > 0 ? Math.min(98, Math.round((end / totalBytes) * 98)) : 98;
+        onProgress?.({
+          percent,
+          processedBytes: end,
+          totalBytes,
+          detail: 'Streaming SHA-256 · SHA-1 · SHA-512...',
+        });
+        if (totalBytes > CHUNK_BYTES && typeof performance !== 'undefined' && performance.now() - lastYield >= 16) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          lastYield = performance.now();
+        }
       }
     }
 
+    onProgress?.({ percent: 99, processedBytes: totalBytes, totalBytes, detail: 'Finalizing digests...' });
     const packed = session.finalize();
     const parts = packed.split('|');
     if (parts.length !== 4) return null;
+    onProgress?.({ percent: 100, processedBytes: totalBytes, totalBytes, detail: 'Digests ready' });
     return {
       sha256: parts[0],
       sha1: parts[1],

@@ -1,23 +1,21 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   FileText,
   Layers,
-  PanelLeft,
-  PanelLeftClose,
+  PanelRight,
+  PanelRightClose,
   Plus,
   Trash2,
 } from 'lucide-react';
 import HoldButton from '../../../components/HoldButton';
 import { FileUploader } from '../../../components/Common/FileUploader';
-import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
-import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
+import { EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
 import { formatBytes } from '../../../utils/image';
 import type { CompressionPreset } from '../../../utils/batch';
 import type { PdfFileInfo } from './LivePdfPreview';
 import SlideCommit from '../../../components/SlideCommit';
 import SquishSwitch from '../../../components/SquishSwitch';
+import GlideSelect from '../../../components/GlideSelect';
 
 export interface PdfCompressPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -60,16 +58,14 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
   onFilesSelected,
   onClearAll,
   onRunCompress,
-  toolSelector,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [localDraggedIndex, setLocalDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const draggedIndexRef = useRef<number | null>(null);
 
-  const activeDraggedIndex = draggedQueueIndex !== undefined && draggedQueueIndex !== null
-    ? draggedQueueIndex
-    : localDraggedIndex;
+  const activeDraggedIndex =
+    draggedQueueIndex !== undefined && draggedQueueIndex !== null ? draggedQueueIndex : localDraggedIndex;
 
   const updateDraggedIndex = (idx: number | null) => {
     draggedIndexRef.current = idx;
@@ -79,362 +75,175 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
 
   const totalBytes = multipleFiles.reduce((acc, f) => acc + f.file.size, 0);
   const totalPages = multipleFiles.reduce((acc, f) => acc + (f.pageCount || 1), 0);
-  const firstFile = multipleFiles[0]?.file;
 
-  const sequenceTitle = multipleFiles.length === 0
-    ? 'Select documents to compress'
-    : multipleFiles.length === 1
-      ? '1 document ready to compress'
-      : `${multipleFiles.length} documents ready to compress`;
+  const sequenceTitle =
+    multipleFiles.length === 0
+      ? 'Select documents to compress'
+      : multipleFiles.length === 1
+        ? '1 document ready to compress'
+        : `${multipleFiles.length} documents ready to compress`;
 
   return (
     <section
       className={`pdf-organizer ${isSidebarCollapsed ? 'is-page-panel-collapsed' : ''}`}
       aria-label="Compress PDF documents"
     >
-      {/* ── TOP COMMAND BAR (HEADER STRIP) ── */}
-      <EditorCommandBar className="pdf-organizer__commandbar">
-        <div className="pdf-organizer__file">
-          <FileText aria-hidden="true" />
-          <div>
-            <strong title={firstFile ? firstFile.name : 'Compress PDF'}>
-              {firstFile ? firstFile.name : 'Compress PDF'}
-            </strong>
-            <span>
-              {multipleFiles.length} {multipleFiles.length === 1 ? 'file' : 'files'} · {totalPages} {totalPages === 1 ? 'page' : 'pages'} · {formatBytes(totalBytes)}
-            </span>
-          </div>
-        </div>
-
-        <div className="pdf-organizer__header-actions">
-          {toolSelector}
-          <div className="pdf-organizer__commands" aria-label="Compression commands">
-            <span className="pdf-organizer__separator" />
-            <button
-              type="button"
-              className="pdf-organizer__change"
-              onClick={onClearAll}
-            >
-              Change file
-            </button>
-          </div>
-        </div>
-      </EditorCommandBar>
-
-      {/* ── WORKSPACE (SIDEBAR + MAIN STAGE) ── */}
-      <div className="pdf-organizer__workspace">
-        {/* ── LEFT SIDEBAR (DOCUMENTS & SETTINGS) ── */}
-        <EditorSidebar className="pdf-organizer__pages" aria-label="Compression controls">
-          <EditorSidebarHeader className="pdf-organizer__pages-heading">
-            <div>
-              <strong>Compression</strong>
-              <small>{multipleFiles.length} ready</small>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(prev => !prev)}
-              title={isSidebarCollapsed ? 'Expand document panel' : 'Collapse document panel'}
-            >
-              {isSidebarCollapsed ? <PanelLeft aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-            </button>
-          </EditorSidebarHeader>
-
-          {!isSidebarCollapsed ? (
-            <div className="pdf-join-controls flex-1 overflow-y-auto min-h-0 space-y-4">
-              <div className="pdf-join-controls__list" role="list">
-                {multipleFiles.map((item, index) => {
-                  const isDragging = activeDraggedIndex === index;
-                  const isDragOver = dragOverIndex === index && activeDraggedIndex !== index;
-
-                  return (
-                    <article
-                      key={`${item.file.name}:${item.file.size}:${index}`}
-                      role="listitem"
-                      draggable
-                      className={`pdf-queue-item ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
-                      title="Drag to reorder document"
-                      onDragStart={(event) => {
-                        updateDraggedIndex(index);
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', String(index));
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = 'move';
-                        if (dragOverIndex !== index) {
-                          setDragOverIndex(index);
-                        }
-                      }}
-                      onDragLeave={(event) => {
-                        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
-                        if (dragOverIndex === index) {
-                          setDragOverIndex(null);
-                        }
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const from = draggedIndexRef.current ?? Number(event.dataTransfer.getData('text/plain'));
-                        if (typeof from === 'number' && Number.isInteger(from) && from !== index) {
-                          onMoveQueueItem(from, index);
-                        }
-                        updateDraggedIndex(null);
-                        setDragOverIndex(null);
-                      }}
-                      onDragEnd={() => {
-                        updateDraggedIndex(null);
-                        setDragOverIndex(null);
-                      }}
+      {/* Compression Settings Moved Cleanly to Unified Top Ribbon */}
+      <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="PDF compression ribbon">
+        <div className="ribbon-toolbar-strip">
+          <div className="ribbon-toolbar-row">
+            {setCompressionMode && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Mode</span>
+                  {([
+                    { id: 'lossless', label: 'Vector' },
+                    { id: 'dpi', label: 'DPI' },
+                    { id: 'target', label: 'Target KB' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setCompressionMode(opt.id)}
+                      aria-pressed={compressionMode === opt.id}
+                      className={`ribbon-action-btn ${compressionMode === opt.id ? 'is-active' : ''}`}
                     >
-                      <span className="pdf-queue-index" title="Drag to reorder">
-                        {index + 1}
-                      </span>
-                      <div className="select-none pointer-events-none">
-                        <strong title={item.file.name}>
-                          {item.file.name}
-                        </strong>
-                        <small className="truncate whitespace-nowrap">
-                          {item.pageCount ? `${item.pageCount} ${item.pageCount === 1 ? 'page' : 'pages'} · ` : ''}
-                          {formatBytes(item.file.size)}
-                        </small>
-                      </div>
-                      <nav aria-label={`Reorder ${item.file.name}`} onMouseDown={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          onClick={() => onMoveQueueItem(index, index - 1)}
-                          title="Move up"
-                          draggable={false}
-                        >
-                          <ArrowUp aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === multipleFiles.length - 1}
-                          onClick={() => onMoveQueueItem(index, index + 1)}
-                          title="Move down"
-                          draggable={false}
-                        >
-                          <ArrowDown aria-hidden="true" />
-                        </button>
-                        <HoldButton
-                          size="sm"
-                          radius={0}
-                          holdTime={380}
-                          resetAfter={250}
-                          backgroundColor="#181918"
-                          fillColor="#ff4d4d"
-                          textColor="#a8aba8"
-                          fillTextColor="#ffffff"
-                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneLabel={null}
-                          onHold={() => onRemoveQueueItem(index)}
-                          title="Hold to remove document"
-                          aria-label="Remove document"
-                          draggable={false}
-                          className="!h-6 !w-6 !px-0"
-                        >
-                          {null}
-                        </HoldButton>
-                      </nav>
-                    </article>
-                  );
-                })}
-              </div>
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+              </>
+            )}
 
-              <div>
-                <label className="flex items-center justify-center gap-2 p-2.5 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] bg-[#151615] hover:bg-[#1e201e] font-mono text-xs font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer select-none">
-                  <input
-                    type="file"
-                    accept=".pdf,application/pdf"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        onFilesSelected(Array.from(e.target.files));
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add more PDFs</span>
-                </label>
-              </div>
+            {compressionMode === 'dpi' && setCompressionDpi && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">DPI</span>
+                  {[72, 96, 150, 200, 300].map(dpiVal => (
+                    <button
+                      key={dpiVal}
+                      type="button"
+                      onClick={() => setCompressionDpi(dpiVal)}
+                      aria-pressed={compressionDpi === dpiVal}
+                      className={`ribbon-action-btn ${compressionDpi === dpiVal ? 'is-active' : ''}`}
+                    >
+                      <span>{dpiVal}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+              </>
+            )}
 
-              {/* Compression Configuration */}
-              <div className="pt-3 border-t border-[var(--hw-border)] space-y-3">
-                {setCompressionMode && (
-                  <div className="space-y-1.5">
-                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                      Compression mode
-                    </span>
-                    <div className="grid grid-cols-3 gap-1">
-                      {([
-                        { id: 'lossless', label: 'Vector' },
-                        { id: 'dpi', label: 'DPI' },
-                        { id: 'target', label: 'Target KB' },
-                      ] as const).map(opt => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setCompressionMode(opt.id)}
-                          className={`h-8 font-mono text-[11px] font-bold border transition-all cursor-pointer ${
-                            compressionMode === opt.id
-                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
-                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {compressionMode === 'dpi' && setCompressionDpi && (
-                  <div className="space-y-1.5">
-                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                      Target DPI ({compressionDpi} DPI)
-                    </span>
-                    <div className="grid grid-cols-5 gap-1">
-                      {[72, 96, 150, 200, 300].map(dpiVal => (
-                        <button
-                          key={dpiVal}
-                          type="button"
-                          onClick={() => setCompressionDpi(dpiVal)}
-                          className={`h-7 font-mono text-[10px] font-bold border transition-all cursor-pointer ${
-                            compressionDpi === dpiVal
-                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
-                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
-                          }`}
-                        >
-                          {dpiVal}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-zinc-500 leading-relaxed">
-                      150 DPI is ideal for crisp text on portals with 70–90% smaller scans.
-                    </p>
-                  </div>
-                )}
-
-                {compressionMode === 'target' && setCompressionTargetKB && (
-                  <div className="space-y-2">
-                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                      Max size limit (KB)
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={10}
-                        max={50000}
-                        value={compressionTargetKB}
-                        onChange={e => {
-                          const val = parseInt(e.target.value, 10);
-                          if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
-                        }}
-                        className="w-full h-8 px-2.5 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono text-white focus:outline-none focus:border-[var(--hw-border-strong)]"
-                      />
-                      <span className="text-[11px] font-mono font-bold text-zinc-500 shrink-0">KB</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {[
-                        { label: '100 KB', kb: 100 },
-                        { label: '200 KB', kb: 200 },
-                        { label: '500 KB', kb: 500 },
-                        { label: '1 MB', kb: 1024 },
-                      ].map(preset => (
-                        <button
-                          key={preset.kb}
-                          type="button"
-                          onClick={() => setCompressionTargetKB(preset.kb)}
-                          className={`h-7 font-mono text-[10px] font-semibold border transition-all cursor-pointer ${
-                            compressionTargetKB === preset.kb
-                              ? 'bg-[#ececed] text-[#151615] border-[#ececed]'
-                              : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:text-white'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-zinc-500 leading-relaxed">
-                      Auto-tunes JPEG quality before lowering DPI to keep text maximally legible.
-                    </p>
-                  </div>
-                )}
-
-                {compressionMode !== 'target' && (
-                  <div className="space-y-1.5">
-                    <span className="font-mono text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
-                      Compression preset
-                    </span>
-                    <CompressionPresetSelector
-                      value={compressionPreset}
-                      onChange={setCompressionPreset}
+            {compressionMode === 'target' && setCompressionTargetKB && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Max Size</span>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={10}
+                      max={50000}
+                      value={compressionTargetKB}
+                      onChange={e => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
+                      }}
+                      aria-label="Target KB limit"
+                      className="w-20 h-7 px-2 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono text-white"
                     />
+                    <span className="text-[10px] font-mono text-zinc-400">KB</span>
                   </div>
-                )}
+                  {[
+                    { label: '100K', kb: 100 },
+                    { label: '200K', kb: 200 },
+                    { label: '500K', kb: 500 },
+                    { label: '1M', kb: 1024 },
+                  ].map(preset => (
+                    <button
+                      key={preset.kb}
+                      type="button"
+                      onClick={() => setCompressionTargetKB(preset.kb)}
+                      aria-pressed={compressionTargetKB === preset.kb}
+                      className={`ribbon-action-btn ${compressionTargetKB === preset.kb ? 'is-active' : ''}`}
+                    >
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="ribbon-divider" aria-hidden="true" />
+              </>
+            )}
 
-                <div className="flex items-center justify-between text-xs text-zinc-300 py-1">
-                  <span>Strip metadata</span>
-                  <SquishSwitch
-                    checked={removeCompressionMetadata}
-                    onChange={setRemoveCompressionMetadata}
-                    ariaLabel="Strip metadata"
-                    width={36}
-                    height={18}
-                    radius={9}
-                    trackColor="#27272a"
-                    trackOnColor="#f5f5f5"
-                    thumbColor="#71717a"
-                    thumbOnColor="#151615"
+            {compressionMode !== 'target' && (
+              <>
+                <div className="ribbon-group">
+                  <span className="ribbon-group__label">Preset</span>
+                  <GlideSelect
+                    value={compressionPreset}
+                    ariaLabel="Compression preset"
+                    onChange={val => val && setCompressionPreset(val as CompressionPreset)}
+                    options={[
+                      { value: 'light', label: 'Light (High Quality)' },
+                      { value: 'balanced', label: 'Balanced' },
+                      { value: 'aggressive', label: 'Aggressive (Smallest)' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={184}
+                    className="font-mono text-xs"
                   />
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div className="pdf-sidebar-rail">
-              <div className="flex flex-col items-center gap-1.5 w-full">
-                {multipleFiles.map((item, index) => (
-                  <button
-                    key={`${item.file.name}:${item.file.size}:${index}`}
-                    type="button"
-                    onClick={() => setIsSidebarCollapsed(false)}
-                    title={`${index + 1}. ${item.file.name} (${item.pageCount ? `${item.pageCount} ${item.pageCount === 1 ? 'page' : 'pages'} · ` : ''}${formatBytes(item.file.size)})`}
-                    className="w-8 h-8 bg-[#151615] border border-[var(--hw-border)] flex items-center justify-center font-mono text-[11px] font-bold text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] hover:bg-[#222422] transition-all cursor-pointer"
-                  >
-                    {index + 1}
-                  </button>
-                ))}
-                <div className="w-6 h-px bg-[var(--hw-border)] my-1" />
-                <label
-                  className="w-8 h-8 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:bg-[#222422] flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer"
-                  title="Add more PDFs"
-                >
-                  <input
-                    type="file"
-                    accept=".pdf,application/pdf"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        onFilesSelected(Array.from(e.target.files));
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <Plus className="w-4 h-4" />
-                </label>
-              </div>
-            </div>
-          )}
-        </EditorSidebar>
+                <span className="ribbon-divider" aria-hidden="true" />
+              </>
+            )}
 
-        {/* ── MAIN STAGE ── */}
+            <div className="ribbon-group">
+              <div className="ribbon-toggle-chip">
+                <SquishSwitch
+                  checked={removeCompressionMetadata}
+                  onChange={setRemoveCompressionMetadata}
+                  ariaLabel="Strip metadata"
+                  width={36}
+                  height={18}
+                  radius={9}
+                  trackColor="#27272a"
+                  trackOnColor="#f5f5f5"
+                  thumbColor="#71717a"
+                  thumbOnColor="#151615"
+                />
+                <span>Strip metadata</span>
+              </div>
+              <label className="ribbon-action-btn cursor-pointer">
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  multiple
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      onFilesSelected(Array.from(e.target.files));
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Add PDFs</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Stage (Left) + Right Drag-and-Drop Queue Panel (Right) */}
+      <div className="pdf-organizer__workspace">
         <main className="pdf-organizer__stage pdf-organizer__stage--clean">
           <section className="pdf-join-preview">
-            {/* Header */}
             <div className="audio-preview-heading pdf-preview-heading">
               <div>
                 <span>Optimization sequence</span>
@@ -443,7 +252,6 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
               <Layers aria-hidden="true" />
             </div>
 
-            {/* Stats cards */}
             <div className="audio-join-summary pdf-join-summary">
               <article>
                 <span>Documents</span>
@@ -457,7 +265,6 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
               </article>
             </div>
 
-            {/* Compact Dropzone */}
             <FileUploader
               accept=".pdf,application/pdf"
               multiple
@@ -469,6 +276,124 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
             />
           </section>
         </main>
+
+        <EditorSidebar className="pdf-organizer__pages" aria-label="Compression queue">
+          <EditorSidebarHeader className="pdf-organizer__pages-heading">
+            <div className="pdf-sidebar-heading-row">
+              <strong>Queue</strong>
+              <small className="pdf-sidebar-page-badge">{multipleFiles.length} ready</small>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(prev => !prev)}
+              title={isSidebarCollapsed ? 'Expand queue panel' : 'Collapse queue panel'}
+              aria-label={isSidebarCollapsed ? 'Expand queue panel' : 'Collapse queue panel'}
+            >
+              {isSidebarCollapsed ? <PanelRight aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
+            </button>
+          </EditorSidebarHeader>
+
+          {!isSidebarCollapsed ? (
+            <div className="pdf-organizer__page-list workbench-scroll-region" role="list">
+              {multipleFiles.map((item, index) => {
+                const isDragging = activeDraggedIndex === index;
+                const isDragOver = dragOverIndex === index && activeDraggedIndex !== index;
+
+                return (
+                  <article
+                    key={`${item.file.name}:${item.file.size}:${index}`}
+                    role="listitem"
+                    draggable
+                    className={`pdf-organizer__thumbnail ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
+                    title={`Drag ${item.file.name} to reorder`}
+                    aria-label={`Document ${index + 1}: ${item.file.name}. Drag to reorder.`}
+                    onDragStart={(event) => {
+                      updateDraggedIndex(index);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', String(index));
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      if (dragOverIndex !== index) {
+                        setDragOverIndex(index);
+                      }
+                    }}
+                    onDragLeave={(event) => {
+                      if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                      if (dragOverIndex === index) {
+                        setDragOverIndex(null);
+                      }
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const from = draggedIndexRef.current ?? Number(event.dataTransfer.getData('text/plain'));
+                      if (typeof from === 'number' && Number.isInteger(from) && from !== index) {
+                        onMoveQueueItem(from, index);
+                      }
+                      updateDraggedIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      updateDraggedIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span className="font-mono text-[11px] font-bold text-white">{index + 1}</span>
+                      <span onMouseDown={e => e.stopPropagation()} onDragStart={e => e.preventDefault()}>
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={380}
+                          resetAfter={250}
+                          backgroundColor="#181918"
+                          fillColor="#ff4d4d"
+                          textColor="#a8aba8"
+                          fillTextColor="#ffffff"
+                          icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                          doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                          doneLabel={null}
+                          onHold={() => onRemoveQueueItem(index)}
+                          title="Hold to remove document"
+                          aria-label={`Remove ${item.file.name}`}
+                          className="!h-5 !w-5 !px-0 border border-[var(--hw-border)]"
+                        >
+                          {null}
+                        </HoldButton>
+                      </span>
+                    </div>
+                    <div className="pdf-organizer__thumbnail-paper flex-col gap-1 pointer-events-none select-none">
+                      <FileText className="w-5 h-5 text-zinc-400" aria-hidden="true" />
+                      <span className="font-mono text-[10px] text-zinc-200 text-center truncate w-full px-1">
+                        {item.file.name}
+                      </span>
+                      <span className="font-mono text-[9px] text-zinc-500">
+                        {item.pageCount ? `${item.pageCount}p · ` : ''}{formatBytes(item.file.size)}
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="pdf-sidebar-rail">
+              <div className="flex flex-col items-center gap-1.5 w-full">
+                {multipleFiles.map((item, index) => (
+                  <button
+                    key={`${item.file.name}:${item.file.size}:${index}`}
+                    type="button"
+                    onClick={() => setIsSidebarCollapsed(false)}
+                    title={`${index + 1}. ${item.file.name}`}
+                    className="w-8 h-8 bg-[#151615] border border-[var(--hw-border)] flex items-center justify-center font-mono text-[11px] font-bold text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </EditorSidebar>
       </div>
 
       <footer className="workspace-bottom-strip">
@@ -484,6 +409,13 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
           </span>
         </div>
         <div className="workspace-bottom-strip__actions">
+          <button
+            type="button"
+            className="h-8 px-3 border border-[var(--hw-border)] bg-[#151615] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-200 font-mono text-[11px] font-semibold inline-flex items-center cursor-pointer transition-colors whitespace-nowrap"
+            onClick={onClearAll}
+          >
+            Change file
+          </button>
           <SlideCommit
             label={`Compress ${multipleFiles.length > 1 ? `${multipleFiles.length} PDFs` : 'PDF'}`}
             doneLabel="Compressing..."

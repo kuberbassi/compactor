@@ -1,16 +1,14 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   FileText,
   Layers,
-  PanelLeft,
-  PanelLeftClose,
+  PanelRight,
+  PanelRightClose,
   Plus,
   Trash2,
 } from 'lucide-react';
 import HoldButton from '../../../components/HoldButton';
-import { EditorCommandBar, EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
+import { EditorSidebar, EditorSidebarHeader } from '../../../components/Workspace/EditorChrome';
 import { FileUploader } from '../../../components/Common/FileUploader';
 import { formatBytes } from '../../../utils/image';
 import type { PdfFileInfo } from './LivePdfPreview';
@@ -37,16 +35,14 @@ export const MergePanel: React.FC<MergePanelProps> = ({
   onAddFiles,
   onClearQueue,
   onRunMerge,
-  toolSelector,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [localDraggedIndex, setLocalDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const draggedIndexRef = useRef<number | null>(null);
 
-  const activeDraggedIndex = draggedQueueIndex !== undefined && draggedQueueIndex !== null
-    ? draggedQueueIndex
-    : localDraggedIndex;
+  const activeDraggedIndex =
+    draggedQueueIndex !== undefined && draggedQueueIndex !== null ? draggedQueueIndex : localDraggedIndex;
 
   const updateDraggedIndex = (idx: number | null) => {
     draggedIndexRef.current = idx;
@@ -56,230 +52,54 @@ export const MergePanel: React.FC<MergePanelProps> = ({
 
   const totalBytes = multipleFiles.reduce((sum, item) => sum + item.file.size, 0);
   const totalPages = multipleFiles.reduce((sum, item) => sum + (item.pageCount || 1), 0);
-  const firstFile = multipleFiles[0]?.file;
 
-  const sequenceTitle = multipleFiles.length === 0
-    ? 'Select documents to start a sequence'
-    : multipleFiles.length === 1
-      ? 'Add one more document'
-      : `${multipleFiles.length} documents ready to merge`;
+  const sequenceTitle =
+    multipleFiles.length === 0
+      ? 'Select documents to start a sequence'
+      : multipleFiles.length === 1
+        ? 'Add one more document'
+        : `${multipleFiles.length} documents ready to merge`;
 
   return (
     <section
       className={`pdf-organizer ${isSidebarCollapsed ? 'is-page-panel-collapsed' : ''}`}
       aria-label="Merge PDF documents"
     >
-      {/* ── TOP COMMAND BAR (HEADER STRIP) ── */}
-      <EditorCommandBar className="pdf-organizer__commandbar">
-        <div className="pdf-organizer__file">
-          <FileText aria-hidden="true" />
-          <div>
-            <strong title={firstFile ? firstFile.name : 'Merge PDF'}>
-              {firstFile ? firstFile.name : 'Merge PDF'}
-            </strong>
-            <span>
-              {multipleFiles.length} {multipleFiles.length === 1 ? 'file' : 'files'} · {totalPages} {totalPages === 1 ? 'page' : 'pages'} · {formatBytes(totalBytes)}
+      {/* Unified Ribbon Shelf */}
+      <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Merge PDF ribbon">
+        <div className="ribbon-toolbar-strip">
+          <div className="ribbon-toolbar-row">
+            <div className="ribbon-group">
+              <span className="ribbon-group__label">Documents</span>
+              <label className="ribbon-action-btn cursor-pointer">
+                <input
+                  type="file"
+                  accept=".pdf"
+                  multiple
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      onAddFiles(Array.from(e.target.files));
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Add PDFs</span>
+              </label>
+            </div>
+            <span className="ribbon-divider" aria-hidden="true" />
+            <span className="font-mono text-[11px] text-zinc-400">
+              Drag square tiles in the right sequence panel to set final merge order.
             </span>
           </div>
         </div>
+      </div>
 
-        <div className="pdf-organizer__header-actions">
-          {toolSelector}
-          <div className="pdf-organizer__commands" aria-label="Merge commands">
-            <span className="pdf-organizer__separator" />
-            <button
-              type="button"
-              className="pdf-organizer__change"
-              onClick={onClearQueue}
-            >
-              Change file
-            </button>
-          </div>
-        </div>
-      </EditorCommandBar>
-
-      {/* ── WORKSPACE (SIDEBAR + MAIN STAGE) ── */}
+      {/* Main Stage (Left) + Right Drag-and-Drop Square Sequence Panel (Right) */}
       <div className="pdf-organizer__workspace">
-        {/* ── LEFT SIDEBAR (DOCUMENTS) ── */}
-        <EditorSidebar className="pdf-organizer__pages" aria-label="Document queue">
-          <EditorSidebarHeader className="pdf-organizer__pages-heading">
-            <div>
-              <strong>Merge order</strong>
-              <small>{multipleFiles.length} ready</small>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(prev => !prev)}
-              title={isSidebarCollapsed ? 'Expand document panel' : 'Collapse document panel'}
-            >
-              {isSidebarCollapsed ? <PanelLeft aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-            </button>
-          </EditorSidebarHeader>
-
-          {!isSidebarCollapsed ? (
-            <div className="pdf-join-controls flex-1 overflow-y-auto min-h-0">
-              <div className="pdf-join-controls__list" role="list">
-                {multipleFiles.map((item, index) => {
-                  const isDragging = activeDraggedIndex === index;
-                  const isDragOver = dragOverIndex === index && activeDraggedIndex !== index;
-
-                  return (
-                    <article
-                      key={`${item.file.name}:${item.file.size}:${index}`}
-                      role="listitem"
-                      draggable
-                      className={`pdf-queue-item ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
-                      title="Drag to reorder document"
-                      onDragStart={(event) => {
-                        updateDraggedIndex(index);
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', String(index));
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = 'move';
-                        if (dragOverIndex !== index) {
-                          setDragOverIndex(index);
-                        }
-                      }}
-                      onDragLeave={(event) => {
-                        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
-                        if (dragOverIndex === index) {
-                          setDragOverIndex(null);
-                        }
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const from = draggedIndexRef.current ?? Number(event.dataTransfer.getData('text/plain'));
-                        if (typeof from === 'number' && Number.isInteger(from) && from !== index) {
-                          onMoveQueueItem(from, index);
-                        }
-                        updateDraggedIndex(null);
-                        setDragOverIndex(null);
-                      }}
-                      onDragEnd={() => {
-                        updateDraggedIndex(null);
-                        setDragOverIndex(null);
-                      }}
-                    >
-                      <span className="pdf-queue-index" title="Drag to reorder">
-                        {index + 1}
-                      </span>
-                      <div className="select-none pointer-events-none">
-                        <strong title={item.file.name}>
-                          {item.file.name}
-                        </strong>
-                        <small className="truncate whitespace-nowrap">
-                          {item.pageCount ? `${item.pageCount} ${item.pageCount === 1 ? 'page' : 'pages'} · ` : ''}
-                          {formatBytes(item.file.size)}
-                        </small>
-                      </div>
-                      <nav aria-label={`Reorder ${item.file.name}`} onMouseDown={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          onClick={() => onMoveQueueItem(index, index - 1)}
-                          title="Move up"
-                          draggable={false}
-                        >
-                          <ArrowUp aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === multipleFiles.length - 1}
-                          onClick={() => onMoveQueueItem(index, index + 1)}
-                          title="Move down"
-                          draggable={false}
-                        >
-                          <ArrowDown aria-hidden="true" />
-                        </button>
-                        <HoldButton
-                          size="sm"
-                          radius={0}
-                          holdTime={380}
-                          resetAfter={250}
-                          backgroundColor="#181918"
-                          fillColor="#ff4d4d"
-                          textColor="#a8aba8"
-                          fillTextColor="#ffffff"
-                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneLabel={null}
-                          onHold={() => onRemoveQueueItem(index)}
-                          title="Hold to remove document"
-                          aria-label="Remove document"
-                          draggable={false}
-                          className="!h-6 !w-6 !px-0"
-                        >
-                          {null}
-                        </HoldButton>
-                      </nav>
-                    </article>
-                  );
-                })}
-              </div>
-
-              <div>
-                <label className="flex items-center justify-center gap-2 p-2.5 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] bg-[#151615] hover:bg-[#1e201e] font-mono text-xs font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer select-none">
-                  <input
-                    type="file"
-                    accept=".pdf"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        onAddFiles(Array.from(e.target.files));
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add more PDFs</span>
-                </label>
-              </div>
-            </div>
-          ) : (
-            <div className="pdf-sidebar-rail">
-              <div className="flex flex-col items-center gap-1.5 w-full">
-                {multipleFiles.map((item, index) => (
-                  <button
-                    key={`${item.file.name}:${item.file.size}:${index}`}
-                    type="button"
-                    onClick={() => setIsSidebarCollapsed(false)}
-                    title={`${index + 1}. ${item.file.name} (${item.pageCount ? `${item.pageCount} ${item.pageCount === 1 ? 'page' : 'pages'} · ` : ''}${formatBytes(item.file.size)})`}
-                    className="w-8 h-8 bg-[#151615] border border-[var(--hw-border)] flex items-center justify-center font-mono text-[11px] font-bold text-zinc-300 hover:text-white hover:border-[var(--hw-border-strong)] hover:bg-[#222422] transition-all cursor-pointer"
-                  >
-                    {index + 1}
-                  </button>
-                ))}
-                <div className="w-6 h-px bg-[var(--hw-border)] my-1" />
-                <label
-                  className="w-8 h-8 border border-dashed border-[var(--hw-border)] hover:border-[var(--hw-border-strong)] hover:bg-[#222422] flex items-center justify-center text-zinc-400 hover:text-white transition-all cursor-pointer"
-                  title="Add more PDFs"
-                >
-                  <input
-                    type="file"
-                    accept=".pdf"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files?.length) {
-                        onAddFiles(Array.from(e.target.files));
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <Plus className="w-4 h-4" />
-                </label>
-              </div>
-            </div>
-          )}
-        </EditorSidebar>
-
-        {/* ── MAIN STAGE ── */}
         <main className="pdf-organizer__stage pdf-organizer__stage--clean">
           <section className="pdf-join-preview">
-            {/* Header */}
             <div className="audio-preview-heading pdf-preview-heading">
               <div>
                 <span>Merge sequence</span>
@@ -288,7 +108,6 @@ export const MergePanel: React.FC<MergePanelProps> = ({
               <Layers aria-hidden="true" />
             </div>
 
-            {/* Stats cards */}
             <div className="audio-join-summary pdf-join-summary">
               <article>
                 <span>Documents</span>
@@ -302,7 +121,6 @@ export const MergePanel: React.FC<MergePanelProps> = ({
               </article>
             </div>
 
-            {/* Compact Dropzone */}
             <FileUploader
               accept=".pdf"
               multiple
@@ -314,6 +132,124 @@ export const MergePanel: React.FC<MergePanelProps> = ({
             />
           </section>
         </main>
+
+        <EditorSidebar className="pdf-organizer__pages" aria-label="Document queue">
+          <EditorSidebarHeader className="pdf-organizer__pages-heading">
+            <div className="pdf-sidebar-heading-row">
+              <strong>Merge order</strong>
+              <small className="pdf-sidebar-page-badge">{multipleFiles.length} ready</small>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(prev => !prev)}
+              title={isSidebarCollapsed ? 'Expand document panel' : 'Collapse document panel'}
+              aria-label={isSidebarCollapsed ? 'Expand document panel' : 'Collapse document panel'}
+            >
+              {isSidebarCollapsed ? <PanelRight aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
+            </button>
+          </EditorSidebarHeader>
+
+          {!isSidebarCollapsed ? (
+            <div className="pdf-organizer__page-list workbench-scroll-region" role="list">
+              {multipleFiles.map((item, index) => {
+                const isDragging = activeDraggedIndex === index;
+                const isDragOver = dragOverIndex === index && activeDraggedIndex !== index;
+
+                return (
+                  <article
+                    key={`${item.file.name}:${item.file.size}:${index}`}
+                    role="listitem"
+                    draggable
+                    className={`pdf-organizer__thumbnail ${isDragging ? 'is-dragging' : ''} ${isDragOver ? 'is-drag-over' : ''}`}
+                    title={`Drag ${item.file.name} to reorder`}
+                    aria-label={`Document ${index + 1}: ${item.file.name}. Drag to reorder.`}
+                    onDragStart={(event) => {
+                      updateDraggedIndex(index);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', String(index));
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      if (dragOverIndex !== index) {
+                        setDragOverIndex(index);
+                      }
+                    }}
+                    onDragLeave={(event) => {
+                      if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                      if (dragOverIndex === index) {
+                        setDragOverIndex(null);
+                      }
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const from = draggedIndexRef.current ?? Number(event.dataTransfer.getData('text/plain'));
+                      if (typeof from === 'number' && Number.isInteger(from) && from !== index) {
+                        onMoveQueueItem(from, index);
+                      }
+                      updateDraggedIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      updateDraggedIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span className="font-mono text-[11px] font-bold text-white">{index + 1}</span>
+                      <span onMouseDown={e => e.stopPropagation()} onDragStart={e => e.preventDefault()}>
+                        <HoldButton
+                          size="sm"
+                          radius={0}
+                          holdTime={380}
+                          resetAfter={250}
+                          backgroundColor="#181918"
+                          fillColor="#ff4d4d"
+                          textColor="#a8aba8"
+                          fillTextColor="#ffffff"
+                          icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                          doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                          doneLabel={null}
+                          onHold={() => onRemoveQueueItem(index)}
+                          title="Hold to remove document"
+                          aria-label={`Remove ${item.file.name}`}
+                          className="!h-5 !w-5 !px-0 border border-[var(--hw-border)]"
+                        >
+                          {null}
+                        </HoldButton>
+                      </span>
+                    </div>
+                    <div className="pdf-organizer__thumbnail-paper flex-col gap-1 pointer-events-none select-none">
+                      <FileText className="w-5 h-5 text-zinc-400" aria-hidden="true" />
+                      <span className="font-mono text-[10px] text-zinc-200 text-center truncate w-full px-1">
+                        {item.file.name}
+                      </span>
+                      <span className="font-mono text-[9px] text-zinc-500">
+                        {item.pageCount ? `${item.pageCount}p · ` : ''}{formatBytes(item.file.size)}
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="pdf-sidebar-rail">
+              <div className="flex flex-col items-center gap-1.5 w-full">
+                {multipleFiles.map((item, index) => (
+                  <button
+                    key={`${item.file.name}:${item.file.size}:${index}`}
+                    type="button"
+                    onClick={() => setIsSidebarCollapsed(false)}
+                    title={`${index + 1}. ${item.file.name}`}
+                    className="w-8 h-8 bg-[#151615] border border-[var(--hw-border)] flex items-center justify-center font-mono text-[11px] font-bold text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </EditorSidebar>
       </div>
 
       <footer className="workspace-bottom-strip">
@@ -326,6 +262,13 @@ export const MergePanel: React.FC<MergePanelProps> = ({
           <span className="hidden sm:inline">{formatBytes(totalBytes)} total</span>
         </div>
         <div className="workspace-bottom-strip__actions">
+          <button
+            type="button"
+            className="h-8 px-3 border border-[var(--hw-border)] bg-[#151615] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-200 font-mono text-[11px] font-semibold inline-flex items-center cursor-pointer transition-colors whitespace-nowrap"
+            onClick={onClearQueue}
+          >
+            Change file
+          </button>
           <SlideCommit
             label="Merge PDF"
             doneLabel="Merging..."

@@ -8,11 +8,13 @@ import {
   Group,
   InteractiveFabricObject,
   Line,
+  Path,
   Rect,
   Textbox,
   Triangle,
 } from 'fabric';
 import { getAutoSignatureFontSize, getAutoStampFontSize } from '../../../utils/pdfEditor';
+import type { FabricSerializedState } from '../../../utils/fabricRender';
 
 export type PdfCanvasTool =
   | 'copy-text'
@@ -53,6 +55,7 @@ export interface PdfCanvasObjectSummary {
   fontSize?: number;
   textAlign?: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
+  letterSpacing?: number;
   isBold?: boolean;
   isItalic?: boolean;
   isUnderline?: boolean;
@@ -72,12 +75,17 @@ export interface PdfStyleDefaults {
   fontFamily: string;
   textAlign: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
+  letterSpacing?: number;
   isBold: boolean;
   isItalic: boolean;
   isUnderline?: boolean;
   isStrikethrough?: boolean;
   redactStyle: 'blackout' | 'whiteout' | 'custom-text';
   redactText: string;
+  redactColor?: string;
+  signatureStyle?: 'executive' | 'minimal' | 'seal';
+  signatureName?: string;
+  signatureColor?: string;
 }
 
 export interface FabricPdfLayerHandle {
@@ -86,7 +94,11 @@ export interface FabricPdfLayerHandle {
   addTextbox: (defaults: PdfStyleDefaults) => void;
   addImageFile: (file: File) => Promise<void>;
   addStamp: (preset: { label: string; color: string; bg: string }) => void;
-  addSignature: (signerName: string, dateStr: string) => void;
+  addSignature: (
+    signerName: string,
+    dateStr: string,
+    options?: { style?: 'executive' | 'minimal' | 'seal'; inkColor?: string },
+  ) => void;
   selectById: (id: string) => void;
   updateById: (id: string, updates: Partial<PdfCanvasObjectSummary>) => void;
   toggleListFormat: (id: string | undefined, listStyle: 'bullet' | 'number') => void;
@@ -99,6 +111,8 @@ export interface FabricPdfLayerHandle {
   canUndo: () => boolean;
   canRedo: () => boolean;
   exportToCanvas: (multiplier: number) => HTMLCanvasElement | null;
+  exportState: () => FabricSerializedState | null;
+  loadState: (state: FabricSerializedState | null) => Promise<void>;
 }
 
 interface FabricPdfLayerProps {
@@ -107,6 +121,7 @@ interface FabricPdfLayerProps {
   height: number;
   activeTool: PdfCanvasTool;
   defaults: PdfStyleDefaults;
+  initialState?: FabricSerializedState | null;
   onToolComplete: () => void;
   onPageActivated: (pageIndex: number) => void;
   onObjectsChanged: (pageIndex: number, items: PdfCanvasObjectSummary[]) => void;
@@ -138,6 +153,16 @@ const HANDLE_DEFAULTS = {
   transparentCorners: false,
   padding: 4,
 };
+
+function isLightHexColor(hex: string): boolean {
+  const clean = hex.trim().replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some(Number.isNaN)) return false;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+}
 
 let defaultsConfigured = false;
 function configureFabricHandleDefaults() {
@@ -176,6 +201,7 @@ function summarizeFabricObject(obj: FabricObject, pageIndex: number): PdfCanvasO
     base.fontSize = Math.round(obj.fontSize || 18);
     base.textAlign = (obj.textAlign as 'left' | 'center' | 'right' | 'justify') || 'left';
     base.lineHeight = typeof obj.lineHeight === 'number' ? Number(obj.lineHeight.toFixed(2)) : 1.16;
+    base.letterSpacing = typeof obj.charSpacing === 'number' ? Number((obj.charSpacing / 1000).toFixed(2)) : 0;
     base.isBold = obj.fontWeight === 'bold' || obj.fontWeight === 700;
     base.isItalic = obj.fontStyle === 'italic';
     base.isUnderline = Boolean(obj.underline);
@@ -215,6 +241,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       height,
       activeTool,
       defaults,
+      initialState,
       onToolComplete,
       onPageActivated,
       onObjectsChanged,
@@ -299,9 +326,23 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           preserveObjectStacking: true,
           selection: true,
           stopContextMenu: true,
+          enableRetinaScaling: true,
         });
         fabricRef.current = canvas;
-        pushHistorySnapshot();
+        if (initialState?.json) {
+          isRestoringRef.current = true;
+          void canvas.loadFromJSON(initialState.json).then(() => {
+            canvas?.requestRenderAll();
+            isRestoringRef.current = false;
+            emitObjects();
+            pushHistorySnapshot();
+          }).catch(() => {
+            isRestoringRef.current = false;
+            pushHistorySnapshot();
+          });
+        } else {
+          pushHistorySnapshot();
+        }
       } catch {
         fabricRef.current = null;
         return undefined;
@@ -357,71 +398,28 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         const d = defaultsRef.current;
 
         if (tool === 'text') {
-          isDrawing = false;
-          const id = nextObjectId('text');
-          try {
-            const tb = new Textbox('Type here...', {
-              left: ptr.x,
-              top: ptr.y,
-              width: Math.max(180, Math.min(260, width - ptr.x - 16)),
-              fontSize: d.fontSize || 18,
-              fontFamily: d.fontFamily || 'sans-serif',
-              fill: d.textColor || '#111827',
-              backgroundColor: d.fillColor === 'transparent' ? '' : d.fillColor,
-              fontWeight: d.isBold ? 'bold' : 'normal',
-              fontStyle: d.isItalic ? 'italic' : 'normal',
-              underline: Boolean(d.isUnderline),
-              linethrough: Boolean(d.isStrikethrough),
-              textAlign: d.textAlign || 'left',
-              lineHeight: d.lineHeight ?? 1.2,
-              opacity: d.opacity ?? 1,
-              splitByGrapheme: false,
-              editable: true,
-            });
-            tagObject(tb, 'text', 'Text Box', id);
-            canvas.add(tb);
-            canvas.setActiveObject(tb);
-            tb.enterEditing?.();
-            tb.selectAll?.();
-            canvas.requestRenderAll();
-            emitObjects();
-            pushHistorySnapshot();
-          } catch {
-            fallbackItemsRef.current.push({
-              id,
-              pageIndex,
-              type: 'text',
-              name: 'Text Box',
-              isVisible: true,
-              strokeColor: 'transparent',
-              fillColor: d.fillColor,
-              strokeWidth: 0,
-              borderRadius: 0,
-              opacity: d.opacity,
-              rotation: 0,
-              text: 'Text Box',
-              fontSize: d.fontSize,
-              fontFamily: d.fontFamily,
-              textAlign: d.textAlign,
-              isBold: d.isBold,
-              isItalic: d.isItalic,
-              isUnderline: Boolean(d.isUnderline),
-              isStrikethrough: Boolean(d.isStrikethrough),
-              textColor: d.textColor,
-            });
-            emitObjects();
-          }
-          callbacksRef.current.onSelectionChanged(pageIndex, id);
-          callbacksRef.current.onToolComplete();
-          return;
-        }
-
-        if (tool === 'highlight') {
           draftObj = new Rect({
             left: ptr.x,
             top: ptr.y,
-            width: 4,
-            height: 4,
+            originX: 'left',
+            originY: 'top',
+            width: 1,
+            height: 1,
+            fill: 'rgba(59, 130, 246, 0.06)',
+            stroke: '#3b82f6',
+            strokeWidth: 1,
+            strokeDashArray: [4, 3],
+            selectable: false,
+            evented: false,
+          });
+        } else if (tool === 'highlight') {
+          draftObj = new Rect({
+            left: ptr.x,
+            top: ptr.y,
+            originX: 'left',
+            originY: 'top',
+            width: 1,
+            height: 1,
             fill: '#facc15',
             stroke: 'transparent',
             strokeWidth: 0,
@@ -431,12 +429,15 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           });
           tagObject(draftObj, 'highlight', 'Highlight');
         } else if (tool === 'redact') {
+          const redactFill = d.redactStyle === 'whiteout' ? '#ffffff' : (d.redactColor || '#000000');
           draftObj = new Rect({
             left: ptr.x,
             top: ptr.y,
-            width: 4,
-            height: 4,
-            fill: d.redactStyle === 'whiteout' ? '#ffffff' : '#000000',
+            originX: 'left',
+            originY: 'top',
+            width: 1,
+            height: 1,
+            fill: redactFill,
             stroke: d.strokeColor !== 'transparent' ? d.strokeColor : 'transparent',
             strokeWidth: d.strokeWidth || 0,
             opacity: 1,
@@ -448,8 +449,10 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           draftObj = new Rect({
             left: ptr.x,
             top: ptr.y,
-            width: 4,
-            height: 4,
+            originX: 'left',
+            originY: 'top',
+            width: 1,
+            height: 1,
             fill: d.fillColor === 'transparent' ? 'rgba(0,0,0,0)' : d.fillColor,
             stroke: d.strokeColor === 'transparent' ? '#ef4444' : d.strokeColor,
             strokeWidth: Math.max(1, d.strokeWidth || 2),
@@ -460,8 +463,10 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           draftObj = new Ellipse({
             left: ptr.x,
             top: ptr.y,
-            rx: 2,
-            ry: 2,
+            originX: 'left',
+            originY: 'top',
+            rx: 1,
+            ry: 1,
             fill: d.fillColor === 'transparent' ? 'rgba(0,0,0,0)' : d.fillColor,
             stroke: d.strokeColor === 'transparent' ? '#ef4444' : d.strokeColor,
             strokeWidth: Math.max(1, d.strokeWidth || 2),
@@ -469,7 +474,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           });
           tagObject(draftObj, 'circle', 'Circle');
         } else if (tool === 'line' || tool === 'arrow') {
-          draftObj = new Line([ptr.x, ptr.y, ptr.x + 2, ptr.y + 2], {
+          draftObj = new Line([ptr.x, ptr.y, ptr.x, ptr.y], {
             stroke: d.strokeColor === 'transparent' ? '#ef4444' : d.strokeColor,
             strokeWidth: Math.max(2, d.strokeWidth || 2.5),
             opacity: d.opacity ?? 1,
@@ -486,23 +491,49 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       canvas.on('mouse:move', (opt) => {
         if (!isDrawing || !draftObj || !canvas) return;
         const ptr = canvas.getScenePoint(opt.e);
+        const ev = opt.e as MouseEvent;
         const tool = activeToolRef.current;
 
+        let targetX = ptr.x;
+        let targetY = ptr.y;
+
+        if (ev.shiftKey) {
+          const dx = ptr.x - origin.x;
+          const dy = ptr.y - origin.y;
+          if (tool === 'line' || tool === 'arrow') {
+            const angle = Math.atan2(dy, dx);
+            const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+            const dist = Math.hypot(dx, dy);
+            targetX = origin.x + Math.cos(snapped) * dist;
+            targetY = origin.y + Math.sin(snapped) * dist;
+          } else {
+            const side = Math.max(Math.abs(dx), Math.abs(dy));
+            targetX = origin.x + (dx >= 0 ? side : -side);
+            targetY = origin.y + (dy >= 0 ? side : -side);
+          }
+        }
+
         if (tool === 'circle' && draftObj instanceof Ellipse) {
+          const w = Math.max(2, Math.abs(targetX - origin.x));
+          const h = Math.max(2, Math.abs(targetY - origin.y));
           draftObj.set({
-            left: Math.min(origin.x, ptr.x),
-            top: Math.min(origin.y, ptr.y),
-            rx: Math.max(4, Math.abs(ptr.x - origin.x) / 2),
-            ry: Math.max(4, Math.abs(ptr.y - origin.y) / 2),
+            originX: 'left',
+            originY: 'top',
+            left: Math.min(origin.x, targetX),
+            top: Math.min(origin.y, targetY),
+            rx: w / 2,
+            ry: h / 2,
           });
         } else if ((tool === 'line' || tool === 'arrow') && draftObj instanceof Line) {
-          draftObj.set({ x2: ptr.x, y2: ptr.y });
+          draftObj.set({ x2: targetX, y2: targetY });
         } else {
           draftObj.set({
-            left: Math.min(origin.x, ptr.x),
-            top: Math.min(origin.y, ptr.y),
-            width: Math.max(8, Math.abs(ptr.x - origin.x)),
-            height: Math.max(8, Math.abs(ptr.y - origin.y)),
+            originX: 'left',
+            originY: 'top',
+            left: Math.min(origin.x, targetX),
+            top: Math.min(origin.y, targetY),
+            width: Math.max(2, Math.abs(targetX - origin.x)),
+            height: Math.max(2, Math.abs(targetY - origin.y)),
           });
         }
         draftObj.setCoords();
@@ -517,10 +548,54 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         const tool = activeToolRef.current;
         const dx = Math.abs(ptr.x - origin.x);
         const dy = Math.abs(ptr.y - origin.y);
-        const wasTinyClick = dx < 8 && dy < 8;
+        const wasTinyClick = dx < 6 && dy < 6;
 
         let finalObj: FabricObject = draftObj;
         const d = defaultsRef.current;
+
+        if (tool === 'text') {
+          const boxLeft = wasTinyClick ? origin.x : Math.min(origin.x, ptr.x);
+          const boxTop = wasTinyClick ? origin.y : Math.min(origin.y, ptr.y);
+          const boxWidth = wasTinyClick
+            ? Math.max(180, Math.min(260, width - origin.x - 16))
+            : Math.max(90, dx);
+          canvas.remove(draftObj);
+          draftObj = null;
+
+          const id = nextObjectId('text');
+          const tb = new Textbox('Type here...', {
+            left: boxLeft,
+            top: boxTop,
+            originX: 'left',
+            originY: 'top',
+            width: boxWidth,
+            fontSize: d.fontSize || 18,
+            fontFamily: d.fontFamily || 'sans-serif',
+            fill: d.textColor || '#111827',
+            backgroundColor: d.fillColor === 'transparent' ? '' : d.fillColor,
+            fontWeight: d.isBold ? 'bold' : 'normal',
+            fontStyle: d.isItalic ? 'italic' : 'normal',
+            underline: Boolean(d.isUnderline),
+            linethrough: Boolean(d.isStrikethrough),
+            textAlign: d.textAlign || 'left',
+            lineHeight: d.lineHeight ?? 1.2,
+            charSpacing: Math.round((d.letterSpacing ?? 0) * 1000),
+            opacity: d.opacity ?? 1,
+            splitByGrapheme: false,
+            editable: true,
+          });
+          tagObject(tb, 'text', 'Text Box', id);
+          canvas.add(tb);
+          canvas.setActiveObject(tb);
+          tb.enterEditing?.();
+          tb.selectAll?.();
+          canvas.requestRenderAll();
+          emitObjects();
+          pushHistorySnapshot();
+          callbacksRef.current.onSelectionChanged(pageIndex, id);
+          callbacksRef.current.onToolComplete();
+          return;
+        }
 
         if (wasTinyClick) {
           if (tool === 'redact') {
@@ -531,11 +606,15 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
             return;
           }
           if (draftObj instanceof Ellipse) {
-            draftObj.set({ rx: 48, ry: 32, left: origin.x - 48, top: origin.y - 32 });
+            draftObj.set({ originX: 'left', originY: 'top', rx: 48, ry: 32, left: origin.x, top: origin.y });
           } else if (draftObj instanceof Line) {
             draftObj.set({ x1: origin.x, y1: origin.y, x2: origin.x + 120, y2: origin.y });
           } else {
             draftObj.set({
+              originX: 'left',
+              originY: 'top',
+              left: origin.x,
+              top: origin.y,
               width: tool === 'highlight' ? 160 : 120,
               height: tool === 'highlight' ? 22 : 64,
             });
@@ -568,20 +647,23 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           finalObj = group;
         }
 
-        // Custom text label overlay on blackout/redaction area
+        // Custom text label overlay on redaction box
         if (tool === 'redact' && d.redactStyle === 'custom-text' && finalObj instanceof Rect) {
           const rx = finalObj.left || origin.x;
           const ry = finalObj.top || origin.y;
           const rw = finalObj.width || 120;
           const rh = finalObj.height || 40;
+          const bgFill = typeof finalObj.fill === 'string' ? finalObj.fill : '#000000';
           const label = new Textbox(d.redactText || 'REDACTED', {
             left: rx + 6,
             top: ry + Math.max(4, rh / 2 - 9),
+            originX: 'left',
+            originY: 'top',
             width: Math.max(24, rw - 12),
             fontSize: Math.min(18, Math.max(10, Math.round(rh * 0.42))),
             fontFamily: 'monospace',
             fontWeight: 'bold',
-            fill: '#ffffff',
+            fill: isLightHexColor(bgFill) ? '#111827' : '#ffffff',
             textAlign: 'center',
             editable: false,
           });
@@ -692,6 +774,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
             linethrough: Boolean(d.isStrikethrough),
             textAlign: d.textAlign || 'left',
             lineHeight: d.lineHeight ?? 1.2,
+            charSpacing: Math.round((d.letterSpacing ?? 0) * 1000),
             opacity: d.opacity ?? 1,
             splitByGrapheme: false,
             editable: true,
@@ -821,9 +904,11 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         }
       },
 
-      addSignature: (signerName, dateStr) => {
-        const w = Math.round(width * 0.35);
-        const h = Math.round(height * 0.14);
+      addSignature: (signerName, dateStr, options) => {
+        const w = Math.round(width * 0.36);
+        const h = Math.round(height * 0.13);
+        const sigStyle = options?.style || defaultsRef.current.signatureStyle || 'executive';
+        const inkColor = options?.inkColor || defaultsRef.current.signatureColor || '#0f172a';
         const id = nextObjectId('signature');
         const canvas = fabricRef.current;
         const pushSigFallback = () => {
@@ -833,10 +918,10 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
             type: 'signature',
             name: `Signature (${signerName})`,
             isVisible: true,
-            strokeColor: '#3b82f6',
-            fillColor: 'rgba(59, 130, 246, 0.05)',
-            strokeWidth: 1.5,
-            borderRadius: 8,
+            strokeColor: inkColor,
+            fillColor: sigStyle === 'seal' ? 'rgba(15, 23, 42, 0.04)' : 'transparent',
+            strokeWidth: sigStyle === 'seal' ? 1 : 0,
+            borderRadius: 2,
             opacity: 1,
             rotation: 0,
             text: signerName,
@@ -849,46 +934,117 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           return;
         }
         try {
-          const box = new Rect({
-            width: w,
-            height: h,
-            fill: 'rgba(59, 130, 246, 0.05)',
-            stroke: '#3b82f6',
-            strokeWidth: 1.5,
-            rx: 8,
-            ry: 8,
-            originX: 'center',
-            originY: 'center',
-          });
           const sigSize = getAutoSignatureFontSize(signerName, w, h);
-          const sigText = new Textbox(signerName, {
-            width: Math.max(60, w - 20),
-            top: -Math.round(h * 0.14),
-            fontSize: sigSize,
-            fontFamily: 'serif',
-            fontStyle: 'italic',
-            fontWeight: 'bold',
-            fill: '#1e3a8a',
-            textAlign: 'center',
-            originX: 'center',
-            originY: 'center',
-          });
-          const meta = new Textbox(`DIGITALLY SIGNED · ${dateStr}`, {
-            width: Math.max(60, w - 20),
-            top: Math.round(h * 0.25),
-            fontSize: Math.max(8, Math.round(sigSize * 0.42)),
-            fontFamily: 'monospace',
-            fontWeight: 'bold',
-            fill: '#2563eb',
-            textAlign: 'center',
-            originX: 'center',
-            originY: 'center',
-          });
-          const group = new Group([box, sigText, meta], {
-            left: Math.round(width * 0.55),
-            top: Math.round(height * 0.74),
+          const halfW = Math.round(w / 2);
+          const halfH = Math.round(h / 2);
+          const parts: FabricObject[] = [];
+
+          if (sigStyle === 'seal') {
+            parts.push(
+              new Rect({
+                width: w,
+                height: h,
+                fill: 'rgba(15, 23, 42, 0.03)',
+                stroke: inkColor,
+                strokeWidth: 1.25,
+                rx: 2,
+                ry: 2,
+                originX: 'center',
+                originY: 'center',
+              }),
+              new Rect({
+                left: -halfW + 3,
+                top: 0,
+                width: 4,
+                height: h - 6,
+                fill: inkColor,
+                opacity: 0.85,
+                originX: 'center',
+                originY: 'center',
+              }),
+            );
+          }
+
+          parts.push(
+            new Textbox(signerName, {
+              width: Math.max(70, w - 22),
+              top: sigStyle === 'minimal' ? -Math.round(h * 0.12) : -Math.round(h * 0.16),
+              fontSize: Math.round(sigSize * 1.15),
+              fontFamily: '"Brush Script MT", "Segoe Script", Georgia, serif',
+              fontStyle: 'italic',
+              fontWeight: 'bold',
+              fill: inkColor,
+              textAlign: 'center',
+              originX: 'center',
+              originY: 'center',
+            }),
+          );
+
+          if (sigStyle === 'executive') {
+            const flourishWidth = Math.max(80, Math.round(w * 0.72));
+            const flourishPath = `M ${-flourishWidth / 2} ${Math.round(h * 0.08)} Q ${-flourishWidth * 0.15} ${Math.round(h * 0.19)} ${flourishWidth * 0.12} ${Math.round(h * 0.09)} T ${flourishWidth / 2} ${Math.round(h * 0.04)}`;
+            parts.push(
+              new Path(flourishPath, {
+                fill: '',
+                stroke: inkColor,
+                strokeWidth: 1.6,
+                strokeLineCap: 'round',
+                opacity: 0.78,
+                originX: 'center',
+                originY: 'center',
+              }),
+            );
+          } else {
+            parts.push(
+              new Line([-Math.round(w * 0.4), Math.round(h * 0.08), Math.round(w * 0.4), Math.round(h * 0.08)], {
+                stroke: inkColor,
+                strokeWidth: 1,
+                opacity: 0.55,
+                originX: 'center',
+                originY: 'center',
+              }),
+            );
+          }
+
+          if (sigStyle !== 'minimal') {
+            parts.push(
+              new Textbox(`Signed · ${dateStr}`, {
+                width: Math.max(70, w - 24),
+                top: Math.round(h * 0.28),
+                fontSize: Math.max(8, Math.round(sigSize * 0.36)),
+                fontFamily: 'monospace',
+                fontWeight: 'normal',
+                charSpacing: 60,
+                fill: '#475569',
+                textAlign: 'center',
+                originX: 'center',
+                originY: 'center',
+              }),
+            );
+          } else {
+            parts.push(
+              new Textbox(dateStr, {
+                width: Math.max(60, w - 24),
+                top: Math.round(h * 0.24),
+                fontSize: Math.max(8, Math.round(sigSize * 0.34)),
+                fontFamily: 'sans-serif',
+                fill: '#64748b',
+                textAlign: 'center',
+                originX: 'center',
+                originY: 'center',
+              }),
+            );
+          }
+
+          const group = new Group(parts, {
+            left: Math.round(width * 0.56),
+            top: Math.round(height * 0.76),
+            originX: 'left',
+            originY: 'top',
             opacity: 1,
           });
+          // Suppress unused local in seal branch
+          void halfH;
           tagObject(group, 'signature', `Signature (${signerName})`, id);
           canvas.add(group);
           canvas.setActiveObject(group);
@@ -940,6 +1096,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           if (updates.fontFamily !== undefined) obj.set('fontFamily', updates.fontFamily);
           if (updates.textAlign !== undefined) obj.set('textAlign', updates.textAlign);
           if (updates.lineHeight !== undefined) obj.set('lineHeight', updates.lineHeight);
+          if (updates.letterSpacing !== undefined) obj.set('charSpacing', Math.round(updates.letterSpacing * 1000));
           if (updates.isBold !== undefined) obj.set('fontWeight', updates.isBold ? 'bold' : 'normal');
           if (updates.isItalic !== undefined) obj.set('fontStyle', updates.isItalic ? 'italic' : 'normal');
           if (updates.isUnderline !== undefined) obj.set('underline', updates.isUnderline);
@@ -1122,6 +1279,39 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           return canvas.toCanvasElement(multiplier);
         } catch {
           return null;
+        }
+      },
+
+      exportState: () => {
+        const canvas = fabricRef.current;
+        if (!canvas || canvas.getObjects().length === 0) return null;
+        const json = JSON.stringify((canvas as unknown as { toObject: (props: string[]) => unknown }).toObject(CUSTOM_SERIALIZED_PROPS));
+        return { json, width, height };
+      },
+
+      loadState: async (state) => {
+        fallbackItemsRef.current = [];
+        const canvas = fabricRef.current;
+        if (!canvas) {
+          emitObjects();
+          return;
+        }
+        isRestoringRef.current = true;
+        try {
+          canvas.discardActiveObject();
+          canvas.clear();
+          if (state?.json) {
+            await canvas.loadFromJSON(state.json);
+          }
+          canvas.requestRenderAll();
+          const snap = JSON.stringify((canvas as unknown as { toObject: (props: string[]) => unknown }).toObject(CUSTOM_SERIALIZED_PROPS));
+          historyRef.current = [snap];
+          historyIdxRef.current = 0;
+          emitObjects();
+          callbacksRef.current.onSelectionChanged(pageIndex, null);
+          callbacksRef.current.onHistoryChanged();
+        } finally {
+          isRestoringRef.current = false;
         }
       },
     }));

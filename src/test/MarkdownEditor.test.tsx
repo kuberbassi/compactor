@@ -130,6 +130,96 @@ describe('Markdown editor workflow', () => {
     expect(currentValue).toBe('### Heading');
   });
 
+  it('supports VS Code line shortcuts (Alt+Up/Down, Shift+Alt+Up/Down, Ctrl+Shift+K, Ctrl+/, Ctrl+H) and Tab cycling in autocomplete helper', async () => {
+    const editorRef = createRef<MarkdownCodeEditorHandle>();
+    let currentValue = 'First\nSecond';
+    const { container } = render(
+      <MarkdownCodeEditor
+        ref={editorRef}
+        value={currentValue}
+        onChange={val => {
+          currentValue = val;
+        }}
+        showLineNumbers={true}
+        wordWrap={true}
+      />,
+    );
+
+    editorRef.current!.selectRangeForTest(1, 1);
+    editorRef.current!.triggerKeyForTest({ key: 'ArrowDown', altKey: true });
+    expect(currentValue).toBe('Second\nFirst');
+
+    editorRef.current!.triggerKeyForTest({ key: 'ArrowUp', altKey: true });
+    expect(currentValue).toBe('First\nSecond');
+
+    editorRef.current!.triggerKeyForTest({ key: 'ArrowDown', altKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\nFirst\nSecond');
+
+    editorRef.current!.triggerKeyForTest({ key: 'ArrowUp', altKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\nFirst\nFirst\nSecond');
+
+    editorRef.current!.selectRangeForTest(1, 1);
+    editorRef.current!.triggerKeyForTest({ key: 'k', ctrlKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\nFirst\nSecond');
+    editorRef.current!.selectRangeForTest(1, 1);
+    editorRef.current!.triggerKeyForTest({ key: 'k', ctrlKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\nSecond');
+
+    // Ctrl+/ toggles Markdown block comments on the active line
+    editorRef.current!.selectRangeForTest(1, 1);
+    editorRef.current!.triggerKeyForTest({ key: '/', ctrlKey: true });
+    expect(currentValue).toBe('<!-- First -->\nSecond');
+    editorRef.current!.triggerKeyForTest({ key: '/', ctrlKey: true });
+    expect(currentValue).toBe('First\nSecond');
+
+    // Ctrl+H opens Find & Replace panel
+    editorRef.current!.triggerKeyForTest({ key: 'h', ctrlKey: true });
+    expect(container.querySelector('.cm-search input[name="replace"]')).toBeInTheDocument();
+
+    // Ctrl+K inserts Markdown link & Ctrl+Shift+S toggles strikethrough
+    editorRef.current!.selectRangeForTest(0, 5);
+    editorRef.current!.triggerKeyForTest({ key: 'k', ctrlKey: true });
+    expect(currentValue).toBe('[First](https://example.com)\nSecond');
+    editorRef.current!.undo();
+    expect(currentValue).toBe('First\nSecond');
+    editorRef.current!.selectRangeForTest(0, 5);
+    editorRef.current!.triggerKeyForTest({ key: 's', ctrlKey: true, shiftKey: true });
+    expect(currentValue).toBe('~~First~~\nSecond');
+    editorRef.current!.triggerKeyForTest({ key: 's', ctrlKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\nSecond');
+
+    // Ctrl+Shift+Enter inserts blank line above
+    editorRef.current!.selectRangeForTest(currentValue.length, currentValue.length);
+    editorRef.current!.triggerKeyForTest({ key: 'Enter', ctrlKey: true, shiftKey: true });
+    expect(currentValue).toBe('First\n\nSecond');
+    editorRef.current!.undo();
+    expect(currentValue).toBe('First\nSecond');
+
+    // Tab / Shift+Tab cycle through open autocomplete helper menu rather than immediately accepting
+    editorRef.current!.selectRangeForTest(currentValue.length, currentValue.length);
+    editorRef.current!.insertSnippet('\n/');
+    editorRef.current!.openCompletionForTest();
+    const listbox = await screen.findByRole('listbox');
+    const initialOptions = Array.from(listbox.querySelectorAll('li'));
+    expect(initialOptions.length).toBeGreaterThan(1);
+    expect(initialOptions[0]).toHaveAttribute('aria-selected', 'true');
+
+    editorRef.current!.triggerKeyForTest({ key: 'Tab' });
+    await waitFor(() => {
+      const opts = Array.from(screen.getByRole('listbox').querySelectorAll('li'));
+      expect(opts[1]).toHaveAttribute('aria-selected', 'true');
+    });
+
+    editorRef.current!.triggerKeyForTest({ key: 'Tab', shiftKey: true });
+    await waitFor(() => {
+      const opts = Array.from(screen.getByRole('listbox').querySelectorAll('li'));
+      expect(opts[0]).toHaveAttribute('aria-selected', 'true');
+    });
+
+    editorRef.current!.triggerKeyForTest({ key: 'Enter' });
+    expect(currentValue).toContain('<u>');
+  });
+
   it('compiles inline <u>underline</u> spans into pdfmake underlined text runs', () => {
     const def = markdownPdfDefinition('Hello <u>world</u> **again**', 'Test');
     const firstBlock = (def.content as any[])[0];

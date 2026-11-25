@@ -1,6 +1,7 @@
 import type { BlurRegion } from '../../utils/faceDetection';
 import { 
   Sliders,
+  PenTool,
   Expand as ResizeIcon, 
   Palette as FilterIcon, 
   FileText as PdfIcon,
@@ -44,6 +45,7 @@ export interface FileSettings {
 
 export const IMAGE_TABS = [
   { id: 'compress',    label: 'Compress & Convert', Icon: Sliders },
+  { id: 'annotate',    label: 'Annotate',           Icon: PenTool },
   { id: 'transform',   label: 'Transform',          Icon: ResizeIcon },
   { id: 'filter',      label: 'Filters',            Icon: FilterIcon },
   { id: 'watermark',   label: 'Watermark',          Icon: WatermarkIcon },
