@@ -137,7 +137,7 @@ export function Footer({ onNavigate }: FooterProps) {
 
           {/* Meta Strip */}
           <div className="footer-v2__meta-strip">
-            <span>© {new Date().getFullYear()} COMPACTOR · ALL PROCESSING LOCAL</span>
+            <span>© {new Date().getFullYear() <= 2026 ? '2026' : `2026-${String(new Date().getFullYear()).slice(-2)}`} COMPACTOR · ALL PROCESSING LOCAL</span>
             <div className="footer-v2__meta-links">
               <span>{isDesktop ? 'DESKTOP EDITION' : 'WEB WORKSPACE'}</span>
               <nav aria-label="External links">
