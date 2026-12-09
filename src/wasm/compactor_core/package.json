@@ -3,7 +3,7 @@
   "type": "module",
   "description": "Shared processing core for Compactor (web via WASM, desktop via Tauri, Android via UniFFI).",
   "version": "0.2.0",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "files": [
     "compactor_core_bg.wasm",
     "compactor_core.js",

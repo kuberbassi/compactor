@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite" alt="Vite" />
   <img src="https://img.shields.io/badge/FFmpeg-WASM-orange?style=flat-square" alt="FFmpeg WASM" />
   <img src="https://img.shields.io/badge/Tests-58%20passed-22c55e?style=flat-square&logo=vitest" alt="Vitest 58 passed" />
-  <img src="https://img.shields.io/badge/License-MIT-zinc?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/License-AGPL--3.0--only-zinc?style=flat-square" alt="AGPL-3.0-only" />
 </p>
 
 ---
@@ -131,4 +131,7 @@ Detailed architectural and operational documentation is located in [`docs/`](doc
 
 Designed & Developed with ❤️ by **[Kuber Bassi](https://kuberbassi.com)**.
 
-License: [MIT](LICENSE)
+License: [AGPL-3.0-only](LICENSE)
+
+
+Copyright © 2026 Kuber Bassi. Original project source code is licensed under the [GNU Affero General Public License v3.0 only](LICENSE). Third-party components and assets retain their own licenses and notices.
