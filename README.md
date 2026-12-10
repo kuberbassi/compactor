@@ -5,7 +5,7 @@
 <h1 align="center">Compactor</h1>
 
 <p align="center">
-  <b>100% Private In-Browser Media Compressor, PDF Studio &amp; Universal File Converter</b>
+  <b>Local file processing with WebAssembly, PDF tools and desktop integration</b>
 </p>
 
 <p align="center">
@@ -17,13 +17,12 @@
   <img src="https://img.shields.io/badge/TypeScript-6-3178c6?style=flat-square&logo=typescript" alt="TypeScript 6" />
   <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite" alt="Vite" />
   <img src="https://img.shields.io/badge/FFmpeg-WASM-orange?style=flat-square" alt="FFmpeg WASM" />
-  <img src="https://img.shields.io/badge/Tests-58%20passed-22c55e?style=flat-square&logo=vitest" alt="Vitest 58 passed" />
   <img src="https://img.shields.io/badge/License-AGPL--3.0--only-zinc?style=flat-square" alt="AGPL-3.0-only" />
 </p>
 
 ---
 
-## 🔒 100% Private, Zero Server Uploads
+## Local processing engines
 
 **Compactor** runs completely inside your browser. No files, media, or documents are ever uploaded to any backend server.
 
@@ -97,7 +96,7 @@ npm run dev
 
 ### Automated Testing & Verification
 
-Compactor features a complete, zero-configuration automated test harness:
+The repository provides unit, browser and release checks. Browser checks require their dependencies and a supported browser:
 
 ```bash
 # Fast 9-point browser smoke test (cross-platform, auto-starts preview server)
@@ -105,9 +104,6 @@ npm run test:browser:smoke
 
 # Multi-viewport responsive suite across Chromium & WebKit (320px to 1024px)
 npm run test:browser:responsive
-
-# Real export-fidelity verification (independent PDF & image parser validation)
-npm run test:browser:exports
 
 # Comprehensive production release gate (lint, tests, typecheck, build, SEO, compressors, audit)
 npm run check:production
