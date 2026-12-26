@@ -49,15 +49,25 @@ object UriStorageHelper {
                 }
             }
         }
-        val mime = runCatching { context.contentResolver.getType(uri) }
-            .getOrNull()
-            .orEmpty()
-            .ifBlank { "application/octet-stream" }
-
         val rawName = name?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
             ?: "file"
         val sanitized = sanitizeFileName(rawName)
+        val extFromName = sanitized.substringAfterLast('.', "").lowercase()
+        val mimeFromExt = if (extFromName.isNotEmpty()) {
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extFromName)
+        } else {
+            null
+        }
+        val providerMime = runCatching { context.contentResolver.getType(uri) }
+            .getOrNull()
+            .orEmpty()
+        val mime = when {
+            providerMime.isNotBlank() && providerMime != "application/octet-stream" -> providerMime
+            !mimeFromExt.isNullOrBlank() -> mimeFromExt
+            else -> "application/octet-stream"
+        }
+
         val finalName = if (!sanitized.contains('.') && mime != "application/octet-stream") {
             val inferredExt = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
             if (!inferredExt.isNullOrBlank()) "$sanitized.$inferredExt" else sanitized

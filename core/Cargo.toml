@@ -26,10 +26,11 @@ zopfli = { version = "0.8", optional = true }
 rayon = { version = "1.12", optional = true }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-lopdf = "0.35"
+lopdf = "0.42"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
+lopdf = { version = "0.42", features = ["wasm_js"] }
 
 [dev-dependencies]
 # Used only by tests to decode our output and verify it pixel-for-pixel.

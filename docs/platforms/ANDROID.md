@@ -46,10 +46,12 @@ compactor-core (shared pure-Rust engine)
 - **Build & Test APKs**: Open `android/` in Android Studio or run Gradle 8.14.3 with JDK 21 and `ANDROID_HOME` set (`:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`).
 - **Verified Outputs**:
   - JUnit (`BatchQueueAndParsingTest`): **5 passed, 0 failed**.
-  - `app-debug.apk`: `28,577,540` bytes (`SHA256: 3203cf0f354d49d8d494c7f2ee26f1514284f1525ce0ccc78588a5f2e7b596f1`).
-  - `app-release-unsigned.apk`: `12,511,537` bytes (`SHA256: 1473d597a3c0410856aca424811c34c8e90fbeec9ec3f46fb6ad296cf7d8d008`, R8 minified & resource shrunk, all 3 ABIs packaged: `arm64-v8a` 4.00 MB, `armeabi-v7a` 2.70 MB, `x86_64` 4.02 MB).
+  - `app-debug.apk`: `29,527,812` bytes (`SHA256: 6d3e7fc10d9e57ea72620072efbc3a469ecdf9e75620ed33906491bafc6c153b`).
+  - `app-release-unsigned.apk`: `13,461,809` bytes (`SHA256: 361692ddb535d00735f1a39eef8615254bfb571edc4efb932aa38cc3815fa864`, `lopdf 0.42.0`, R8 minified with explicit `com.sun.jna.Structure` + `-keepattributes` rules, all 3 ABIs packaged).
+  - Emulator runtime verification (`Medium_Phone_API_37.0`, Android 17 `x86_64`, scratch debug-signed copy of R8 APK): cold launch succeeded with **0 crashes**, Home rendered live **`compactor-core v0.2.0`** via UniFFI/JNA under R8, and `ACTION_SEND` `file://` Share Intent (`tiny.png`) routed directly to **Images** after fixing extension-based MIME inference in `UriStorageHelper.kt`. (Minor follow-up: `file://` URI byte size displays `0 B` because `contentResolver.query` returns null.)
+  - GitHub Actions `Android Build` (`51932376590`) passed on `ea8b7b4`.
 - **API 26–28 note**: `MediaStore.Downloads` export requires Android 10 (API 29+); on API 26–28 `Save` seamlessly falls back to the SAF `CreateDocument` ("Save As") picker, and both **Save As** and **Share** remain explicitly available on every output.
 
 ## Important Honesty Note
-- Cross-compilation, UniFFI binding generation, JVM unit tests, `:app:assembleDebug`, and unsigned R8 `:app:assembleRelease` packaging were executed and verified, **not** runtime execution on a physical Android phone or emulator (`adb devices` returned empty).
-- Release APK/AAB signing and Play Store readiness remain pending.
+- Cross-compilation, UniFFI binding generation, JVM unit tests, `:app:assembleDebug`, unsigned R8 `:app:assembleRelease`, and Android 17 `x86_64` **emulator** runtime smoke tests were executed and verified — **not** physical ARM phones or Android 8–9/14 devices.
+- Release APK/AAB signing (external keystore) and Play Store readiness remain pending.

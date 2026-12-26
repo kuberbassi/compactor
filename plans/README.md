@@ -20,26 +20,31 @@
 | MP-7 | Android P1 (Media/Audio/Metadata) | TODO (separate from P0) | Requires Android `MediaCodec`/`Media3` codec/licensing evaluation |
 | MP-8 | Desktop RC installers & clean-VM QA | IN PROGRESS | Tauri `2.13.1` / `dialog 2.9.0` aligned; Windows x64 NSIS (`26.73 MB`) & WiX MSI (`28.05 MB`) built unsigned with SHA-256 checksums; clean-VM install/launch/uninstall, host FFmpeg/LibreOffice runtime checks, & Authenticode signing remain TODO |
 
-## Post-Implementation Verification Matrix (Commit `751a214` + Working Tree)
+## Post-Implementation Verification Matrix (Commit `ea8b7b4` + Local Security Pass)
 
 | Area | Check | Status | Observed Evidence |
 |---|---|---|---|
-| Shared Rust Core | Unit tests + file-backed PDF + ZIP-slip/ADS | VERIFIED | `cargo test --manifest-path core/Cargo.toml --features parallel` -> **23 passed, 0 failed** |
-| Shared Rust Core | WASM release rebuild | VERIFIED | `npm.cmd run build:wasm` -> exit `0` |
+| Dependabot Audit | 6 open alerts inventoried via `gh api` | 5/6 FIXED LOCALLY | Fixed `#38`/`#41` (`lopdf 0.35.0 -> 0.42.0`, HIGH), `#42` (`cookie 0.18.2 -> 0.18.3`, MEDIUM), `#30`/`#27` (`@vitest/mocker 4.1.11 -> 4.1.12`, MEDIUM); remaining `#45` (`fabric@7.4.0 -> jsdom@26.1.0 -> parse5@7.3.0`, HIGH Node SSR dep) has **0** occurrences in `dist/assets/*.js` |
+| Shared Rust Core | Unit tests (`lopdf 0.42.0`) + file-backed PDF + ZIP-slip/ADS | VERIFIED | `cargo test --manifest-path core/Cargo.toml --features parallel` -> **23 passed, 0 failed** |
+| Shared Rust Core | WASM release rebuild (`lopdf` `wasm_js`) | VERIFIED | `npm.cmd run build:wasm` -> exit `0` (`compactor_core_bg.wasm`: `1,592,037` B) |
 | UniFFI Bridge | Rust tests + 3-ABI `.so` + Kotlin bindings | VERIFIED | `mobile-ffi` **2 passed, 0 failed**; `arm64-v8a`, `armeabi-v7a`, `x86_64` built & packaged |
-| Android P0 | JVM unit tests, Debug APK & unsigned Release R8 APK | VERIFIED | `BatchQueueAndParsingTest` **5 passed, 0 failed**; `app-debug.apk` (`28,577,540` B), `app-release-unsigned.apk` (`12,511,537` B) |
-| Android P0 | Physical device / emulator runtime QA & Play signing | PENDING | `adb devices` returned empty; external release keystore not configured |
-| Desktop Backend | Modular security/collision tests (`session`, `ffmpeg_security`) | VERIFIED | `cargo test --manifest-path src-tauri/Cargo.toml` -> **7 passed, 0 failed** |
-| Desktop RC | Windows x64 NSIS & WiX installers (`npm.cmd run tauri:build`) | VERIFIED (unsigned) | MSI `28,053,504` B (`40480f4f...d152`), NSIS `26,727,582` B (`4a4791ad...25eb`), both `NotSigned` |
-| Desktop RC | Clean-VM install/launch/uninstall, signing, FFmpeg/LO host QA | PENDING | `ffmpeg`/`ffprobe`/`soffice` not on `PATH` here; no VM or signing cert |
-| Web Frontend | `lint`, `typecheck`, `build`, `check:seo`, `vitest` | VERIFIED | `lint` 0 errors, `typecheck` PASS, `build` PASS, `check:seo` 44/44 routes, Vitest **69/69 files (292/292 tests)** |
+| Android P0 | JVM unit tests, Debug APK & unsigned Release R8 APK | VERIFIED (local + CI) | `BatchQueueAndParsingTest` **5 passed, 0 failed**; `app-debug.apk` (`29,527,812` B, `6d3e7fc1...c153b`), `app-release-unsigned.apk` (`13,461,809` B, `361692dd...fa864`); GitHub Actions `Android Build` (`51932376590`) **success** on `ea8b7b4` |
+| Android P0 | Emulator runtime QA (R8 APK, `Medium_Phone_API_37.0`, `x86_64`) | VERIFIED (emulator) | Scratch debug-signed R8 APK launched cleanly (`compactor-core v0.2.0` live via UniFFI/JNA, **0 crashes**); fixed `file://` Share Intent MIME routing (`tiny.png` verified opening in **Images**); minor note: `file://` size display shows `0 B` |
+| Android P0 | Physical phone QA (ARM devices, API 26–28 SAF, WorkManager BG) & Play keystore signing | PENDING | No physical device connected; external release keystore not configured |
+| Desktop Backend | Modular security/collision tests (`lopdf 0.42.0`, `cookie 0.18.3`) | VERIFIED | `cargo test --manifest-path src-tauri/Cargo.toml` -> **7 passed, 0 failed** |
+| Desktop RC | Windows x64 NSIS & WiX installers (`npm.cmd run tauri:build`) | VERIFIED (unsigned) | `app.exe` (`37,394,944` B, `4f98bda5...f0d0`), MSI (`28,286,976` B, `3a287110...a7c1`), NSIS (`26,918,451` B, `9a0df234...9d68`), all `NotSigned` |
+| Desktop RC | Clean-VM install/launch/uninstall, signing, FFmpeg/LO host QA, macOS/Linux CI runs | PENDING | `ffmpeg`/`ffprobe`/`soffice` not on `PATH` here; `release-desktop.yml` (tag/dispatch only) has not executed yet (confirm Linux `webkit2gtk v3.1.0` build in CI) |
+| Web Frontend | `lint`, `typecheck`, `build`, `check:seo`, `vitest 4.1.12` | VERIFIED (local + CI) | `lint` 0 errors, `typecheck` PASS, `build` PASS, `check:seo` 44/44 routes, Vitest **69/69 files (292/292 tests)**; GitHub Actions `Quality` (`51932376540`) **success** on `ea8b7b4` |
 
-## Dependency Vulnerability Report (Refreshed)
-- **Before**: 9 vulnerabilities reported by `npm audit` (1 critical `vite`, 6 high, 2 moderate); 4 high in `--omit=dev`.
-- **After upgrading `mammoth@^1.13.1`, `vite@^8.3.5`, and npm overrides (`source-map-js@^1.2.2`, `undici@^7.30.1`)**:
-  - **0 critical**, `mammoth` ReDoS fixed, `undici` fixed, `source-map-js` fixed.
-  - **Remaining production report (3 high, single transitive chain)**: `fabric@7.4.0` -> `jsdom@26.1.0` -> `parse5@7.x` (Node SSR dependency not bundled into browser build; forcing `npm audit fix --force` would downgrade `fabric` to breaking `5.5.2`). Monitor upstream `fabric` for a fix.
-  - **Remaining dev report (2 moderate)**: `vitest@4.1.11` / `@vitest/mocker` (test-only; `vitest@5` is a major upgrade deferred to a dedicated PR).
+## Dependency Vulnerability Report (Refreshed via `gh api` + `npm audit`)
+- **Initial baseline (`b45e0e5` / `751a214`)**: GitHub Dependabot reported up to 20 alerts (`1 critical, 10 high, 8 moderate, 1 low`).
+- **After `ea8b7b4` (Tauri `2.13.1` alignment)**: Dropped to **6 open alerts** (`3 high, 3 moderate`, `0 critical`).
+- **Fixed in current working tree (uncommitted, 5 of 6 resolved locally)**:
+  - `#38` (`core/Cargo.lock`) & `#41` (`src-tauri/Cargo.lock`) — **HIGH** `lopdf 0.35.0` (`GHSA-6fj4-rcr3-r7rr`, stack overflow on deeply nested PDFs; **reachable** in Web WASM, Desktop, and Android): bumped `core/Cargo.toml` to `lopdf = "0.42"` (with `wasm_js` under `cfg(target_arch = "wasm32")`).
+  - `#42` (`src-tauri/Cargo.lock`) — **MEDIUM** `cookie 0.18.2` (`GHSA-8wcq-xq25-7fhm` / `CVE-2026-140014`, private cookie nonce reuse after `fork()`; **not reachable** since Tauri desktop does not fork/use private cookies): bumped to `cookie 0.18.3`.
+  - `#30` & `#27` (`package-lock.json`) — **MEDIUM** `@vitest/mocker 4.1.11` (`GHSA-qxg6-89mg-rqv8`, `GHSA-xp26-3454-mjgp`; **dev-only**): bumped `vitest` to `^4.1.12`.
+- **Remaining open alert (1 of 6 — unbundled transitive SSR dep)**:
+  - `#45` (`package-lock.json`) — **HIGH** `parse5 7.3.0` (`GHSA-wp8c-jm64-5g84` / `CVE-2026-133245`) pulled via `fabric@7.4.0` (latest) -> `jsdom@26.1.0` -> `parse5@7.3.0`. Verified **0** occurrences of `parse5` / `_processSurrogate` in `dist/assets/*.js`; forcing `npm audit fix --force` would downgrade `fabric` to breaking `5.5.2`. Monitor upstream `fabric` for a fix.
 
 ## Repository Organization Summary
 - Removed unreferenced 32.4 MB `refero.design 51addc55-c519-47b1-a4c9-2b90f93b2670.jpg` from working tree (recoverable from git history `30e1b1d`; no history rewrite performed).

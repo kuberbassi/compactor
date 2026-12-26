@@ -24,9 +24,10 @@ Compactor Desktop (`v0.2.0`) wraps the shared React/TypeScript frontend in Tauri
 - **`dragDropEnabled: false`**: Kept false in `tauri.conf.json` so WebView2 HTML5 drag-and-drop continues working across all `FileUploader` instances. Because of this, OS `WindowEvent::DragDrop` does not fire; zero-copy source paths currently enter through `native_open_source_with_dialog`. Migrating all drop zones to Tauri's `onDragDropEvent` is a future enhancement if zero-copy drag-drop is desired.
 - **Host dependencies**: FFmpeg/FFprobe and LibreOffice are optional system tools detected at runtime. When absent, Compactor seamlessly falls back to in-app WASM/JS engines.
 - **Installer verification (Windows x64 built, unsigned)**:
-  - `src-tauri/Cargo.toml` aligned to `tauri = "2.13.0"` (resolved `2.13.1`), `tauri-plugin-dialog = "2.9.0"`, `rust-version = "1.94"`, matching `@tauri-apps/api@2.13.0` & `@tauri-apps/plugin-dialog@2.9.0`.
+  - `src-tauri/Cargo.toml` aligned to `tauri = "2.13.0"` (resolved `2.13.1`), `tauri-plugin-dialog = "2.9.0"`, `rust-version = "1.94"`, with `lopdf 0.42.0` and `cookie 0.18.3` security updates.
   - Built via `npm.cmd run tauri:build`:
-    - `Compactor_0.2.0_x64_en-US.msi` (`28,053,504` bytes, `NotSigned`, SHA-256: `40480f4f05c32cb904550f9bff626d8aa77c6f3b204d89d90b4514676af2d152`)
-    - `Compactor_0.2.0_x64-setup.exe` (`26,727,582` bytes, `NotSigned`, SHA-256: `4a4791ad0701c7275104a3483c4441884ba9e4b2e2c9ee6ae38ab49597a325eb`)
-  - Clean-machine install/launch/uninstall QA, host `ffmpeg`/`ffprobe`/`soffice` runtime testing, and Authenticode code signing have **not** been executed yet on this host.
+    - `app.exe` (`37,394,944` bytes, `NotSigned`, SHA-256: `4f98bda5704b76dca2e9aff72f24319da587098dfe49c0cf8e53a8287e67f0d0`)
+    - `Compactor_0.2.0_x64_en-US.msi` (`28,286,976` bytes, `NotSigned`, SHA-256: `3a28711010b9f5bf73223d8b407e1e3d5e1bb0240366c4629c422f3fb513a7c1`)
+    - `Compactor_0.2.0_x64-setup.exe` (`26,918,451` bytes, `NotSigned`, SHA-256: `9a0df2348ce425270444e04f9c0ddd8a191a71eca6423d89f88a7a02e3e89d68`)
+  - Clean-machine install/launch/uninstall QA, host `ffmpeg`/`ffprobe`/`soffice` runtime testing, Authenticode code signing, and macOS/Linux CI runs (`release-desktop.yml` is tag/dispatch only and has not executed yet) remain pending.
 - **Third-party licenses**: See `THIRD_PARTY_LICENSE_REVIEW.md` before redistributing installers containing `rubberband-wasm`, `essentia.js`, `heic-to`, or `soundtouchjs`.
