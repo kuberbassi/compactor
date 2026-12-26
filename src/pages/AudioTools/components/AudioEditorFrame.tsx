@@ -9,6 +9,7 @@ interface AudioEditorFrameProps {
   onChangeFile: () => void;
   children: ReactNode;
   controls: ReactNode;
+  dock?: ReactNode;
   errorBanner?: ReactNode;
   metaText?: string;
   action?: {
@@ -35,6 +36,7 @@ export function AudioEditorFrame({
   onChangeFile,
   children,
   controls,
+  dock,
   errorBanner,
   metaText,
   action,
@@ -58,6 +60,8 @@ export function AudioEditorFrame({
           {children}
         </div>
       </main>
+
+      {dock}
 
       {/* Pinned Bottom Status & Export Strip */}
       <footer className="workspace-bottom-strip shrink-0">

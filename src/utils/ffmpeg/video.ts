@@ -20,6 +20,9 @@ export interface VideoCompressOptions {
   rotation?: 0 | 90 | 180 | 270;
   flipH?: boolean;
   flipV?: boolean;
+  streamCopy?: boolean;
+  directSaveToDisk?: boolean;
+  signal?: AbortSignal;
 }
 
 export const buildVideoTransformFilters = (options: Pick<VideoCompressOptions, 'scale' | 'rotation' | 'flipH' | 'flipV'>): string[] => {
@@ -41,6 +44,7 @@ export interface VideoCompressResult {
   name: string;
   originalSize: number;
   newSize: number;
+  savedFilePath?: string;
 }
 
 let videoExportSequence = 0;
@@ -118,6 +122,39 @@ export const getActiveIntervals = (
 /**
  * Compress, crop or convert a video file using FFmpeg WASM
  */
+const probeVideoDurationViaBrowser = (file: File): Promise<number | null> => {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    if (typeof video.load !== 'function') {
+      resolve(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (val: number | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onerror = null;
+      video.src = '';
+      URL.revokeObjectURL(url);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => finish(null), 1500);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const d = video.duration;
+      finish(Number.isFinite(d) && d > 0 ? d : null);
+    };
+    video.onerror = () => finish(null);
+    video.src = url;
+  });
+};
+
 export const compressVideo = async (
   file: File,
   options: VideoCompressOptions,
@@ -127,6 +164,9 @@ export const compressVideo = async (
   const {
     buildHardwareVideoEncoderArgs,
     getDesktopCapabilities,
+    getGpuScaleFilterForEncoder,
+    runFfmpegDirectOrBlobWithDesktop,
+    runFfmpegLosslessMultiCutDirectOrBlobWithDesktop,
     runFfmpegWithDesktop,
   } = await import('../desktopBridge');
   const desktopCaps = await getDesktopCapabilities();
@@ -195,6 +235,64 @@ export const compressVideo = async (
     const args: string[] = [...prefixArgs];
     let fallbackArgs: string[] | undefined;
 
+    const canStreamCopyBase = Boolean(
+      options.streamCopy &&
+        !isAudio &&
+        options.format !== 'gif' &&
+        (!options.scale || options.scale === 'no-scale') &&
+        !options.rotation &&
+        !options.flipH &&
+        !options.flipV &&
+        !options.targetMaxMB &&
+        !options.videoBitrate &&
+        (inputExt === options.format || (inputExt === 'm4v' && options.format === 'mp4'))
+    );
+    const canStreamCopy = canStreamCopyBase && activeIntervals.length === 1;
+
+    const originalNameWithoutExt = file.name.includes('.')
+      ? file.name.substring(0, file.name.lastIndexOf('.'))
+      : file.name;
+    const targetOutputName = `${originalNameWithoutExt}_optimized.${options.format}`;
+    const directSaveDefaultName = options.directSaveToDisk ? targetOutputName : undefined;
+
+    if (canStreamCopyBase && activeIntervals.length > 1) {
+      onLog(`Running lossless multi-cut stream copy across ${activeIntervals.length} segments on Desktop FFmpeg...`);
+      const multiOut = await runFfmpegLosslessMultiCutDirectOrBlobWithDesktop(
+        file,
+        inputExt,
+        options.format,
+        activeIntervals,
+        mimeType,
+        {
+          removeAudio: options.removeAudio,
+          removeMetadata: options.removeMetadata,
+          onProgress,
+          signal: options.signal,
+          directSaveDefaultName,
+        },
+      );
+      if (multiOut?.savedFilePath) {
+        onLog(`Saved directly to disk without buffering in RAM: ${multiOut.savedFilePath}`);
+        return {
+          blob: new Blob([], { type: mimeType }),
+          url: '',
+          name: targetOutputName,
+          originalSize: file.size,
+          newSize: multiOut.outputSize,
+          savedFilePath: multiOut.savedFilePath,
+        };
+      }
+      if (multiOut?.blob) {
+        return {
+          blob: multiOut.blob,
+          url: URL.createObjectURL(multiOut.blob),
+          name: targetOutputName,
+          originalSize: file.size,
+          newSize: multiOut.blob.size,
+        };
+      }
+    }
+
     if (options.format === 'gif') {
       const gifFrameRate = Math.min(30, Math.max(5, options.frameRate || 15));
       const scaleArg = options.scale !== 'no-scale' ? `scale=${options.scale.split(':')[0]}:-1` : 'scale=480:-1';
@@ -216,8 +314,31 @@ export const compressVideo = async (
       if (options.format === 'mp3') args.push('-acodec', 'libmp3lame', '-b:a', options.audioBitrate || '192k', '-ar', '44100');
       else if (options.format === 'wav') args.push('-acodec', 'pcm_s16le', '-ar', '44100');
       else args.push('-b:a', options.audioBitrate || '192k', '-ar', '44100');
+    } else if (canStreamCopy) {
+      args.push('-vcodec', 'copy');
+      if (options.removeAudio) args.push('-an');
+      else args.push('-acodec', 'copy');
+      if (options.format === 'mp4') args.push('-movflags', '+faststart');
+      if (options.removeMetadata) args.push('-map_metadata', '-1');
+      args.push('-y', outputName);
     } else {
-      const filterArgs: string[] = [];
+      const effectiveCrf = Math.min(42, Math.max(18, options.crf));
+      let targetBitrateKbps: number | undefined;
+      if (options.videoBitrate) {
+        const parsed = parseInt(options.videoBitrate.replace('k', ''), 10);
+        if (!Number.isNaN(parsed) && parsed > 0) targetBitrateKbps = parsed;
+      }
+
+      const hwPlan = buildHardwareVideoEncoderArgs(desktopCaps, {
+        format: options.format,
+        crf: effectiveCrf,
+        preset: options.preset || 'veryfast',
+        videoBitrateKbps: originalVideoBitrateKbps,
+        targetVideoBitrateKbps: targetBitrateKbps,
+      });
+
+      const cpuFilterArgs: string[] = [];
+      const gpuFilterArgs: string[] = [];
       if (activeIntervals.length > 1) {
         const filterComplexParts: string[] = [];
         const concatInputs: string[] = [];
@@ -234,31 +355,26 @@ export const compressVideo = async (
           }
         });
         filterComplexParts.push(`${concatInputs.join('')}concat=n=${activeIntervals.length}:v=1:a=${hasAudio ? 1 : 0}[outv]${hasAudio ? '[outa]' : ''}`);
-        filterArgs.push('-filter_complex', filterComplexParts.join('; '), '-map', '[outv]');
-        if (hasAudio) filterArgs.push('-map', '[outa]');
+        cpuFilterArgs.push('-filter_complex', filterComplexParts.join('; '), '-map', '[outv]');
+        gpuFilterArgs.push(...cpuFilterArgs);
+        if (hasAudio) {
+          cpuFilterArgs.push('-map', '[outa]');
+          gpuFilterArgs.push('-map', '[outa]');
+        }
       } else {
         const tf = buildVideoTransformFilters(options);
-        if (tf.length > 0) filterArgs.push('-vf', tf.join(','));
+        if (tf.length > 0) cpuFilterArgs.push('-vf', tf.join(','));
+        const noOrientationTransforms = !options.rotation && !options.flipH && !options.flipV;
+        const gpuScale = noOrientationTransforms ? getGpuScaleFilterForEncoder(hwPlan.encoderName, options.scale) : null;
+        if (gpuScale) {
+          gpuFilterArgs.push('-vf', gpuScale);
+        } else {
+          gpuFilterArgs.push(...cpuFilterArgs);
+        }
       }
 
-      args.push(...filterArgs);
-      if (options.frameRate) args.push('-r', options.frameRate.toString());
-
-      let targetBitrateKbps: number | undefined;
-      if (options.videoBitrate) {
-        const parsed = parseInt(options.videoBitrate.replace('k', ''), 10);
-        if (!Number.isNaN(parsed) && parsed > 0) targetBitrateKbps = parsed;
-      }
-
-      const effectiveCrf = Math.min(42, Math.max(18, options.crf));
-      const hwPlan = buildHardwareVideoEncoderArgs(desktopCaps, {
-        format: options.format,
-        crf: effectiveCrf,
-        preset: options.preset || 'veryfast',
-        videoBitrateKbps: originalVideoBitrateKbps,
-        targetVideoBitrateKbps: targetBitrateKbps,
-      });
       const tailArgs: string[] = [];
+      if (options.frameRate) tailArgs.push('-r', options.frameRate.toString());
       if (options.removeAudio) tailArgs.push('-an');
       else if (activeIntervals.length === 1) tailArgs.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k', '-af', 'aresample=async=1:first_pts=0');
       else tailArgs.push('-acodec', 'aac', '-b:a', options.audioBitrate || '128k');
@@ -266,9 +382,9 @@ export const compressVideo = async (
       tailArgs.push('-y', outputName);
 
       if (hwPlan.encoderName !== 'libx264' && hwPlan.encoderName !== 'libvpx-vp9') {
-        fallbackArgs = [...args, ...hwPlan.fallbackVideoArgs, ...tailArgs];
+        fallbackArgs = [...args, ...cpuFilterArgs, ...hwPlan.fallbackVideoArgs, ...tailArgs];
       }
-      args.push(...hwPlan.videoArgs, ...tailArgs);
+      args.push(...gpuFilterArgs, ...hwPlan.videoArgs, ...tailArgs);
     }
 
     if (options.format === 'gif' || isAudio) {
@@ -277,18 +393,30 @@ export const compressVideo = async (
     }
 
     onLog(`Streaming ${file.size >= 1024 * 1024 * 1024 ? `${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${Math.round(file.size / (1024 * 1024))} MB`} media to native desktop FFmpeg...`);
-    const nativeBlob = await runFfmpegWithDesktop(file, inputName, outputName, args, mimeType, onProgress, {
+    const nativeOut = await runFfmpegDirectOrBlobWithDesktop(file, inputName, outputName, args, mimeType, onProgress, {
       fallbackArgs,
       durationSecs: effectiveDurationSecs > 0 ? effectiveDurationSecs : undefined,
+      signal: options.signal,
+      directSaveDefaultName,
     });
-    if (nativeBlob) {
-      const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+    if (nativeOut?.savedFilePath) {
+      onLog(`Saved directly to disk without buffering in RAM: ${nativeOut.savedFilePath}`);
       return {
-        blob: nativeBlob,
-        url: URL.createObjectURL(nativeBlob),
-        name: `${originalNameWithoutExt}_optimized.${options.format}`,
+        blob: new Blob([], { type: mimeType }),
+        url: '',
+        name: targetOutputName,
         originalSize: file.size,
-        newSize: nativeBlob.size,
+        newSize: nativeOut.outputSize,
+        savedFilePath: nativeOut.savedFilePath,
+      };
+    }
+    if (nativeOut?.blob) {
+      return {
+        blob: nativeOut.blob,
+        url: URL.createObjectURL(nativeOut.blob),
+        name: targetOutputName,
+        originalSize: file.size,
+        newSize: nativeOut.blob.size,
       };
     }
   }
@@ -299,32 +427,38 @@ export const compressVideo = async (
     await ffmpeg.writeFile(inputName, await fetchFile(file));
     if (options.watermark && watermarkName) await ffmpeg.writeFile(watermarkName, await fetchFile(options.watermark));
 
-  // Determine Duration
+  // Determine Duration (try fast browser metadata before FFmpeg dry-run)
   let duration = options.duration;
   if (duration === undefined || duration <= 0) {
-    onLog("Reading video duration from stream metadata...");
-    let accumulatedLogs = '';
-    const tempLogListener = ({ message }: { message: string }) => {
-      accumulatedLogs += message + '\n';
-    };
-    ffmpeg.on('log', tempLogListener);
-    try {
-      await ffmpeg.exec(['-i', inputName]);
-    } catch {
-      // ffmpeg -i returns non-zero code, which is normal
-    }
-    ffmpeg.off('log', tempLogListener);
-
-    const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
-    if (durationMatch) {
-      const hours = parseInt(durationMatch[1], 10);
-      const mins = parseInt(durationMatch[2], 10);
-      const secs = parseFloat(durationMatch[3]);
-      duration = hours * 3600 + mins * 60 + secs;
-      onLog(`Parsed video duration: ${duration.toFixed(2)}s`);
+    const quickDuration = await probeVideoDurationViaBrowser(file);
+    if (quickDuration && quickDuration > 0) {
+      duration = quickDuration;
+      onLog(`Detected video duration via metadata: ${duration.toFixed(2)}s`);
     } else {
-      duration = 600; // Fallback
-      onLog("Could not parse video duration, using default fallback (600s)");
+      onLog("Reading video duration from stream metadata...");
+      let accumulatedLogs = '';
+      const tempLogListener = ({ message }: { message: string }) => {
+        accumulatedLogs += message + '\n';
+      };
+      ffmpeg.on('log', tempLogListener);
+      try {
+        await ffmpeg.exec(['-i', inputName]);
+      } catch {
+        // ffmpeg -i returns non-zero code, which is normal
+      }
+      ffmpeg.off('log', tempLogListener);
+
+      const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
+      if (durationMatch) {
+        const hours = parseInt(durationMatch[1], 10);
+        const mins = parseInt(durationMatch[2], 10);
+        const secs = parseFloat(durationMatch[3]);
+        duration = hours * 3600 + mins * 60 + secs;
+        onLog(`Parsed video duration: ${duration.toFixed(2)}s`);
+      } else {
+        duration = 600; // Fallback
+        onLog("Could not parse video duration, using default fallback (600s)");
+      }
     }
   } else {
     onLog(`Using pre-calculated video duration: ${duration.toFixed(2)}s`);
@@ -335,6 +469,101 @@ export const compressVideo = async (
     throw new Error("No portions selected to keep. Adjust your trim settings.");
   }
 
+  const isAudioOut = ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'].includes(options.format);
+  const canWebStreamCopy = Boolean(
+    options.streamCopy &&
+      !isAudioOut &&
+      options.format !== 'gif' &&
+      !watermarkName &&
+      (!options.scale || options.scale === 'no-scale') &&
+      !options.rotation &&
+      !options.flipH &&
+      !options.flipV &&
+      !options.targetMaxMB &&
+      !options.videoBitrate &&
+      (inputExt === options.format || (inputExt === 'm4v' && options.format === 'mp4')),
+  );
+
+  // Fast Web stream-copy path (single cut or multi-cut concat demuxer inside sandboxed WASM MEMFS)
+  if (canWebStreamCopy) {
+    const webMime = `video/${options.format}`;
+    if (activeIntervals.length === 1) {
+      const { start, end } = activeIntervals[0];
+      const copyArgs: string[] = ['-fflags', '+genpts'];
+      const isTrimmed = start > 0.001 || Math.abs(end - duration) > 0.001;
+      if (isTrimmed) {
+        copyArgs.push('-ss', start.toString(), '-t', Math.max(0.001, end - start).toString());
+      }
+      copyArgs.push('-i', inputName);
+      if (isTrimmed) copyArgs.push('-avoid_negative_ts', 'make_zero');
+      copyArgs.push('-vcodec', 'copy');
+      if (options.removeAudio) copyArgs.push('-an');
+      else copyArgs.push('-acodec', 'copy');
+      if (options.format === 'mp4') copyArgs.push('-movflags', '+faststart');
+      if (options.removeMetadata) copyArgs.push('-map_metadata', '-1');
+      copyArgs.push('-y', outputName);
+      const code = await ffmpeg.exec(copyArgs);
+      if (code === 0) {
+        const data = await readVideoExport(ffmpeg, outputName, 'Lossless cut export');
+        const blob = new Blob([data as any], { type: webMime });
+        const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+        return {
+          blob,
+          url: URL.createObjectURL(blob),
+          name: `${originalNameWithoutExt}_optimized.${options.format}`,
+          originalSize: file.size,
+          newSize: blob.size,
+        };
+      }
+    } else {
+      const listName = createVideoExportName('concat_list', 'txt');
+      intermediateOutputNames.push(listName);
+      const lines: string[] = [];
+      let allSegsOk = true;
+      for (let idx = 0; idx < activeIntervals.length; idx += 1) {
+        const { start, end } = activeIntervals[idx];
+        const segName = createVideoExportName(`seg_${idx}`, options.format);
+        intermediateOutputNames.push(segName);
+        const segCode = await ffmpeg.exec([
+          '-fflags', '+genpts',
+          '-ss', start.toString(),
+          '-t', Math.max(0.001, end - start).toString(),
+          '-i', inputName,
+          '-avoid_negative_ts', 'make_zero',
+          '-c', 'copy',
+          '-y', segName,
+        ]);
+        if (segCode !== 0) {
+          allSegsOk = false;
+          break;
+        }
+        lines.push(`file '${segName}'`);
+      }
+      if (allSegsOk) {
+        await ffmpeg.writeFile(listName, new TextEncoder().encode(lines.join('\n')));
+        const concatArgs = ['-f', 'concat', '-safe', '0', '-i', listName, '-vcodec', 'copy'];
+        if (options.removeAudio) concatArgs.push('-an');
+        else concatArgs.push('-acodec', 'copy');
+        if (options.format === 'mp4') concatArgs.push('-movflags', '+faststart');
+        if (options.removeMetadata) concatArgs.push('-map_metadata', '-1');
+        concatArgs.push('-y', outputName);
+        const catCode = await ffmpeg.exec(concatArgs);
+        if (catCode === 0) {
+          const data = await readVideoExport(ffmpeg, outputName, 'Lossless multi-cut export');
+          const blob = new Blob([data as any], { type: webMime });
+          const originalNameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.'));
+          return {
+            blob,
+            url: URL.createObjectURL(blob),
+            name: `${originalNameWithoutExt}_optimized.${options.format}`,
+            originalSize: file.size,
+            newSize: blob.size,
+          };
+        }
+      }
+    }
+  }
+
   // Calculate source stream bitrate to prevent file size expansion
   const totalBitrateBps = duration > 0 ? (file.size * 8) / duration : 2000000;
   const audioBps = options.removeAudio ? 0 : 96000;
@@ -343,16 +572,22 @@ export const compressVideo = async (
   // Build command arguments
   const args: string[] = ['-fflags', '+genpts'];
 
-  // If there is exactly one segment, optimize using accurate seek and zero-aligned PTS
+  // If there is exactly one segment, place -ss before -i for fast keyframe seeking (skips decoding prior frames)
   if (activeIntervals.length === 1) {
     const { start, end } = activeIntervals[0];
-    args.push('-i', inputName);
-    if (watermarkName) args.push('-loop', '1', '-i', watermarkName);
-    args.push(
-      '-ss', start.toString(),
-      '-t', Math.max(0.001, end - start).toString(),
-      '-avoid_negative_ts', 'make_zero'
-    );
+    const isTrimmed = start > 0.001 || Math.abs(end - duration) > 0.001;
+    if (isTrimmed) {
+      args.push(
+        '-ss', start.toString(),
+        '-t', Math.max(0.001, end - start).toString(),
+        '-i', inputName,
+      );
+      if (watermarkName) args.push('-loop', '1', '-i', watermarkName);
+      args.push('-avoid_negative_ts', 'make_zero');
+    } else {
+      args.push('-i', inputName);
+      if (watermarkName) args.push('-loop', '1', '-i', watermarkName);
+    }
   } else {
     // Multi-segment concat using filter_complex
     args.push('-i', inputName);
@@ -477,13 +712,19 @@ export const compressVideo = async (
         '-vcodec', 'libvpx-vp9',
         '-crf', options.crf.toString(),
         '-b:v', `${targetBitrateKbps}k`,
+        '-deadline', 'realtime',
+        '-cpu-used', '4',
+        '-row-mt', '1',
+        '-tile-columns', '2',
         '-pix_fmt', 'yuv420p'
       );
     } else {
-      // Standard universally compatible H.264 MP4 / MOV / MKV / AVI
+      // Standard universally compatible H.264 MP4 / MOV / MKV / AVI with rate-ceiling to prevent 2nd pass
       args.push(
         '-vcodec', 'libx264',
         '-crf', options.crf.toString(),
+        '-maxrate', `${targetBitrateKbps}k`,
+        '-bufsize', `${targetBitrateKbps * 2}k`,
         '-preset', options.preset || 'veryfast',
         '-pix_fmt', 'yuv420p',
         '-profile:v', 'high'

@@ -124,12 +124,12 @@ function freeChannelPtrs(rb: RubberBandInterface, ptrArrayPtr: number, channelPt
 
 export async function processPitchAndSpeed(
   file: File,
-  options: { pitchSemitones: number; speedRatio: number },
+  options: { pitchSemitones: number; speedRatio: number; reverbAmount?: number },
   onProgress?: (progress: number) => void
 ): Promise<{ url: string; blob: Blob; duration: number }> {
   const { pitchSemitones, speedRatio } = options;
 
-  if (pitchSemitones === 0 && speedRatio === 1.0) {
+  if (pitchSemitones === 0 && speedRatio === 1.0 && !options.reverbAmount) {
     const blob = new Blob([await file.arrayBuffer()], { type: file.type });
     const url = URL.createObjectURL(blob);
     onProgress?.(100);
@@ -247,6 +247,17 @@ export async function processPitchAndSpeed(
       throw new Error('Rubber Band produced no output samples.');
     }
 
+    // A short multi-tap ambience, applied after pitch and tempo processing.
+    const wet = Math.max(0, Math.min(1, options.reverbAmount ?? 0));
+    if (wet > 0) {
+      for (const ch of outputChannels) {
+        const dry = ch.slice();
+        for (const [delay, level] of [[0.071, 0.42], [0.137, 0.28], [0.223, 0.17]] as const) {
+          const offset = Math.round(sampleRate * delay);
+          for (let i = offset; i < ch.length; i++) ch[i] += dry[i - offset] * level * wet;
+        }
+      }
+    }
     // Peak normalization
     let maxPeak = 0;
     for (const ch of outputChannels) {

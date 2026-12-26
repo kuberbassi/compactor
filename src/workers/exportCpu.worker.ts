@@ -12,6 +12,8 @@ export interface WorkerRasterRequest {
   quality: number;
   width?: number;
   height?: number;
+  maxWidth?: number;
+  maxHeight?: number;
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
@@ -45,9 +47,21 @@ async function processRasterInWorker(req: WorkerRasterRequest): Promise<WorkerRa
     const srcH = bitmap.height;
     const rotation = ((req.rotation ?? 0) % 360 + 360) % 360;
     const quarterTurn = rotation === 90 || rotation === 270;
+    const orientedW = quarterTurn ? srcH : srcW;
+    const orientedH = quarterTurn ? srcW : srcH;
 
-    let outW = req.width && req.width > 0 ? Math.round(req.width) : quarterTurn ? srcH : srcW;
-    let outH = req.height && req.height > 0 ? Math.round(req.height) : quarterTurn ? srcW : srcH;
+    let outW = req.width && req.width > 0 ? Math.round(req.width) : orientedW;
+    let outH = req.height && req.height > 0 ? Math.round(req.height) : orientedH;
+    if (!req.width && !req.height) {
+      if (req.maxWidth && req.maxWidth > 0 && outW > req.maxWidth) {
+        outH = Math.max(1, Math.round((outH * req.maxWidth) / outW));
+        outW = req.maxWidth;
+      }
+      if (req.maxHeight && req.maxHeight > 0 && outH > req.maxHeight) {
+        outW = Math.max(1, Math.round((outW * req.maxHeight) / outH));
+        outH = req.maxHeight;
+      }
+    }
     outW = Math.max(1, outW);
     outH = Math.max(1, outH);
 

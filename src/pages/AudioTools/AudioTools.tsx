@@ -5,7 +5,6 @@ import { TrimTimeline } from '../../components/Common/TrimTimeline';
 import type { TrimSegment } from '../../components/Common/TrimTimeline';
 import { CustomAudioPlayer } from '../../components/Common/CustomAudioPlayer';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
-import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import CallChip from '../../components/CallChip';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
@@ -16,7 +15,7 @@ import { getDesktopCapabilities, isTauriDesktop } from '../../utils/desktopBridg
 
 import { compressAudio, getFFmpeg, terminateFFmpeg, beginFFmpegJob, endFFmpegJob } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';
-import { isEditableShortcutTarget, loadSetting, saveSetting, shareResult } from '../../utils/batch';
+import { downloadResult, isEditableShortcutTarget, loadSetting, saveSetting, shareResult } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
 import { analyzeAudioBPMAndKey, transposeKeyAndBpm } from '../../utils/audioAnalysis';
 import type { AudioAnalysisResult } from '../../utils/audioAnalysis';
@@ -35,6 +34,7 @@ import { AudioEditorFrame } from './components/AudioEditorFrame';
 import { AudioJoinerPanel } from './components/AudioJoinerPanel';
 import { AudioBpmPanel } from './components/AudioBpmPanel';
 import { AudioPitchSpeedPanel } from './components/AudioPitchSpeedPanel';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 interface AudioToolsProps {
   mode?: string;
@@ -134,6 +134,21 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
   const [removeSilence, setRemoveSilence] = useState(false);
   const [noiseReduction, setNoiseReduction] = useState(false);
   const [bassBoost, setBassBoost] = useState(false);
+  const [bassBoostDb, setBassBoostDb] = useState(5);
+  const [processedPreview, setProcessedPreview] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewBypass, setPreviewBypass] = useState(false);
+  const previewUrlRef = useRef<string | null>(null);
+  const previewGenerationRef = useRef(0);
+  useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
+  useEffect(() => {
+    previewGenerationRef.current += 1;
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+    setProcessedPreview(null);
+  }, [file, normalizeAudio, removeSilence, noiseReduction, bassBoost, bassBoostDb, fadeInDuration, fadeOutDuration, audioChannels]);
+  const [joinCrossfade, setJoinCrossfade] = useState(0);
+  const [joinVolumes, setJoinVolumes] = useState<Map<File, number>>(new Map());
   const [audioDuration, setAudioDuration] = useState(0);
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [seekToTime, setSeekToTime] = useState<number | null>(null);
@@ -147,6 +162,102 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
   // Pitch & Speed State
   const [pitchSemitones, setPitchSemitones] = useState<number>(0);
   const [speedRatio, setSpeedRatio] = useState<number>(1.0);
+  const [reverbAmount, setReverbAmount] = useState(0);
+  const isRestoringAudioHistoryRef = useRef(false);
+  const hadAudioSessionRef = useRef(false);
+
+  const audioHistorySnap = {
+    enableTrim,
+    trimSegments,
+    trimCompileMode,
+    bitrate,
+    format,
+    compressionPreset,
+    removeMetadata,
+    normalizeAudio,
+    fadeInDuration,
+    fadeOutDuration,
+    audioChannels,
+    removeSilence,
+    noiseReduction,
+    bassBoost,
+    pitchSemitones,
+    speedRatio,
+    joinFiles,
+  };
+
+  const audioHistory = useActionHistory<typeof audioHistorySnap>(audioHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean((file || joinFiles.length > 0) && !processing),
+    isEqual: (a, b) => {
+      if (a.joinFiles.length !== b.joinFiles.length) return false;
+      for (let i = 0; i < a.joinFiles.length; i++) {
+        if (a.joinFiles[i] !== b.joinFiles[i]) return false;
+      }
+      const { joinFiles: _ja, ...restA } = a;
+      const { joinFiles: _jb, ...restB } = b;
+      return JSON.stringify(restA) === JSON.stringify(restB);
+    },
+    onRestore: (snap) => {
+      isRestoringAudioHistoryRef.current = true;
+      setEnableTrim(snap.enableTrim);
+      setTrimSegments(snap.trimSegments);
+      setTrimCompileMode(snap.trimCompileMode);
+      setBitrate(snap.bitrate);
+      setFormat(snap.format);
+      setCompressionPreset(snap.compressionPreset);
+      setRemoveMetadata(snap.removeMetadata);
+      setNormalizeAudio(snap.normalizeAudio);
+      setFadeInDuration(snap.fadeInDuration);
+      setFadeOutDuration(snap.fadeOutDuration);
+      setAudioChannels(snap.audioChannels);
+      setRemoveSilence(snap.removeSilence);
+      setNoiseReduction(snap.noiseReduction);
+      setBassBoost(snap.bassBoost);
+      setPitchSemitones(snap.pitchSemitones);
+      setSpeedRatio(snap.speedRatio);
+      setJoinFiles(snap.joinFiles);
+      queueMicrotask(() => {
+        isRestoringAudioHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const active = Boolean(file || joinFiles.length > 0);
+    if (!active) {
+      hadAudioSessionRef.current = false;
+      return;
+    }
+    if (processing || isRestoringAudioHistoryRef.current) return;
+    if (!hadAudioSessionRef.current) {
+      hadAudioSessionRef.current = true;
+      audioHistory.reset(audioHistorySnap);
+      return;
+    }
+    audioHistory.record(audioHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    file,
+    joinFiles,
+    processing,
+    enableTrim,
+    trimSegments,
+    trimCompileMode,
+    bitrate,
+    format,
+    compressionPreset,
+    removeMetadata,
+    normalizeAudio,
+    fadeInDuration,
+    fadeOutDuration,
+    audioChannels,
+    removeSilence,
+    noiseReduction,
+    bassBoost,
+    pitchSemitones,
+    speedRatio,
+  ]);
 
   // Result State
   const [result, setResult] = useState<{
@@ -211,12 +322,6 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
   }, [file]);
 
   useEffect(() => {
-    if (result) {
-      notifyExportSuccess('Audio exported', `${result.name} (${formatBytes(result.newSize)})`);
-    }
-  }, [result]);
-
-  useEffect(() => {
     return () => {
       terminateFFmpeg().catch(() => {});
     };
@@ -246,6 +351,10 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
     setAnalysisResult(null);
     setPitchSemitones(0);
     setSpeedRatio(1.0);
+    setReverbAmount(0);
+    setBassBoostDb(5);
+    setJoinCrossfade(0);
+    setJoinVolumes(new Map());
   };
 
   // Mode Handlers
@@ -325,7 +434,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
       setStatusText('Joining audio tracks 100% client-side...');
       beginFFmpegJob();
       try {
-        const joined = await joinAudioFiles(joinFiles, (pct) => setProgress(pct));
+        const joined = await joinAudioFiles(joinFiles, (pct) => setProgress(pct), { crossfadeSeconds: joinCrossfade, volumes: joinFiles.map(track => joinVolumes.get(track) ?? 1) });
         const totalOrig = joinFiles.reduce((acc, f) => acc + f.size, 0);
         setResult({
           url: joined.url,
@@ -347,7 +456,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
 
     if (activeTool === 'audio-pitch-speed') {
       if (!file) return;
-      if (pitchSemitones === 0 && speedRatio === 1.0) {
+      if (pitchSemitones === 0 && speedRatio === 1.0 && reverbAmount === 0) {
         setErrorMessage('No changes applied - adjust pitch or speed before exporting.');
         return;
       }
@@ -360,7 +469,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
       try {
         const processed = await processPitchAndSpeed(
           file,
-          { pitchSemitones, speedRatio },
+          { pitchSemitones, speedRatio, reverbAmount },
           (pct) => setProgress(pct)
         );
         const pitchSuffix = pitchSemitones !== 0 ? `_pitch${pitchSemitones > 0 ? '+' : ''}${pitchSemitones}` : '';
@@ -417,6 +526,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
         removeSilence,
         noiseReduction,
         bassBoost,
+        bassBoostDb,
       };
 
       const compressResult = await compressAudio(file, config, handleLog, setProgress);
@@ -453,33 +563,31 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
     : transposeKeyDisplay(analysisResult?.key || null, pitchSemitones);
   const currentBpm = transposedInfo.currentBpm;
 
+  const shortcutStateRef = useRef({ file, result, processing, startAudioProcessing });
+  shortcutStateRef.current = { file, result, processing, startAudioProcessing };
+
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (isEditableShortcutTarget(event.target)) return;
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && file && !processing && !result) {
+      const s = shortcutStateRef.current;
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && s.file && !s.processing && !s.result) {
         event.preventDefault();
-        startAudioProcessing();
-      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && result) {
+        s.startAudioProcessing();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && s.result) {
         event.preventDefault();
-        const anchor = document.createElement('a');
-        anchor.href = result.url;
-        anchor.download = result.name;
-        anchor.click();
+        downloadResult(s.result);
       }
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  });
+  }, []);
 
   const hasActiveSession = Boolean(file || joinFiles.length > 0 || result || processing);
   const sourceFormat = file?.name.split('.').pop()?.toUpperCase() || 'AUDIO';
 
   const triggerResultDownload = () => {
     if (!result) return;
-    const anchor = document.createElement('a');
-    anchor.href = result.url;
-    anchor.download = result.name;
-    anchor.click();
+    downloadResult(result);
   };
 
   const activeErrorBanner = errorMessage && !result ? (
@@ -562,13 +670,10 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
           }
           activeRibbonTab={activeTool}
           onRibbonTabChange={selectAudioMode}
-          onUndo={() => {
-            if (activeTool === 'audio-pitch-speed') {
-              setPitchSemitones(0);
-              setSpeedRatio(1.0);
-            }
-          }}
-          canUndo={activeTool === 'audio-pitch-speed' && (pitchSemitones !== 0 || speedRatio !== 1.0)}
+          onUndo={!result && !processing ? () => audioHistory.undo() : undefined}
+          onRedo={!result && !processing ? () => audioHistory.redo() : undefined}
+          canUndo={!result && !processing && audioHistory.canUndo}
+          canRedo={!result && !processing && audioHistory.canRedo}
           onQuickSave={result ? triggerResultDownload : undefined}
         >
 
@@ -578,6 +683,10 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               file={joinFiles[0] ?? file!}
               joinFiles={joinFiles}
               setJoinFiles={setJoinFiles}
+              crossfade={joinCrossfade}
+              setCrossfade={setJoinCrossfade}
+              volumes={joinVolumes}
+              setVolumes={setJoinVolumes}
               onFilesSelected={handleFilesSelected}
               onRunJoin={startAudioProcessing}
               onReset={reset}
@@ -599,6 +708,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               previewUrl={previewUrl}
               onReset={reset}
               onReanalyze={() => runBPMAnalysis(file)}
+              onCorrection={(bpm, key) => setAnalysisResult(previous => previous ? { ...previous, bpm, key, mode: key.endsWith('Minor') ? 'Minor' : 'Major', camelot: transposeKeyAndBpm(key, bpm, 0, 1).camelot } : previous)}
               errorBanner={activeErrorBanner}
               activeTool={activeTool}
               onSelectTool={selectAudioMode}
@@ -612,6 +722,8 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               pitchSemitones={pitchSemitones}
               setPitchSemitones={setPitchSemitones}
               speedRatio={speedRatio}
+              reverbAmount={reverbAmount}
+              setReverbAmount={setReverbAmount}
               setSpeedRatio={setSpeedRatio}
               analyzingBpm={analyzingBpm}
               transposedKey={transposedKey}
@@ -640,6 +752,17 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               errorBanner={activeErrorBanner}
               metaText={`${sourceFormat} · ${formatBytes(file.size)} → ${AUDIO_FORMAT_LABELS[format]} (${bitrate})`}
               className="audio-optimizer-editor"
+              dock={enableTrim && audioDuration > 0 ? (
+                <TrimTimeline
+                  className="video-trim-timeline video-trim-timeline--docked"
+                  duration={audioDuration}
+                  currentTime={audioCurrentTime}
+                  isPlaying={isAudioPlaying}
+                  onSeek={(time) => { setAudioCurrentTime(time); setSeekToTime(time); }}
+                  onChange={(segs, mode) => { setTrimSegments(segs); setTrimCompileMode(mode); }}
+                  showFadeControls={false}
+                />
+              ) : null}
               controls={
                 <div className="ribbon-toolbar-row">
                 <div className="ribbon-group">
@@ -789,8 +912,9 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                     <span>Denoise</span>
                   </div>
                   <div className="ribbon-toggle-chip" title="Add low-end punch and warmth to flat recordings.">
-                    <SquishSwitch checked={bassBoost} onChange={setBassBoost} ariaLabel="Bass +5dB" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
-                    <span>Bass +5dB</span>
+                    <SquishSwitch checked={bassBoost} onChange={setBassBoost} ariaLabel="Bass Boost" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
+                    <span>Bass Boost</span>
+                    {bassBoost && <label className="font-mono text-xs"> <input aria-label="Bass boost amount in dB" type="number" min="0" max="12" step="1" value={bassBoostDb} onChange={event => setBassBoostDb(Math.max(0, Math.min(12, Number(event.target.value))))} className="w-10 bg-transparent text-white" /> dB</label>}
                   </div>
                   <div className="ribbon-toggle-chip">
                     <SquishSwitch checked={enableTrim} onChange={setEnableTrim} ariaLabel="Trim Timeline" width={34} height={18} radius={9} trackColor="#27272a" trackOnColor="#f5f5f5" thumbColor="#71717a" thumbOnColor="#151615" />
@@ -801,6 +925,7 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               }
               action={{
                 label: 'Process audio',
+                disabled: previewBusy,
                 onClick: startAudioProcessing,
                 processing,
                 progress,
@@ -831,38 +956,40 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
               </div>
 
               {/* 02 // Audio Monitor Deck */}
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                <button type="button" className="ribbon-action-btn" disabled={previewBusy || processing} onClick={async () => {
+                  const generation = previewGenerationRef.current;
+                  setPreviewBusy(true);
+                  try {
+                    const rendered = await compressAudio(file, { bitrate: '192k', format: 'wav', duration: audioDuration, normalizeAudio, fadeInDuration, fadeOutDuration, channels: audioChannels === 'original' ? undefined : audioChannels, removeSilence, noiseReduction, bassBoost, bassBoostDb }, () => {}, () => {});
+                    if (generation !== previewGenerationRef.current) { URL.revokeObjectURL(rendered.url); return; }
+                    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+                    previewUrlRef.current = rendered.url;
+                    setProcessedPreview(rendered.url);
+                    setPreviewBypass(false);
+                  } catch (error) { setErrorMessage(`Preview failed: ${error instanceof Error ? error.message : String(error)}`); }
+                  finally { setPreviewBusy(false); }
+                }}>{previewBusy ? 'Preparing preview…' : 'Prepare effects preview'}</button>
+                {processedPreview && <button type="button" className="ribbon-action-btn" aria-pressed={previewBypass} onClick={() => setPreviewBypass(value => !value)}>{previewBypass ? 'Original' : 'Effects'} · A/B</button>}
+              </div>
               {previewUrl && (
                 <CustomAudioPlayer
-                  src={previewUrl}
-                  file={file}
+                  src={processedPreview && !previewBypass ? processedPreview : previewUrl}
+                  file={processedPreview && !previewBypass ? undefined : file}
                   title={file.name}
                   subtitle={`${sourceFormat} Audio Track · ${formatBytes(file.size)}`}
                   onTimeUpdate={(t: number) => setAudioCurrentTime(t)}
                   onPlayStateChange={(p: boolean) => setIsAudioPlaying(p)}
                   seekToTime={seekToTime}
+                  playbackRange={
+                    enableTrim && trimCompileMode === 'keep-selected' && trimSegments.length === 1
+                      ? { start: trimSegments[0].start, end: trimSegments[0].end }
+                      : null
+                  }
                   className="audio-workbench-card"
                 />
               )}
 
-              {/* 03 // Non-Destructive Trim Timeline */}
-              {enableTrim && audioDuration > 0 && (
-                <div className="audio-workbench-card p-4 border border-[var(--hw-border)] bg-[#181918]">
-                  <TrimTimeline
-                    duration={audioDuration}
-                    currentTime={audioCurrentTime}
-                    isPlaying={isAudioPlaying}
-                    onSeek={(time) => {
-                      setAudioCurrentTime(time);
-                      setSeekToTime(time);
-                    }}
-                    onChange={(segs, mode) => {
-                      setTrimSegments(segs);
-                      setTrimCompileMode(mode);
-                    }}
-                    showFadeControls={false}
-                  />
-                </div>
-              )}
             </AudioEditorFrame>
           )}
 

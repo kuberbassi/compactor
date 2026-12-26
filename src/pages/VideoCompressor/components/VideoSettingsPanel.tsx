@@ -64,7 +64,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
   activeTab,
   file: _file,
   mode: _mode,
-  currentMode: _currentMode,
+  currentMode,
   sourceIsGif,
   createsGif,
   videoDuration: _videoDuration,
@@ -124,7 +124,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   value={targetPreset}
                   onChange={(v) => v && setTargetPreset(v as VideoSettingsPanelProps['targetPreset'])}
                   options={[
-                    { value: 'general', label: 'Standard Quality' },
+                    { value: 'general', label: 'General' },
                     { value: 'whatsapp', label: 'WhatsApp (≤16 MB)' },
                     { value: 'discord', label: 'Discord (≤10 MB)' },
                     { value: 'tiktok', label: 'TikTok (≤70 MB)' },
@@ -151,25 +151,30 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
               </>
             )}
 
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">CRF</span>
-              <div className="w-28">
-                <ScrubField
-                  label="CRF"
-                  value={crf}
-                  min={18}
-                  max={38}
-                  step={1}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
-                  onChange={(v) => setCrf(Math.round(v))}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
+            {!createsGif && currentMode !== 'mute' && currentMode !== 'to-audio' && (
+              <>
+                <span className="ribbon-divider" />
+                <WarmTooltip content="Constant Rate Factor controls video quality. Lower values preserve more detail and create larger files." side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div className="ribbon-group ribbon-group--advanced" title="Constant Rate Factor: lower values mean higher quality and larger files">
+                    <span className="ribbon-group__label">CRF</span>
+                    <div className="w-28">
+                      <ScrubField
+                        label="CRF"
+                        value={crf}
+                        min={18}
+                        max={38}
+                        step={1}
+                        size="sm"
+                        accent="#b8bcb8"
+                        chipColor="#151615"
+                        onChange={(v) => setCrf(Math.round(v))}
+                        className="w-full font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </WarmTooltip>
+              </>
+            )}
 
             <span className="ribbon-divider" />
 
@@ -321,7 +326,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">
                   <span className="ribbon-group__label">Transform</span>
-                  <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setRotation(((rotation + 270) % 360) as 0 | 90 | 180 | 270)}
@@ -332,7 +337,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       <span>Rotate L</span>
                     </button>
                   </WarmTooltip>
-                  <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setRotation(((rotation + 90) % 360) as 0 | 90 | 180 | 270)}
@@ -343,7 +348,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       <span>Rotate R</span>
                     </button>
                   </WarmTooltip>
-                  <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setFlipH(!flipH)}
@@ -355,7 +360,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       <span>Flip H</span>
                     </button>
                   </WarmTooltip>
-                  <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setFlipV(!flipV)}
@@ -390,7 +395,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
         {activeTab === 'audio' && (
           <div className="ribbon-toolbar-row">
             <div className="ribbon-group">
-              <span className="ribbon-group__label">Audio Track</span>
+              <span className="ribbon-group__label">Audio Processing</span>
               <div className="ribbon-toggle-chip">
                 <SquishSwitch
                   checked={extractAudio}
@@ -473,7 +478,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
               </>
             )}
 
-            {!removeAudio && (
+            {(!removeAudio || extractAudio) && (
               <>
                 <span className="ribbon-divider" />
                 <div className="ribbon-group">

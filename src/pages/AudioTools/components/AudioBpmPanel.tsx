@@ -3,6 +3,7 @@ import { Disc, RefreshCw } from 'lucide-react';
 import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
 import type { AudioAnalysisResult } from '../../../utils/audioAnalysis';
 import { AudioEditorFrame } from './AudioEditorFrame';
+import { transposeKeyAndBpm } from '../../../utils/audioAnalysis';
 
 interface AudioBpmPanelProps {
   file: File;
@@ -11,6 +12,7 @@ interface AudioBpmPanelProps {
   previewUrl: string | null;
   onReset: () => void;
   onReanalyze?: () => void;
+  onCorrection?: (bpm: number, key: string) => void;
   errorBanner?: ReactNode;
   activeTool: string;
   onSelectTool: (toolId: string) => void;
@@ -23,6 +25,7 @@ export function AudioBpmPanel({
   previewUrl,
   onReset,
   onReanalyze,
+  onCorrection,
   errorBanner,
   activeTool,
   onSelectTool,
@@ -97,6 +100,7 @@ export function AudioBpmPanel({
             </p>
           </div>
         ) : analysisResult ? (
+          <>
           <section
             className="audio-analysis-results grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]"
             aria-label="Key and BPM results"
@@ -114,7 +118,7 @@ export function AudioBpmPanel({
               <strong className="block mt-1 font-mono text-xl font-bold text-white truncate">
                 {analysisResult.key}
               </strong>
-              <small className="font-mono text-[11px] text-zinc-400">Detected key</small>
+              <small className="font-mono text-[11px] text-zinc-400">Key confidence: {analysisResult.confidence}%</small>
             </article>
 
             <article className="bg-[#181918] px-4 py-4">
@@ -133,6 +137,12 @@ export function AudioBpmPanel({
               <small className="font-mono text-[11px] text-zinc-400">Harmonic mode</small>
             </article>
           </section>
+          {onCorrection && <div className="audio-workbench-card flex flex-wrap items-center gap-4 p-4 font-mono text-xs">
+            <label>Correct BPM <input type="number" min={30} max={300} value={analysisResult.bpm} onChange={event => onCorrection?.(Math.max(30, Math.min(300, Number(event.target.value))), analysisResult.key)} className="ml-2 w-20 bg-[#141514] border border-zinc-700 p-2 text-white" /></label>
+            <label>Correct key <select value={analysisResult.key} onChange={event => onCorrection?.(analysisResult.bpm, event.target.value)} className="ml-2 bg-[#141514] border border-zinc-700 p-2 text-white">{['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'].flatMap(root => ['Major','Minor'].map(mode => { const key = `${root} ${mode}`; return <option key={key} value={key}>{key}</option>; }))}</select></label>
+            <span className="text-zinc-400">Camelot {transposeKeyAndBpm(analysisResult.key, analysisResult.bpm, 0, 1).camelot}</span>
+          </div>}
+          </>
         ) : (
           <div className="audio-workbench-card border border-[var(--hw-border)] bg-[#181918] px-6 py-8 flex flex-col items-center justify-center gap-2 text-center">
             <Disc className="w-6 h-6 text-zinc-400" aria-hidden="true" />

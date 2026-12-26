@@ -49,6 +49,14 @@ export interface DesktopZipEntry {
 export interface RunDesktopFfmpegOptions {
   fallbackArgs?: string[];
   durationSecs?: number;
+  signal?: AbortSignal;
+  directSaveDefaultName?: string;
+}
+
+export interface DesktopFfmpegOutput {
+  blob?: Blob;
+  savedFilePath?: string;
+  outputSize: number;
 }
 
 export interface HardwareVideoEncoderPlan {
@@ -177,9 +185,18 @@ export async function getDesktopCapabilities(): Promise<DesktopCapabilities> {
   }
 }
 
+export function getGpuScaleFilterForEncoder(encoderName: string, scale: string): string | null {
+  if (!scale || scale === 'no-scale') return null;
+  if (!/^\d+:\d+$/.test(scale)) return null;
+  if (encoderName.endsWith('_nvenc')) return `scale_cuda=${scale}`;
+  if (encoderName.endsWith('_qsv')) return `scale_qsv=${scale}`;
+  if (encoderName.endsWith('_videotoolbox')) return `scale_vt=${scale}`;
+  return null;
+}
+
 /**
  * Selects the fastest available local GPU video encoder from native FFmpeg probe results
- * and pairs it with a multi-threaded CPU (`libx264`) fallback plan for driver resilience.
+ * and pairs it with a multi-threaded CPU (`libx264` / `libvpx-vp9`) fallback plan for driver resilience.
  */
 export function buildHardwareVideoEncoderArgs(
   caps: DesktopCapabilities,
@@ -196,21 +213,38 @@ export function buildHardwareVideoEncoderArgs(
   const targetKbps = options.targetVideoBitrateKbps
     ? Math.max(80, Math.round(options.targetVideoBitrateKbps))
     : undefined;
+  const encoders = caps.hwVideoEncoders ?? [];
 
   if (options.format === 'webm') {
     const kbps = targetKbps ?? Math.max(150, Math.round(options.videoBitrateKbps ?? 1200));
-    const vp9Args = [
+    const vp9CpuArgs = [
       '-threads', '0',
       '-vcodec', 'libvpx-vp9',
       '-crf', String(crf),
       '-b:v', `${kbps}k`,
       ...(targetKbps ? ['-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`] : []),
+      '-cpu-used', '4',
       '-row-mt', '1',
+      '-tile-columns', '2',
       '-pix_fmt', 'yuv420p',
     ];
+    if (encoders.includes('vp9_qsv')) {
+      return {
+        videoArgs: [
+          '-threads', '0',
+          '-vcodec', 'vp9_qsv',
+          '-global_quality', String(crf),
+          '-preset', 'faster',
+          '-lookahead', '0',
+          '-pix_fmt', 'nv12',
+        ],
+        fallbackVideoArgs: vp9CpuArgs,
+        encoderName: 'vp9_qsv',
+      };
+    }
     return {
-      videoArgs: vp9Args,
-      fallbackVideoArgs: vp9Args,
+      videoArgs: vp9CpuArgs,
+      fallbackVideoArgs: vp9CpuArgs,
       encoderName: 'libvpx-vp9',
     };
   }
@@ -229,16 +263,16 @@ export function buildHardwareVideoEncoderArgs(
     ...faststart,
   ];
 
-  const encoders = caps.hwVideoEncoders ?? [];
   if (encoders.includes('h264_nvenc')) {
     const nvencRate = targetKbps
       ? ['-rc', 'vbr', '-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
       : ['-rc', 'vbr', '-cq', String(crf), '-b:v', '0'];
+    const nvencPreset = preset === 'ultrafast' ? 'p1' : preset === 'veryfast' || preset === 'fast' ? 'p3' : 'p4';
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_nvenc',
-        '-preset', 'p4',
+        '-preset', nvencPreset,
         '-tune', 'hq',
         '-spatial-aq', '1',
         '-bf', '2',
@@ -259,6 +293,7 @@ export function buildHardwareVideoEncoderArgs(
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_videotoolbox',
+        '-realtime', 'true',
         ...vtRate,
         '-pix_fmt', 'yuv420p',
         ...faststart,
@@ -279,6 +314,7 @@ export function buildHardwareVideoEncoderArgs(
         ...qsvRate,
         '-preset', 'faster',
         '-async_depth', '4',
+        '-lookahead', '0',
         '-pix_fmt', 'nv12',
         ...faststart,
       ],
@@ -291,12 +327,13 @@ export function buildHardwareVideoEncoderArgs(
     const amfRate = targetKbps
       ? ['-rc', 'vbr_peak', '-b:v', `${targetKbps}k`, '-maxrate', `${targetKbps}k`, '-bufsize', `${targetKbps * 2}k`]
       : ['-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf)];
+    const amfQuality = preset === 'ultrafast' || preset === 'veryfast' || preset === 'fast' ? 'speed' : 'balanced';
     return {
       videoArgs: [
         '-threads', '0',
         '-vcodec', 'h264_amf',
         ...amfRate,
-        '-quality', 'balanced',
+        '-quality', amfQuality,
         '-pix_fmt', 'yuv420p',
         ...faststart,
       ],
@@ -359,15 +396,56 @@ export async function compressPdfWithDesktop(
   }
 }
 
-export async function mergePdfsWithDesktop(files: Uint8Array[]): Promise<Uint8Array | null> {
-  if (!isTauriDesktop()) return null;
+export function getDroppedSourceKey(file: Blob | Uint8Array): string | null {
+  if (typeof File !== 'undefined' && file instanceof File && file.name) {
+    return `${file.name.toLowerCase()}:${file.size}`;
+  }
+  return null;
+}
+
+async function resolveDroppedSourceKeyForBlob(file: Blob | Uint8Array): Promise<string | null> {
+  const key = getDroppedSourceKey(file);
+  if (!key) return null;
   try {
-    const out = await invokeTauri<number[]>('native_merge_pdfs', {
-      files: files.map((file) => Array.from(file)),
-    });
-    return new Uint8Array(out);
+    const exists = await invokeTauri<boolean>('native_has_dropped_source', { sourceKey: key });
+    return exists ? key : null;
   } catch {
     return null;
+  }
+}
+
+function packPdfMergePayload(files: Uint8Array[]): Uint8Array {
+  let totalBytes = 4;
+  for (const f of files) {
+    totalBytes += 4 + f.byteLength;
+  }
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, files.length, true);
+  let cursor = 4;
+  for (const f of files) {
+    view.setUint32(cursor, f.byteLength, true);
+    cursor += 4;
+    out.set(f, cursor);
+    cursor += f.byteLength;
+  }
+  return out;
+}
+
+export async function mergePdfsWithDesktop(files: Uint8Array[]): Promise<Uint8Array | null> {
+  if (!isTauriDesktop() || files.length === 0) return null;
+  try {
+    const packed = packPdfMergePayload(files);
+    return await invokeTauriRawBytes('native_merge_pdfs_raw', packed, {});
+  } catch {
+    try {
+      const out = await invokeTauri<number[]>('native_merge_pdfs', {
+        files: files.map((file) => Array.from(file)),
+      });
+      return new Uint8Array(out);
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -493,17 +571,43 @@ export async function createZipWithDesktop(
 export async function inspectZipWithDesktop(bytes: Uint8Array): Promise<DesktopZipEntry[] | null> {
   if (!isTauriDesktop()) return null;
   try {
-    const entries = await invokeTauri<Array<{ name: string; size: number; bytes: number[] }>>(
-      'native_inspect_zip',
-      { bytes: Array.from(bytes) },
-    );
-    return entries.map((e) => ({
-      name: e.name,
-      size: e.size,
-      data: new Uint8Array(e.bytes),
-    }));
+    const out = await invokeTauriRawBytes('native_inspect_zip_raw', bytes, {});
+    if (out.byteLength < 4) return null;
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+    const decoder = new TextDecoder();
+    const count = view.getUint32(0, true);
+    let cursor = 4;
+    const entries: DesktopZipEntry[] = [];
+    for (let i = 0; i < count; i++) {
+      if (cursor + 16 > out.byteLength) return null;
+      const nameLen = view.getUint32(cursor, true);
+      const lowSize = view.getUint32(cursor + 4, true);
+      const highSize = view.getUint32(cursor + 8, true);
+      const uncompressedSize = highSize * 2 ** 32 + lowSize;
+      const dataLen = view.getUint32(cursor + 12, true);
+      cursor += 16;
+      if (cursor + nameLen + dataLen > out.byteLength) return null;
+      const name = decoder.decode(out.subarray(cursor, cursor + nameLen));
+      cursor += nameLen;
+      const data = new Uint8Array(out.subarray(cursor, cursor + dataLen));
+      cursor += dataLen;
+      entries.push({ name, size: uncompressedSize, data });
+    }
+    return entries;
   } catch {
-    return null;
+    try {
+      const entries = await invokeTauri<Array<{ name: string; size: number; bytes: number[] }>>(
+        'native_inspect_zip',
+        { bytes: Array.from(bytes) },
+      );
+      return entries.map((e) => ({
+        name: e.name,
+        size: e.size,
+        data: new Uint8Array(e.bytes),
+      }));
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -512,6 +616,22 @@ export async function hashFileWithDesktop(
   onProgress?: (progress: { percent: number; processedBytes?: number; totalBytes?: number; detail?: string }) => void,
 ): Promise<NativeHashDigest | null> {
   if (!isTauriDesktop()) return null;
+
+  if (!ArrayBuffer.isView(input)) {
+    const droppedKey = await resolveDroppedSourceKeyForBlob(input);
+    if (droppedKey) {
+      try {
+        onProgress?.({ percent: 45, processedBytes: 0, totalBytes: input.size, detail: 'Hashing native file directly on disk...' });
+        const digest = await invokeTauri<NativeHashDigest>('native_hash_dropped_source', {
+          sourceKey: droppedKey,
+        });
+        onProgress?.({ percent: 100, processedBytes: input.size, totalBytes: input.size, detail: 'Digests ready' });
+        return digest;
+      } catch {
+        // Fall through to streamed hash if source moved or key mismatched
+      }
+    }
+  }
 
   const SINGLE_BUFFER_CAP = 64 * 1024 * 1024;
   if (ArrayBuffer.isView(input)) {
@@ -576,6 +696,199 @@ export async function hashFileWithDesktop(
   }
 }
 
+const FF_CHUNK_BYTES = 24 * 1024 * 1024;
+const DIRECT_SAVE_THRESHOLD_BYTES = 450 * 1024 * 1024;
+
+async function subscribeFfmpegProgress(
+  sessionId: string,
+  basePercent: number,
+  scaleFactor: number,
+  onProgress?: (percent: number) => void,
+): Promise<(() => void) | null> {
+  if (!onProgress) return null;
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen<{ sessionId: string; percent: number }>(
+      'compactor://ffmpeg-progress',
+      (event) => {
+        if (event.payload?.sessionId === sessionId) {
+          const pct = Math.max(0, Math.min(100, event.payload.percent));
+          onProgress(basePercent + Math.round(pct * scaleFactor));
+        }
+      },
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function readFfmpegOutputBlob(
+  sessionId: string,
+  outputExt: string,
+  outputSize: number,
+  outputMime: string,
+): Promise<Blob> {
+  const outputChunks: BlobPart[] = [];
+  for (let offset = 0; offset < outputSize; offset += FF_CHUNK_BYTES) {
+    const len = Math.min(FF_CHUNK_BYTES, outputSize - offset);
+    const outBytes = await invokeTauri<ArrayBuffer | ArrayBufferView | number[]>(
+      'native_read_temp_chunk',
+      {
+        sessionId,
+        outputExt,
+        offset,
+        length: len,
+      },
+    );
+    outputChunks.push(toUint8Array(outBytes) as BlobPart);
+  }
+  return new Blob(outputChunks, { type: outputMime });
+}
+
+async function executeDesktopFfmpegSession(
+  file: Blob,
+  inputExt: string,
+  outputExt: string,
+  outputMime: string,
+  options: {
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+    directSaveDefaultName?: string;
+    runCommand: (ctx: {
+      caps: DesktopCapabilities;
+      sessionId: string;
+      sourceKey: string | null;
+    }) => Promise<number>;
+  },
+): Promise<DesktopFfmpegOutput | null> {
+  const caps = await getDesktopCapabilities();
+  if (!caps.isDesktop || !caps.hasFfmpeg) return null;
+
+  let sessionId: string | null = null;
+  let unlistenProgress: (() => void) | null = null;
+  let onAbort: (() => void) | null = null;
+
+  try {
+    if (options.signal?.aborted) {
+      throw new Error('Processing cancelled by user.');
+    }
+    sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt });
+    if (options.signal) {
+      const sid = sessionId;
+      onAbort = () => {
+        void invokeTauri('native_cancel_session', { sessionId: sid }).catch(() => undefined);
+      };
+      options.signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    const sourceKey = await resolveDroppedSourceKeyForBlob(file);
+    if (!sourceKey) {
+      let preferRaw = true;
+      for (let offset = 0; offset < file.size; offset += FF_CHUNK_BYTES) {
+        if (options.signal?.aborted) {
+          throw new Error('Processing cancelled by user.');
+        }
+        const slice = file.slice(offset, Math.min(file.size, offset + FF_CHUNK_BYTES));
+        const chunkBytes = new Uint8Array(await slice.arrayBuffer());
+        preferRaw = await appendTempChunkStreamed(sessionId, inputExt, chunkBytes, preferRaw);
+        if (options.onProgress && file.size > 0) {
+          options.onProgress(Math.min(35, Math.round(((offset + chunkBytes.byteLength) / file.size) * 35)));
+        }
+      }
+    } else {
+      options.onProgress?.(35);
+    }
+
+    unlistenProgress = await subscribeFfmpegProgress(sessionId, 35, 0.5, options.onProgress);
+    options.onProgress?.(40);
+    const outputSize = await options.runCommand({ caps, sessionId, sourceKey });
+    options.onProgress?.(85);
+
+    const shouldDirectSave =
+      Boolean(options.directSaveDefaultName) || outputSize > DIRECT_SAVE_THRESHOLD_BYTES;
+    if (shouldDirectSave) {
+      const defaultName =
+        options.directSaveDefaultName ||
+        (file instanceof File && file.name
+          ? `${file.name.replace(/\.[^.]+$/, '')}_optimized.${outputExt}`
+          : `compactor_export.${outputExt}`);
+      const savedPath = await invokeTauri<string | null>('native_save_session_output_with_dialog', {
+        sessionId,
+        outputExt,
+        defaultName,
+      });
+      if (savedPath) {
+        options.onProgress?.(100);
+        return { savedFilePath: savedPath, outputSize };
+      }
+      if (outputSize > DIRECT_SAVE_THRESHOLD_BYTES) {
+        throw new Error('Direct disk save was cancelled (file exceeds safe in-memory preview size).');
+      }
+    }
+
+    const blob = await readFfmpegOutputBlob(sessionId, outputExt, outputSize, outputMime);
+    options.onProgress?.(100);
+    return { blob, outputSize };
+  } catch (err) {
+    if (options.signal?.aborted || (err instanceof Error && err.message.includes('Direct disk save was cancelled'))) {
+      throw err instanceof Error ? err : new Error('Processing cancelled by user.');
+    }
+    return null;
+  } finally {
+    if (onAbort && options.signal) {
+      options.signal.removeEventListener('abort', onAbort);
+    }
+    if (unlistenProgress) {
+      unlistenProgress();
+    }
+    if (sessionId) {
+      await invokeTauri('native_cleanup_temp_session', { sessionId }).catch(() => undefined);
+    }
+  }
+}
+
+export async function runFfmpegDirectOrBlobWithDesktop(
+  file: Blob,
+  inputName: string,
+  outputName: string,
+  args: string[],
+  outputMime: string,
+  onProgress?: (percent: number) => void,
+  extra?: RunDesktopFfmpegOptions,
+): Promise<DesktopFfmpegOutput | null> {
+  const inputExt = inputName.split('.').pop()?.toLowerCase() || 'bin';
+  const outputExt = outputName.split('.').pop()?.toLowerCase() || 'mp4';
+  const mapArgToken = (arg: string) =>
+    arg === inputName ? '{INPUT}' : arg === outputName ? '{OUTPUT}' : arg;
+  const mappedArgs = args.map(mapArgToken);
+  const mappedFallbackArgs = extra?.fallbackArgs?.map(mapArgToken) ?? null;
+
+  return executeDesktopFfmpegSession(file, inputExt, outputExt, outputMime, {
+    onProgress,
+    signal: extra?.signal,
+    directSaveDefaultName: extra?.directSaveDefaultName,
+    runCommand: async ({ caps, sessionId, sourceKey }) => {
+      let durationSecs = extra?.durationSecs;
+      if ((!durationSecs || durationSecs <= 0) && caps.hasFfprobe) {
+        durationSecs = await invokeTauri<number>('native_probe_media_duration', {
+          sessionId,
+          inputExt,
+          sourceKey,
+        }).catch(() => undefined);
+      }
+      return invokeTauri<number>('native_run_ffmpeg_session', {
+        sessionId,
+        inputExt,
+        outputExt,
+        args: mappedArgs,
+        fallbackArgs: mappedFallbackArgs,
+        durationSecs: durationSecs ?? null,
+        sourceKey,
+      });
+    },
+  });
+}
+
 export async function runFfmpegWithDesktop(
   file: Blob,
   inputName: string,
@@ -585,98 +898,72 @@ export async function runFfmpegWithDesktop(
   onProgress?: (percent: number) => void,
   extra?: RunDesktopFfmpegOptions,
 ): Promise<Blob | null> {
-  const caps = await getDesktopCapabilities();
-  if (!caps.isDesktop || !caps.hasFfmpeg) return null;
+  const res = await runFfmpegDirectOrBlobWithDesktop(
+    file,
+    inputName,
+    outputName,
+    args,
+    outputMime,
+    onProgress,
+    extra ? { ...extra, directSaveDefaultName: undefined } : undefined,
+  );
+  return res?.blob ?? null;
+}
 
-  const inputExt = inputName.split('.').pop()?.toLowerCase() || 'bin';
-  const outputExt = outputName.split('.').pop()?.toLowerCase() || 'mp4';
-  const mapArgToken = (arg: string) =>
-    arg === inputName ? '{INPUT}' : arg === outputName ? '{OUTPUT}' : arg;
-  const mappedArgs = args.map(mapArgToken);
-  const mappedFallbackArgs = extra?.fallbackArgs?.map(mapArgToken) ?? null;
-
-  // Stream in 24 MB binary slices to maximize throughput and keep peak IPC RAM tiny (well below 32 MB ceiling)
-  const CHUNK_BYTES = 24 * 1024 * 1024;
-  let sessionId: string | null = null;
-  let unlistenProgress: (() => void) | null = null;
-
-  try {
-    sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt });
-
-    let preferRaw = true;
-    for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
-      const slice = file.slice(offset, Math.min(file.size, offset + CHUNK_BYTES));
-      const chunkBytes = new Uint8Array(await slice.arrayBuffer());
-      preferRaw = await appendTempChunkStreamed(sessionId, inputExt, chunkBytes, preferRaw);
-      if (onProgress && file.size > 0) {
-        onProgress(Math.min(35, Math.round(((offset + chunkBytes.byteLength) / file.size) * 35)));
-      }
-    }
-
-    let durationSecs = extra?.durationSecs;
-    if ((!durationSecs || durationSecs <= 0) && caps.hasFfprobe) {
-      durationSecs = await invokeTauri<number>('native_probe_media_duration', {
+export async function runFfmpegLosslessMultiCutDirectOrBlobWithDesktop(
+  file: Blob,
+  inputExt: string,
+  outputExt: string,
+  intervals: Array<{ start: number; end: number }>,
+  outputMime: string,
+  options: {
+    removeAudio?: boolean;
+    removeMetadata?: boolean;
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+    directSaveDefaultName?: string;
+  } = {},
+): Promise<DesktopFfmpegOutput | null> {
+  if (intervals.length === 0) return null;
+  return executeDesktopFfmpegSession(file, inputExt, outputExt, outputMime, {
+    onProgress: options.onProgress,
+    signal: options.signal,
+    directSaveDefaultName: options.directSaveDefaultName,
+    runCommand: async ({ sessionId, sourceKey }) =>
+      invokeTauri<number>('native_lossless_multi_cut_session', {
         sessionId,
         inputExt,
-      }).catch(() => undefined);
-    }
+        outputExt,
+        intervals,
+        removeAudio: Boolean(options.removeAudio),
+        removeMetadata: Boolean(options.removeMetadata),
+        sourceKey,
+      }),
+  });
+}
 
-    if (onProgress) {
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        const activeSessionId = sessionId;
-        unlistenProgress = await listen<{ sessionId: string; percent: number }>(
-          'compactor://ffmpeg-progress',
-          (event) => {
-            if (event.payload?.sessionId === activeSessionId) {
-              const pct = Math.max(0, Math.min(100, event.payload.percent));
-              onProgress(35 + Math.round(pct * 0.5));
-            }
-          },
-        );
-      } catch {
-        // Fallback to coarse stage updates if event listener is unavailable
-      }
-    }
-
-    onProgress?.(40);
-    const outputSize = await invokeTauri<number>('native_run_ffmpeg_session', {
-      sessionId,
-      inputExt,
-      outputExt,
-      args: mappedArgs,
-      fallbackArgs: mappedFallbackArgs,
-      durationSecs: durationSecs ?? null,
-    });
-
-    onProgress?.(85);
-    const outputChunks: BlobPart[] = [];
-    for (let offset = 0; offset < outputSize; offset += CHUNK_BYTES) {
-      const len = Math.min(CHUNK_BYTES, outputSize - offset);
-      const outBytes = await invokeTauri<ArrayBuffer | ArrayBufferView | number[]>(
-        'native_read_temp_chunk',
-        {
-          sessionId,
-          outputExt,
-          offset,
-          length: len,
-        },
-      );
-      outputChunks.push(toUint8Array(outBytes) as BlobPart);
-    }
-
-    onProgress?.(100);
-    return new Blob(outputChunks, { type: outputMime });
-  } catch {
-    return null;
-  } finally {
-    if (unlistenProgress) {
-      unlistenProgress();
-    }
-    if (sessionId) {
-      await invokeTauri('native_cleanup_temp_session', { sessionId }).catch(() => undefined);
-    }
-  }
+export async function runFfmpegLosslessMultiCutWithDesktop(
+  file: Blob,
+  inputExt: string,
+  outputExt: string,
+  intervals: Array<{ start: number; end: number }>,
+  outputMime: string,
+  options: {
+    removeAudio?: boolean;
+    removeMetadata?: boolean;
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<Blob | null> {
+  const res = await runFfmpegLosslessMultiCutDirectOrBlobWithDesktop(
+    file,
+    inputExt,
+    outputExt,
+    intervals,
+    outputMime,
+    options,
+  );
+  return res?.blob ?? null;
 }
 
 export async function runFfmpegMultiInputWithDesktop(
@@ -687,6 +974,7 @@ export async function runFfmpegMultiInputWithDesktop(
   outputMime: string,
   onProgress?: (percent: number) => void,
   durationSecs?: number,
+  signal?: AbortSignal,
 ): Promise<Blob | null> {
   const caps = await getDesktopCapabilities();
   if (!caps.isDesktop || !caps.hasFfmpeg || files.length === 0) return null;
@@ -703,13 +991,27 @@ export async function runFfmpegMultiInputWithDesktop(
   const CHUNK_BYTES = 24 * 1024 * 1024;
   let sessionId: string | null = null;
   let unlistenProgress: (() => void) | null = null;
+  let onAbort: (() => void) | null = null;
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
 
   try {
+    if (signal?.aborted) {
+      throw new Error('Processing cancelled by user.');
+    }
     sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt: firstExt });
+    if (signal) {
+      const sid = sessionId;
+      onAbort = () => {
+        void invokeTauri('native_cancel_session', { sessionId: sid }).catch(() => undefined);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     let uploadedBytes = 0;
     for (let idx = 0; idx < files.length; idx++) {
+      if (signal?.aborted) {
+        throw new Error('Processing cancelled by user.');
+      }
       const file = files[idx];
       const ext = inputNames[idx]?.split('.').pop()?.toLowerCase() || 'bin';
       const slot = `input_${idx}`;
@@ -774,9 +1076,15 @@ export async function runFfmpegMultiInputWithDesktop(
 
     onProgress?.(100);
     return new Blob(outputChunks, { type: outputMime });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) {
+      throw err instanceof Error ? err : new Error('Processing cancelled by user.');
+    }
     return null;
   } finally {
+    if (onAbort && signal) {
+      signal.removeEventListener('abort', onAbort);
+    }
     if (unlistenProgress) {
       unlistenProgress();
     }

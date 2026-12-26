@@ -4299,6 +4299,8 @@ body { background: var(--product-bg); background-image: radial-gradient(circle a
   forced-color-adjust:none;
   transform-origin:0 0;
   caret-color:CanvasText;
+  opacity:.32;
+  mix-blend-mode:multiply;
   pointer-events:none;
   user-select:none;
 }
@@ -4336,7 +4338,7 @@ body { background: var(--product-bg); background-image: radial-gradient(circle a
 }
 .pdf-editor__text-layer.selecting .endOfContent{top:0}
 .pdf-editor__text-layer br::selection{background:transparent}
-.pdf-editor__text-layer ::selection{background:rgba(37,99,235,.32);color:transparent}
+.pdf-editor__text-layer ::selection{background:#2563eb;color:transparent}
 .pdf-editor__fabric-layer{
   position:absolute;
   inset:0;

@@ -16,7 +16,7 @@ function releaseCanvas(canvas: HTMLCanvasElement): void {
   canvas.height = 0;
 }
 
-function parseEncodedImageDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+export function parseEncodedImageDimensions(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.byteLength >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return {
@@ -350,17 +350,6 @@ export const processImage = async (
 
   if (canOffloadToWorker) {
     try {
-      const imgProbe = await loadImage(file);
-      let w = imgProbe.naturalWidth;
-      let h = imgProbe.naturalHeight;
-      if (options.maxWidth && w > options.maxWidth) {
-        h = Math.round((h * options.maxWidth) / w);
-        w = options.maxWidth;
-      }
-      if (options.maxHeight && h > options.maxHeight) {
-        w = Math.round((w * options.maxHeight) / h);
-        h = options.maxHeight;
-      }
       const rawBuffer = await file.arrayBuffer();
       const workerResult = await runRasterInCpuWorker({
         type: 'process-raster',
@@ -368,8 +357,8 @@ export const processImage = async (
         mimeType: file.type,
         targetMimeType: normalizedTargetMime,
         quality: options.quality,
-        width: w,
-        height: h,
+        maxWidth: options.maxWidth,
+        maxHeight: options.maxHeight,
         rotation: options.rotation,
         flipH: options.flipH,
         flipV: options.flipV,
@@ -920,6 +909,7 @@ export interface WatermarkOptions {
   opacity: number;
   fontSize: number;
   color: string;
+  rotation?: number;
 }
 
 /**
@@ -951,9 +941,10 @@ export const watermarkImage = async (
   const h = canvas.height;
 
   if (options.position === 'pattern') {
-    const angle = (-30 * Math.PI) / 180;
-    const stepX = Math.max(textW + 64, fontSize * 3.5);
-    const stepY = Math.max(fontSize * 3, 60);
+    const angleDeg = options.rotation ?? -30;
+    const angle = (angleDeg * Math.PI) / 180;
+    const stepX = Math.max(textW + 72, fontSize * 3.8);
+    const stepY = Math.max(fontSize * 3.2, 64);
     const diag = Math.sqrt(w * w + h * h);
 
     ctx.save();
@@ -979,7 +970,12 @@ export const watermarkImage = async (
       default:            x = w / 2; y = h / 2; // center
     }
 
-    ctx.fillText(options.text, x, y);
+    const angle = ((options.rotation ?? 0) * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle !== 0) ctx.rotate(angle);
+    ctx.fillText(options.text, 0, 0);
+    ctx.restore();
   }
 
   ctx.globalAlpha = 1;

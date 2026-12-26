@@ -4,6 +4,8 @@
  * legacy workbench variables stay 100% unified on the #151615 matte palette.
  */
 :root {
+  --app-nav-height: 3.5rem;
+  --tool-header-height: 3.5rem;
   /* Core Matte Hardware Palette */
   --hw-bg: #151615;
   --hw-surface: #1b1c1b;
@@ -454,21 +456,55 @@
   gap: 0.5rem;
   height: 2.4rem;
   padding: 0 1.15rem;
-  background: #ececed !important;
-  color: #151615 !important;
+  background: linear-gradient(135deg, #216b3a, #164b2b) !important;
+  color: #ffffff !important;
   font-family: var(--font-mono);
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 0;
+  border: 1px solid #55d982 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 0 1px rgba(44,229,131,.12), 0 4px 14px rgba(0,0,0,.2);
   border-radius: 0 !important;
   cursor: pointer;
-  transition: background-color 0.14s ease;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.result-workbench-card .result-download-action.result-workbench-card__btn-primary,
+.result-workbench-card .result-download-action.result-workbench-card__btn-primary span {
+  color: #ffffff !important;
+  text-shadow: 0 1px 1px rgba(0,0,0,.28);
 }
 
 .result-workbench-card__btn-primary:hover {
-  background: #ffffff !important;
+  background: linear-gradient(135deg, #2e8b4d, #1d6338) !important;
+  border-color: #83f4a8 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 3px rgba(44,229,131,.14), 0 8px 22px rgba(0,0,0,.28);
+  transform: translateY(-1px);
+}
+
+.result-workbench-card__btn-primary:active {
+  transform: translateY(0);
+  box-shadow: inset 0 2px 5px rgba(0,0,0,.25);
+}
+
+.result-workbench-card__btn-primary svg {
+  color: #b5ffc9 !important;
+  transition: transform .16s ease;
+}
+
+.result-workbench-card__btn-primary:hover svg {
+  transform: translateY(1px);
+}
+
+/* Result workbenches sit on the app-wide grid. Avoid painting a second grid
+   on their scrolling wrappers, which creates the visibly doubled pattern. */
+.result-workbench-wrap,
+.pdf-export-result-wrap,
+.converter-result-workbench,
+.image-batch-results {
+  background-image: none !important;
+  background-color: transparent !important;
 }
 
 .result-workbench-card__btn-secondary {
@@ -870,7 +906,6 @@
 
 /* Unified Architectural 56px Technical Grid Across All Preview Stages */
 .video-preview-workspace,
-.video-source-preview,
 .audio-editor-frame__main,
 .pdf-editor-frame__main,
 .audio-editor-frame__preview,
@@ -891,12 +926,14 @@
   background-position: -1px -1px !important;
 }
 
+.video-source-preview,
 .image-tool-layout.has-active-session .image-preview-stage,
 .rasterbator-tool-layout.has-active-session .image-preview-stage,
 .image-tool-layout.has-active-session .image-preview-pan-space,
 .rasterbator-tool-layout.has-active-session .image-preview-pan-space {
   background-color: transparent !important;
   background-image: none !important;
+  border-radius: 0 !important;
 }
 
 [class*="bg-[#18191e]"],
@@ -2648,8 +2685,9 @@
   background: #171817 !important;
   border-bottom: 1px solid var(--hw-border) !important;
   display: flex !important;
-  align-items: center !important;
-  padding: 0 0.5rem !important;
+  align-items: flex-end !important;
+  padding: 3px 0.5rem 0 !important;
+  margin: 0 !important;
   gap: 2px !important;
   user-select: none !important;
 }
@@ -2668,7 +2706,7 @@
   border-bottom: 0 !important;
   border-radius: 0 !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
   display: inline-flex !important;
   align-items: center !important;
 }
@@ -2683,10 +2721,15 @@
 .workspace-shell__ribbon-tab.is-active,
 .pdf-organizer__ribbon-tabs button.is-active,
 .markdown-editor__ribbon-tabs button.is-active {
+  position: relative !important;
+  z-index: 81 !important;
+  height: 25px !important;
+  min-height: 25px !important;
+  margin-bottom: -1px !important;
   color: #ffffff !important;
   background: #1b1c1b !important;
   border-color: var(--hw-border) !important;
-  border-bottom-color: #1b1c1b !important;
+  border-bottom: 1px solid #1b1c1b !important;
   font-weight: 700 !important;
 }
 
@@ -2694,13 +2737,160 @@
   position: relative !important;
   z-index: 80 !important;
   overflow: visible !important;
-  min-height: 42px !important;
+  min-height: 44px !important;
   background: #1b1c1b !important;
+  border-top: 0 !important;
   border-bottom: 1px solid var(--hw-border) !important;
-  padding: 0.35rem 0.85rem !important;
+  padding: 0.25rem 0.85rem !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 0.45rem 0.75rem !important;
+}
+
+.pdf-editor-shell .workspace-shell__ribbon-shelf {
+  min-height: 74px !important;
+}
+
+.pdf-editor-shell .workspace-shell__ribbon-shelf > div {
+  width: 100%;
+}
+
+/* Crisp inline layout for ResultDownloadButton across all cards */
+.result-download-action {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.45rem !important;
+  white-space: nowrap !important;
+}
+
+/* Unified Compact FileUploader inside active workbenches (Archive, Verify Hash, Merge, Audio Join) */
+.upload-dropzone.upload-dropzone--compact {
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 1rem 1.25rem !important;
+  margin: 0 !important;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 0.65rem 1rem !important;
+  text-align: left !important;
+  background: #181918 !important;
+  border: 1px dashed var(--hw-border-strong) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.upload-dropzone.upload-dropzone--compact::before {
+  display: none !important;
+}
+
+.upload-dropzone.upload-dropzone--compact:hover,
+.upload-dropzone.upload-dropzone--compact.upload-dropzone--active {
+  border-color: #ececed !important;
+  background: #1d1f1d !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__icon {
+  width: 2.5rem !important;
+  height: 2.5rem !important;
+  display: grid !important;
+  place-items: center !important;
+  background: #151615 !important;
+  border: 1px solid var(--hw-border-strong) !important;
+  border-radius: 0 !important;
+  color: #ececed !important;
+  margin: 0 !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__icon svg {
+  width: 1.15rem !important;
+  height: 1.15rem !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__copy {
+  min-width: 0 !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__copy h3 {
+  font-family: var(--font-display) !important;
+  font-size: 0.92rem !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  color: #f4f4f5 !important;
+  margin: 0 !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__copy p {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  line-height: 1.4 !important;
+  color: #9fa39f !important;
+  margin: 0.15rem 0 0 !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__actions {
+  margin: 0 !important;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  gap: 0.45rem !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__actions .upload-dropzone__primary,
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__actions .upload-dropzone__paste-hint {
+  height: 2.15rem !important;
+  min-height: 2.15rem !important;
+  max-height: 2.15rem !important;
+  padding: 0 0.8rem !important;
+  white-space: nowrap !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__meta {
+  grid-column: 2 / 4 !important;
   display: flex !important;
   align-items: center !important;
-  gap: 0.75rem !important;
+  flex-wrap: wrap !important;
+  gap: 0.45rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.65rem !important;
+  color: #8f938f !important;
+}
+
+.upload-dropzone.upload-dropzone--compact .upload-dropzone__meta span {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.3rem !important;
+  padding: 0.15rem 0.45rem !important;
+  background: #151615 !important;
+  border: 1px solid var(--hw-border) !important;
+  border-radius: 0 !important;
+}
+
+@media (max-width: 640px) {
+  .upload-dropzone.upload-dropzone--compact {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+  }
+  .upload-dropzone.upload-dropzone--compact .upload-dropzone__actions {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    flex-wrap: wrap !important;
+    justify-content: stretch !important;
+  }
+  .upload-dropzone.upload-dropzone--compact .upload-dropzone__actions .upload-dropzone__primary {
+    flex: 1 1 auto !important;
+  }
+  .upload-dropzone.upload-dropzone--compact .upload-dropzone__meta {
+    grid-column: 1 / -1 !important;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -2855,16 +3045,20 @@
 .ribbon-toolbar-strip {
   width: 100%;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.25rem;
   min-height: 36px;
-  padding-block: 0.2rem;
+  padding-block: 0.25rem;
 }
 
 .ribbon-toolbar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem 0.55rem;
+  min-height: 30px;
+  gap: 0.35rem 0.45rem;
   width: 100%;
 }
 
@@ -2883,6 +3077,14 @@
   letter-spacing: 0.08em;
   color: var(--hw-muted);
   white-space: nowrap;
+}
+
+.ribbon-group--advanced .ribbon-group__label {
+  color: color-mix(in srgb, var(--hw-muted) 72%, transparent);
+}
+
+.ribbon-group--advanced {
+  opacity: .82;
 }
 
 .ribbon-divider {
@@ -3027,6 +3229,14 @@
 .ribbon-reset-btn:hover {
   background: rgba(244, 63, 94, 0.24);
   border-color: rgba(244, 63, 94, 0.45);
+}
+
+/* Video inspector controls share a single primary height. Tiny time-step and
+   per-section actions remain compact because they are secondary controls. */
+.video-trimmer__control-button,
+.video-trimmer__mode-switch > button {
+  height: 28px;
+  min-height: 28px;
 }
 
 /* ── Reimagined Universal Converter Right Queue & Stage Styles ── */
@@ -3304,13 +3514,14 @@
 .app-tool .tool-layout.is-empty-session,
 .app-tool .tool-layout:has(.upload-workbench-wrap) {
   min-height: calc(100svh - var(--app-nav-height)) !important;
-  height: auto !important;
+  height: calc(100svh - var(--app-nav-height)) !important;
+  max-height: calc(100svh - var(--app-nav-height)) !important;
   width: 100% !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
-  justify-content: center !important;
-  padding: clamp(0.45rem, 1.4vh, 1rem) 1.5rem clamp(1.25rem, 2.5vh, 2rem) !important;
+  justify-content: safe center !important;
+  padding: clamp(0.35rem, 1vh, 0.85rem) clamp(1rem, 2.2vw, 1.5rem) clamp(0.65rem, 1.5vh, 1.25rem) !important;
   overflow-x: clip !important;
   overflow-y: auto !important;
 }
@@ -3390,7 +3601,7 @@
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 0.75rem !important;
+  gap: clamp(0.45rem, 1.2vh, 0.75rem) !important;
 }
 
 .upload-workbench__hero {
@@ -3412,7 +3623,7 @@
   user-select: none;
   overflow: visible;
   padding: 0;
-  margin-block: -0.65rem -0.55rem;
+  margin-block: -0.35rem -0.25rem;
 }
 
 .upload-workbench__watermark-stroke {
@@ -3424,7 +3635,7 @@
 }
 
 .upload-workbench__watermark-stroke svg {
-  height: clamp(136px, 19vw, 272px) !important;
+  height: clamp(64px, min(11vw, 13vh), 188px) !important;
   width: auto !important;
   max-width: min(94vw, 76rem) !important;
   margin-inline: auto !important;
@@ -3524,8 +3735,8 @@
   z-index: 1;
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.85fr);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1.45fr) minmax(17.5rem, 0.85fr);
+  gap: clamp(0.9rem, 1.8vw, 1.5rem);
   align-items: stretch;
 }
 
@@ -3543,8 +3754,8 @@
 .upload-workbench__main .upload-dropzone {
   width: 100% !important;
   height: auto !important;
-  min-height: 17.5rem !important;
-  padding: 1.75rem 1.5rem !important;
+  min-height: clamp(12.5rem, 26vh, 17.5rem) !important;
+  padding: clamp(1rem, 2.2vh, 1.75rem) 1.5rem !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -3603,11 +3814,11 @@
 }
 
 .upload-workbench__rail-block {
-  padding: 1.25rem 1.35rem;
+  padding: clamp(0.75rem, 1.6vh, 1.25rem) clamp(0.95rem, 1.8vw, 1.35rem);
   border-bottom: 1px solid var(--hw-border);
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: clamp(0.35rem, 0.8vh, 0.55rem);
 }
 
 .upload-workbench__rail-block:last-child {
@@ -4320,6 +4531,7 @@
   flex: 1 1 0 !important;
   display: flex !important;
   flex-direction: column !important;
+  gap: 0 !important;
   padding: 0 !important;
   margin: 0 !important;
   overflow: hidden !important;
@@ -4332,6 +4544,7 @@
   width: 100% !important;
   height: 100% !important;
   min-height: 0 !important;
+  gap: 0 !important;
   margin: 0 !important;
 }
 
@@ -4339,11 +4552,19 @@
   width: 100%;
   flex: none !important;
   overflow-x: auto;
+  overflow-y: visible;
   scrollbar-width: none;
   border-bottom: 1px solid var(--hw-border) !important;
   background: #171817 !important;
-  height: 30px !important;
-  min-height: 30px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  margin: 0 !important;
+}
+
+@media (min-width: 768px) {
+  .pdf-tools__mode-ribbon {
+    overflow: visible !important;
+  }
 }
 
 .pdf-tools__mode-ribbon::-webkit-scrollbar {
@@ -4437,6 +4658,8 @@
   height: 100% !important;
   max-height: 100% !important;
   min-height: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
   background: #151615 !important;
   overflow: hidden !important;
 }
@@ -4466,9 +4689,10 @@
   flex: none !important;
   width: 100% !important;
   background: #1b1c1b !important;
+  border-top: 0 !important;
   border-bottom: 1px solid var(--hw-border) !important;
-  padding: 0.35rem 0.85rem !important;
-  min-height: 40px !important;
+  padding: 0.25rem 0.85rem !important;
+  min-height: 44px !important;
   display: flex !important;
   align-items: center !important;
   flex-wrap: wrap !important;
@@ -4547,9 +4771,9 @@
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
-  gap: 0.25rem !important;
-  padding: 0.4rem !important;
-  border: 1px solid var(--hw-border) !important;
+  gap: 0.2rem !important;
+  padding: 0.25rem !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 0 !important;
   background: #141514 !important;
   color: #a1a1aa !important;
@@ -4563,16 +4787,16 @@
 
 .pdf-organizer__thumbnail:hover,
 .pdf-split-page-tile:hover {
-  border-color: var(--hw-border-strong) !important;
-  background: #1d1f1d !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  background: #1c1e1c !important;
   color: #ffffff !important;
 }
 
 .pdf-organizer__thumbnail.is-selected,
 .pdf-organizer__thumbnail[aria-current="page"],
 .pdf-split-page-tile.is-selected {
-  border-color: #ececed !important;
-  background: #222422 !important;
+  border-color: rgba(236, 236, 237, 0.65) !important;
+  background: #1f211f !important;
   color: #ffffff !important;
 }
 
@@ -4592,10 +4816,10 @@
   align-items: center !important;
   justify-content: center !important;
   overflow: hidden !important;
-  background: #101110 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: transparent !important;
+  border: 0 !important;
   border-radius: 0 !important;
-  padding: 0.2rem !important;
+  padding: 0.1rem !important;
 }
 
 .pdf-organizer__thumbnail-paper img,
@@ -4606,6 +4830,52 @@
   height: auto !important;
   object-fit: contain !important;
   background: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Collapsed right-side pages rail: crisp compact page number tiles */
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__pages-heading {
+  justify-content: center !important;
+  padding: 0.45rem !important;
+}
+
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__pages-heading > div {
+  display: none !important;
+}
+
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__page-list,
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__pages .pdf-split-page-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 0.35rem !important;
+  padding: 0.45rem 0.25rem !important;
+}
+
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__thumbnail,
+.pdf-organizer.is-page-panel-collapsed .pdf-split-page-tile {
+  width: 2.35rem !important;
+  height: 2.35rem !important;
+  min-height: 2.35rem !important;
+  aspect-ratio: 1 / 1 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__thumbnail-header,
+.pdf-organizer.is-page-panel-collapsed .pdf-split-page-tile > div:first-child {
+  width: auto !important;
+  justify-content: center !important;
+}
+
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__thumbnail-header > span:not(.pdf-organizer__thumbnail-number),
+.pdf-organizer.is-page-panel-collapsed .pdf-split-page-tile > div:first-child > span:last-child,
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__thumbnail-paper,
+.pdf-organizer.is-page-panel-collapsed .pdf-split-page-tile__paper,
+.pdf-organizer.is-page-panel-collapsed .pdf-organizer__thumbnail small {
+  display: none !important;
 }
 
 .pdf-security-actions--three {
@@ -4821,4 +5091,81 @@
 .markdown-pdf-page {
   contain: layout paint;
   will-change: transform;
+}
+
+/* Full-width flush Premiere-style trim timeline dock (Video + Audio) + Sleek Inspector */
+.trim-timeline-editor {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  padding: 0.45rem 0.75rem 0.5rem !important;
+  background-color: #141514 !important;
+  flex: 0 0 auto !important;
+}
+
+.trim-timeline-lane {
+  padding: 0 !important;
+  border: 0 !important;
+  min-width: 0 !important;
+}
+
+.trim-timeline-ruler {
+  position: relative !important;
+  inset: auto !important;
+  height: 24px !important;
+  background: #111211 !important;
+  pointer-events: auto !important;
+}
+
+.trim-timeline-ruler::after {
+  content: none !important;
+  display: none !important;
+}
+
+.trim-timeline-ruler .trim-timeline-tick,
+.trim-timeline-ruler .trim-timeline-tick > div {
+  font-family: var(--font-mono);
+}
+
+.trim-timeline-track {
+  height: 44px !important;
+  border-radius: 0 !important;
+  background: #121312 !important;
+}
+
+.video-preview-workspace .video-source-preview {
+  height: 100%;
+  min-height: 0;
+}
+
+.video-trimmer__inspector {
+  width: 248px !important;
+  flex: 0 0 248px !important;
+}
+
+.audio-timeline-panel:has(.trim-timeline-editor) {
+  height: 100% !important;
+}
+
+.trim-timeline-properties--multi {
+  display: flex !important;
+  grid-template-columns: none !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.5rem !important;
+}
+
+@media (max-width: 720px) {
+  .trim-timeline-properties--multi {
+    flex-wrap: wrap !important;
+  }
+
+  .video-trimmer__inspector {
+    width: 220px !important;
+    flex: 0 0 220px !important;
+  }
 }

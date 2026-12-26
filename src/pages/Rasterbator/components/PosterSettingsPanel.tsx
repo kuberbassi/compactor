@@ -142,6 +142,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               <div className="w-28">
                 <ScrubField
                   label="Cols"
+                  suffix=""
                   value={columns}
                   min={1}
                   max={25}
@@ -156,6 +157,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               <div className="w-28">
                 <ScrubField
                   label="Rows"
+                  suffix=""
                   value={rows}
                   min={1}
                   max={25}
@@ -169,7 +171,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 />
               </div>
 
-              <WarmTooltip content="Swap Columns & Rows" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Swap Columns & Rows" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={onSwapGrid}
@@ -300,7 +302,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Transform</span>
-              <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={onRotateCCW}
@@ -312,7 +314,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 </button>
               </WarmTooltip>
 
-              <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={onRotateCW}
@@ -324,7 +326,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 </button>
               </WarmTooltip>
 
-              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={onToggleFlipH}
@@ -337,7 +339,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
                 </button>
               </WarmTooltip>
 
-              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={onToggleFlipV}

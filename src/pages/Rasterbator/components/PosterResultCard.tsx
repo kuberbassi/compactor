@@ -1,8 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Button } from '../../../components/ui/button';
 import { CheckCircle2, Printer as PrinterIcon, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
-import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import CallChip from '../../../components/CallChip';
 import AnimatedContent from '../../../components/AnimatedContent';
 import { WarmTooltip, WarmTooltipGroup } from '../../../components/WarmTooltip';
@@ -28,10 +27,6 @@ export const PosterResultCard: React.FC<PosterResultCardProps> = ({
   posterMeterH,
   onReset,
 }) => {
-  useEffect(() => {
-    notifyExportSuccess('Poster PDF ready', `${columns * rows} ${pageSize} sheets compiled.`);
-  }, [columns, rows, pageSize]);
-
   return (
     <div className="result-workbench-wrap">
       <AnimatedContent distance={14} duration={0.28} ease="power2.out" trigger="mount" animateOpacity>

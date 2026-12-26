@@ -5,6 +5,7 @@ import { getDesktopCapabilities, runFfmpegMultiInputWithDesktop } from './deskto
 export async function joinAudioFiles(
   files: File[],
   onProgress?: (progress: number) => void,
+  options?: { crossfadeSeconds?: number; volumes?: number[] },
 ): Promise<{ url: string; blob: Blob; duration: number; totalSize: number }> {
   if (files.length === 0) throw new Error('No audio files provided for joining.');
 
@@ -17,12 +18,16 @@ export async function joinAudioFiles(
   const args: string[] = [];
   inputNames.forEach(name => args.push('-i', name));
   const normalizedInputs = inputNames.map((_, index) =>
-    `[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${index}]`,
+    `[${index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${Math.max(0, Math.min(2, options?.volumes?.[index] ?? 1))}[a${index}]`,
   );
   const concatInputs = inputNames.map((_, index) => `[a${index}]`).join('');
+  const crossfade = Math.max(0, Math.min(10, options?.crossfadeSeconds ?? 0));
+  const joinFilter = crossfade > 0 && files.length > 1
+    ? Array.from({ length: files.length - 1 }, (_, index) => `${index === 0 ? '[a0]' : `[mix${index}]`}[a${index + 1}]acrossfade=d=${crossfade}:c1=tri:c2=tri${index === files.length - 2 ? '[outa]' : `[mix${index + 1}]`}`).join(';')
+    : `${concatInputs}concat=n=${files.length}:v=0:a=1[outa]`;
   args.push(
     '-filter_complex',
-    `${normalizedInputs.join(';')};${concatInputs}concat=n=${files.length}:v=0:a=1[outa]`,
+    `${normalizedInputs.join(';')};${joinFilter}`,
     '-map', '[outa]',
     '-c:a', 'pcm_s16le',
     '-ar', '48000',

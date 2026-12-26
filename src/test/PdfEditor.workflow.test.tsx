@@ -79,14 +79,14 @@ describe('PdfEditor workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /^tools$/i }));
     expect(onSelectTool).toHaveBeenCalledWith('pdf-organize');
 
-    fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /edit & format/i }));
     fireEvent.click(screen.getByRole('button', { name: /^signature$/i }));
     expect(screen.getByRole('dialog', { name: /signature menu/i })).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Signature signer name' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /add signature/i }));
-    const download = screen.getByRole('button', { name: /download pdf/i });
-    expect(download).toBeEnabled();
-    fireEvent.click(download);
+    const download = screen.getByRole('slider', { name: /slide to export pdf/i });
+    expect(download).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(download, { key: 'End' });
 
     await waitFor(() => expect(onSaveSuccess).toHaveBeenCalledOnce());
     expect(await screen.findByText(/edited_source.pdf/i)).toBeVisible();
@@ -114,13 +114,21 @@ describe('PdfEditor workflow', () => {
     expect(container.querySelector('.pdf-editor__fabric-layer')).toHaveClass('is-copy-text');
     expect(container.querySelector('.pdf-editor__text-layer')).toHaveClass('is-copy-text');
 
-    fireEvent.click(screen.getByRole('tab', { name: /format & style/i }));
+    // Edit & Format combines tools and formatting controls into one stable tab (no layout jump)
+    const editFormatTab = screen.getByRole('tab', { name: /edit & format/i });
+    expect(editFormatTab).toBeVisible();
+    expect(screen.queryByRole('tab', { name: /format & style/i })).not.toBeInTheDocument();
+
+    fireEvent.click(editFormatTab);
     expect(screen.getByRole('button', { name: /bold/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /italic/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /underline/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /strikethrough/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /align justify/i })).toBeVisible();
     expect(screen.getByText('Tracking')).toBeVisible();
+
+    fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));
+    expect(editFormatTab).toHaveAttribute('aria-selected', 'true');
 
     // Figma-style Fill color popover opens with transparent checkerboard swatch and hex input
     fireEvent.click(screen.getByRole('button', { name: /fill color/i }));
@@ -139,8 +147,6 @@ describe('PdfEditor workflow', () => {
     expect(screen.queryByRole('button', { name: /show layers/i })).not.toBeInTheDocument();
     expect(screen.getByText('Ctrl+Z/Y')).toBeVisible();
 
-    fireEvent.click(screen.getByRole('tab', { name: /edit & insert/i }));
-    fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));
-    expect(screen.getByRole('button', { name: /download pdf/i })).toBeEnabled();
+    expect(screen.getByRole('slider', { name: /slide to export pdf/i })).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

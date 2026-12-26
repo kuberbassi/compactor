@@ -15,6 +15,7 @@ interface CustomAudioPlayerProps {
   subtitle?: string;
   pitchSemitones?: number;
   speedRatio?: number;
+  reverbAmount?: number;
   liveKey?: string | null;
   liveCamelot?: string | null;
   liveBpm?: number | null;
@@ -23,6 +24,7 @@ interface CustomAudioPlayerProps {
   onDurationChange?: (duration: number) => void;
   onPlayStateChange?: (isPlaying: boolean) => void;
   seekToTime?: number | null;
+  playbackRange?: { start: number; end: number } | null;
 }
 
 export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
@@ -32,6 +34,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   subtitle,
   pitchSemitones = 0,
   speedRatio = 1.0,
+  reverbAmount = 0,
   liveKey = null,
   liveCamelot = null,
   liveBpm = null,
@@ -40,6 +43,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   onDurationChange,
   onPlayStateChange,
   seekToTime,
+  playbackRange = null,
 }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -49,19 +53,30 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    onPlayStateChange?.(isPlaying);
-  }, [isPlaying, onPlayStateChange]);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  onTimeUpdateRef.current = onTimeUpdate;
+  const onDurationChangeRef = useRef(onDurationChange);
+  onDurationChangeRef.current = onDurationChange;
+  const onPlayStateChangeRef = useRef(onPlayStateChange);
+  onPlayStateChangeRef.current = onPlayStateChange;
+  const playbackRangeRef = useRef(playbackRange);
+  playbackRangeRef.current = playbackRange;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
 
   useEffect(() => {
-    onTimeUpdate?.(currentTime);
-  }, [currentTime, onTimeUpdate]);
+    onPlayStateChangeRef.current?.(isPlaying);
+  }, [isPlaying]);
+
+  useEffect(() => {
+    onTimeUpdateRef.current?.(currentTime);
+  }, [currentTime]);
 
   useEffect(() => {
     if (duration > 0) {
-      onDurationChange?.(duration);
+      onDurationChangeRef.current?.(duration);
     }
-  }, [duration, onDurationChange]);
+  }, [duration]);
 
   useEffect(() => {
     if (seekToTime !== undefined && seekToTime !== null && Number.isFinite(seekToTime)) {
@@ -76,6 +91,9 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const pitchShifterRef = useRef<PitchShifter | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const reverbGainsRef = useRef<GainNode[]>([]);
+  const reverbAmountRef = useRef(reverbAmount);
+  reverbAmountRef.current = reverbAmount;
   const analyserRef = useRef<AnalyserNode | null>(null);
   const freqDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -83,10 +101,14 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const visualizerLevelsRef = useRef<number[]>(VISUALIZER_BAR_WEIGHTS.map(w => w * 0.36));
   const visualizerRafRef = useRef<number | null>(null);
   const decodedBufferRef = useRef<AudioBuffer | null>(null);
+  const startingSoundTouchRef = useRef(false);
+  const latestAdjustmentsRef = useRef({ pitchSemitones, speedRatio });
+  latestAdjustmentsRef.current = { pitchSemitones, speedRatio };
+  const lastProgressUpdateRef = useRef(0);
   const playbackEndedRef = useRef(false);
   const [coverArtUrl, setCoverArtUrl] = useState<string | null>(null);
 
-  const isPitchOrSpeedActive = pitchSemitones !== 0 || speedRatio !== 1.0;
+  const isPitchOrSpeedActive = pitchSemitones !== 0 || speedRatio !== 1.0 || reverbAmount > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -201,6 +223,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       pitchShifterRef.current = null;
     }
     analyserRef.current = null;
+    reverbGainsRef.current = [];
     freqDataRef.current = null;
     if (audioCtxRef.current) {
       try {
@@ -215,7 +238,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
 
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden' && !isPlaying && !pitchShifterRef.current) {
+      if (document.visibilityState === 'hidden' && !isPlayingRef.current && !pitchShifterRef.current) {
         decodedBufferRef.current = null;
       }
     };
@@ -224,7 +247,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       cleanupWebAudio();
     };
-  }, [isPlaying]);
+  }, []);
 
   // Update HTML5 audio speed when pitch shifting is not active
   useEffect(() => {
@@ -267,8 +290,23 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const updateProgressLoop = () => {
     if (!playbackEndedRef.current && pitchShifterRef.current && audioCtxRef.current && audioCtxRef.current.state === 'running') {
       const time = pitchShifterRef.current.timePlayed;
+      const range = playbackRangeRef.current;
       if (isFinite(time) && time >= 0) {
-        setCurrentTime(Math.min(time, duration || time));
+        if (range && time >= range.end - 0.02) {
+          void audioCtxRef.current.suspend().catch(() => {});
+          if (animationFrameRef.current !== null) {
+            cancelAnimationFrame(animationFrameRef.current);
+            animationFrameRef.current = null;
+          }
+          setCurrentTime(range.end);
+          setIsPlaying(false);
+          return;
+        }
+        const now = performance.now();
+        if (now - lastProgressUpdateRef.current >= 100) {
+          lastProgressUpdateRef.current = now;
+          setCurrentTime(Math.min(time, duration || time));
+        }
       }
       animationFrameRef.current = requestAnimationFrame(updateProgressLoop);
     }
@@ -289,6 +327,8 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
 
   // Start SoundTouch Web Audio playback at given timestamp
   const startSoundTouchPlayback = async (startPosSecs: number): Promise<boolean> => {
+    if (startingSoundTouchRef.current) return false;
+    startingSoundTouchRef.current = true;
     setIsLoading(true);
     try {
       const buffer = await loadAudioBuffer();
@@ -316,8 +356,8 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         finishPlayback(buffer.duration);
       });
 
-      shifter.pitchSemitones = pitchSemitones;
-      shifter.tempo = speedRatio;
+      shifter.pitchSemitones = latestAdjustmentsRef.current.pitchSemitones;
+      shifter.tempo = latestAdjustmentsRef.current.speedRatio;
 
       if (buffer.duration > 0 && startPosSecs > 0) {
         shifter.percentagePlayed = Math.min(0.99, startPosSecs / buffer.duration);
@@ -325,17 +365,30 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
 
       const gain = ctx.createGain();
       gain.gain.value = isMuted ? 0 : volume;
+      const effectInput = ctx.createGain();
+      effectInput.connect(gain);
+      reverbGainsRef.current = [];
+      for (const [delayTime, level] of [[0.071, 0.42], [0.137, 0.28], [0.223, 0.17]] as const) {
+        const delay = ctx.createDelay();
+        delay.delayTime.value = delayTime;
+        const wetGain = ctx.createGain();
+        wetGain.gain.value = reverbAmountRef.current * level;
+        effectInput.connect(delay);
+        delay.connect(wetGain);
+        wetGain.connect(gain);
+        reverbGainsRef.current.push(wetGain);
+      }
 
       if (typeof ctx.createAnalyser === 'function') {
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 128;
         analyser.smoothingTimeConstant = 0.78;
         shifter.connect(analyser);
-        analyser.connect(gain);
+        analyser.connect(effectInput);
         analyserRef.current = analyser;
         freqDataRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
       } else {
-        shifter.connect(gain);
+        shifter.connect(effectInput);
       }
       gain.connect(ctx.destination);
 
@@ -357,6 +410,8 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       console.error('Error starting SoundTouch playback:', err);
       setIsLoading(false);
       return false;
+    } finally {
+      startingSoundTouchRef.current = false;
     }
   };
 
@@ -372,6 +427,13 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       startSoundTouchPlayback(currentPos);
     }
   }, [pitchSemitones, speedRatio]);
+
+  useEffect(() => {
+    reverbGainsRef.current.forEach((node, index) => { node.gain.value = reverbAmount * [0.42, 0.28, 0.17][index]; });
+    if (reverbAmount > 0 && isPlaying && !pitchShifterRef.current && !startingSoundTouchRef.current) {
+      void startSoundTouchPlayback(audioRef.current?.currentTime ?? currentTime);
+    }
+  }, [reverbAmount]);
 
   // Reset state on src or file change so previous decoded PCM buffers never linger
   useEffect(() => {
@@ -399,10 +461,15 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         }
         setIsPlaying(false);
       } else {
-        const restartFromBeginning = duration > 0 && currentTime >= duration - 0.05;
-        const startTime = restartFromBeginning ? 0 : currentTime;
-        if (restartFromBeginning) setCurrentTime(0);
-        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended' && !restartFromBeginning) {
+        const range = playbackRangeRef.current;
+        const limitEnd = range ? range.end : duration;
+        const limitStart = range ? range.start : 0;
+        const outOfRange = range
+          ? currentTime < limitStart - 0.02 || currentTime >= limitEnd - 0.05
+          : duration > 0 && currentTime >= duration - 0.05;
+        const startTime = outOfRange ? limitStart : currentTime;
+        if (outOfRange) setCurrentTime(startTime);
+        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended' && !outOfRange) {
           await audioCtxRef.current.resume();
           setIsPlaying(true);
           playbackEndedRef.current = false;
@@ -419,7 +486,12 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         setIsPlaying(false);
       } else {
         try {
-          if (duration > 0 && audioRef.current.currentTime >= duration - 0.05) {
+          const range = playbackRangeRef.current;
+          const pos = audioRef.current.currentTime;
+          if (range && (pos < range.start - 0.02 || pos >= range.end - 0.05)) {
+            audioRef.current.currentTime = range.start;
+            setCurrentTime(range.start);
+          } else if (!range && duration > 0 && pos >= duration - 0.05) {
             audioRef.current.currentTime = 0;
             setCurrentTime(0);
           }
@@ -435,7 +507,16 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
   const handleTimeUpdate = () => {
     const hasActiveSoundTouch = Boolean(pitchShifterRef.current && audioCtxRef.current);
     if (!isPitchOrSpeedActive && !hasActiveSoundTouch && audioRef.current) {
-      setCurrentTime(audioRef.current.currentTime);
+      const range = playbackRangeRef.current;
+      const t = audioRef.current.currentTime;
+      if (range && !audioRef.current.paused && t >= range.end - 0.02) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = range.end;
+        setCurrentTime(range.end);
+        setIsPlaying(false);
+        return;
+      }
+      setCurrentTime(t);
     }
   };
 
@@ -492,7 +573,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
         src={src}
         preload="metadata"
         onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPause={() => { if (!pitchShifterRef.current && !startingSoundTouchRef.current) setIsPlaying(false); }}
         onEnded={() => finishPlayback(audioRef.current?.duration)}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
@@ -535,7 +616,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
       {/* Right Column: Title, Unified Hardware Seek & Transport Deck */}
       <div className="flex-1 min-w-0 sm:min-h-[164px] flex flex-col justify-between gap-3">
         {/* Track Header & Live Badges */}
-        <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="flex items-start justify-between gap-3 min-w-0 min-h-[2.75rem]">
           <div className="min-w-0 flex-1">
             <h3 className="text-sm sm:text-base font-bold text-white truncate">
               {title || 'Audio Track'}
@@ -545,8 +626,7 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
             </p>
           </div>
 
-          {(liveKey || (liveBpm !== null && liveBpm > 0) || hasPitchBadge || hasSpeedBadge) && (
-            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          <div className="flex items-center gap-1.5 shrink-0 flex-nowrap min-h-[1.375rem] tabular-nums">
               {liveKey && (
                 <span
                   className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#151615] border border-amber-500/40 text-amber-300 whitespace-nowrap"
@@ -577,7 +657,6 @@ export const CustomAudioPlayer: React.FC<CustomAudioPlayerProps> = ({
                 </span>
               )}
             </div>
-          )}
         </div>
 
         <MediaTransportControls

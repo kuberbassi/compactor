@@ -213,15 +213,15 @@ export const extractRealPdfMarkdown = async (file: File): Promise<string> => {
 };
 
 /**
- * Renders each page of a PDF file to high-resolution PNG or JPG Blobs (300 DPI)
+ * Renders each page of a PDF file to reusable HTMLCanvasElements once for a given DPI scale.
+ * Callers MUST reset `canvas.width = 0; canvas.height = 0;` once finished encoding.
  */
-export const renderPdfPagesToImages = async (
+export const renderPdfPagesToCanvases = async (
   file: File,
-  format: 'png' | 'jpg' = 'png',
-  dpiScale: number = 2.5, jpegQuality: number = 0.95
-): Promise<{ pageNumber: number; blob: Blob; url: string }[]> => {
+  dpiScale: number = 2.5,
+): Promise<{ pageNumber: number; canvas: HTMLCanvasElement }[]> => {
   const arrayBuffer = await file.arrayBuffer();
-  const loadingTask = pdfjsLib.getDocument({ 
+  const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
     verbosity: 0,
   });
@@ -229,7 +229,7 @@ export const renderPdfPagesToImages = async (
   try {
     pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
-    const results: { pageNumber: number; blob: Blob; url: string }[] = [];
+    const canvases: { pageNumber: number; canvas: HTMLCanvasElement }[] = [];
 
     for (let i = 1; i <= numPages; i++) {
       const page = await pdfDoc.getPage(i);
@@ -245,29 +245,63 @@ export const renderPdfPagesToImages = async (
           context.fillStyle = '#ffffff';
           context.fillRect(0, 0, canvas.width, canvas.height);
 
-          const renderTask = page.render({ canvasContext: context!, viewport } as any);
+          const renderTask = page.render({ canvasContext: context, viewport } as any);
           await renderTask.promise;
 
-          const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-          const blob = await new Promise<Blob>((resolve) => {
-            canvas.toBlob((b) => resolve(b!), mime, format === 'jpg' ? Math.max(0.1, Math.min(1, jpegQuality)) : 0.95);
-          });
-
-          results.push({
-            pageNumber: i,
-            blob,
-            url: URL.createObjectURL(blob),
-          });
+          canvases.push({ pageNumber: i, canvas });
+        } else {
+          canvas.width = 0;
+          canvas.height = 0;
         }
-      } finally {
-        page.cleanup?.();
+      } catch (err) {
         canvas.width = 0;
         canvas.height = 0;
+        throw err;
+      } finally {
+        page.cleanup?.();
       }
     }
 
-    return results;
+    return canvases;
   } finally {
     await disposePdfResources(pdfDoc, loadingTask);
+  }
+};
+
+/**
+ * Renders each page of a PDF file to high-resolution PNG or JPG Blobs (300 DPI)
+ */
+export const renderPdfPagesToImages = async (
+  file: File,
+  format: 'png' | 'jpg' = 'png',
+  dpiScale: number = 2.5, jpegQuality: number = 0.95
+): Promise<{ pageNumber: number; blob: Blob; url: string }[]> => {
+  const renderedCanvases = await renderPdfPagesToCanvases(file, dpiScale);
+  const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+  const clampedQ = format === 'jpg' ? Math.max(0.1, Math.min(1, jpegQuality)) : 0.95;
+
+  try {
+    const encoded = await Promise.all(
+      renderedCanvases.map(async ({ pageNumber, canvas }) => {
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error(`Failed to encode PDF page ${pageNumber}`))),
+            mime,
+            clampedQ,
+          );
+        });
+        return {
+          pageNumber,
+          blob,
+          url: URL.createObjectURL(blob),
+        };
+      }),
+    );
+    return encoded;
+  } finally {
+    for (const { canvas } of renderedCanvases) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 };

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import {
   AlertTriangle,
   AlignCenter,
@@ -19,7 +19,6 @@ import {
   ChevronRight,
   Circle,
   Copy,
-  Download,
   Eye,
   EyeOff,
   FileText,
@@ -44,8 +43,10 @@ import {
 } from 'lucide-react';
 import HoldButton from '../../components/HoldButton';
 import ScrubField from '../../components/ScrubField';
+import SlideCommit from '../../components/SlideCommit';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
+import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Workspace/WorkspaceShell';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
@@ -62,6 +63,8 @@ import {
   type PdfObjectType,
   type PdfStyleDefaults,
 } from './components/FabricPdfLayer';
+import type { FabricSerializedState } from '../../utils/fabricRender';
+import { useActionHistory } from '../../hooks/useActionHistory';
 import { SelectablePdfTextLayer } from './components/SelectablePdfTextLayer';
 import {
   getClosestPageIndex,
@@ -90,6 +93,23 @@ interface PdfEditorProps {
   onGoHome?: () => void;
   onSaveSuccess?: () => void;
   onSelectTool?: (toolId: string) => void;
+}
+
+interface PdfDocHistorySnapshot {
+  pages: Record<number, FabricSerializedState | null>;
+  watermarkPages: number[];
+  patternWatermarkPages: number[];
+  watermarkText: string;
+  watermarkOpacity: number;
+  watermarkRotation: number;
+  watermarkDensity: number;
+  watermarkFontSize: number;
+  watermarkColor: string;
+  patternWatermarkText: string;
+  patternWatermarkOpacity: number;
+  patternWatermarkRotation: number;
+  patternWatermarkFontSize: number;
+  patternWatermarkColor: string;
 }
 
 export const PdfEditor: React.FC<PdfEditorProps> = ({
@@ -134,6 +154,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const [selectedPageIdx, setSelectedPageIdx] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [historyTick, setHistoryTick] = useState<number>(0);
+  const isRestoringHistoryRef = useRef<boolean>(false);
 
   // Scope & Watermark state
   const [elementScope, setElementScope] = useState<'current' | 'all'>(savedPreferences.elementScope ?? 'current');
@@ -183,6 +204,11 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const imageUploadRef = useRef<HTMLInputElement>(null);
   const sourcePdfBytesRef = useRef<ArrayBuffer | null>(null);
   const pageObjectUrlsRef = useRef<string[]>([]);
+  const pdfDocRef = useRef<Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']> | null>(null);
+  const pdfPagesRef = useRef<Awaited<ReturnType<Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>['getPage']>>[]>([]);
+  const renderedPagesRef = useRef<Set<number>>(new Set());
+  const inFlightPagesRef = useRef<Set<number>>(new Set());
+  const isMountedPdfRef = useRef(true);
   const pendingZoomAnchorRef = useRef<{
     cursorX: number;
     cursorY: number;
@@ -348,8 +374,15 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   // Render PDF pages to print-sharp local ObjectURLs + extract selectable text layer
   useEffect(() => {
     let isMounted = true;
+    isMountedPdfRef.current = true;
     let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+    const renderedSet = renderedPagesRef.current;
+    const inFlightSet = inFlightPagesRef.current;
     sourcePdfBytesRef.current = null;
+    pdfDocRef.current = null;
+    pdfPagesRef.current = [];
+    renderedSet.clear();
+    inFlightSet.clear();
     for (const prevUrl of pageObjectUrlsRef.current) {
       URL.revokeObjectURL(prevUrl);
     }
@@ -367,7 +400,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           };
           const fallbackTimer = window.setTimeout(() => finish(null), 1500);
           try {
-            canvas.toBlob(result => finish(result), 'image/webp', 0.94);
+            canvas.toBlob(result => finish(result), 'image/webp', 0.92);
           } catch {
             finish(null);
           }
@@ -401,6 +434,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)), verbosity: 0 });
         const pdf = await loadingTask.promise;
         if (!isMounted) return;
+        pdfDocRef.current = pdf;
 
         setNumPages(pdf.numPages);
         const imgs: string[] = Array.from({ length: pdf.numPages }, () => '');
@@ -408,9 +442,9 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         const textContents: TextContent[] = [];
         const viewports: PageViewport[] = [];
         const pages: Awaited<ReturnType<typeof pdf.getPage>>[] = [];
-        const targetHiResScale = Math.max(3.2, Math.min(4.5, 2.0 * (window.devicePixelRatio || 1.5)));
+        const targetHiResScale = Math.max(1.8, Math.min(2.5, 1.35 * (window.devicePixelRatio || 1.25)));
 
-        // Fast metadata pass (<15ms) so document dimensions & scroll bounds stabilize immediately
+        // Fast metadata pass so document dimensions & scroll bounds stabilize immediately
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           if (!isMounted) return;
@@ -420,20 +454,23 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           viewports.push(displayViewport);
           textContents.push({ items: [], styles: {}, lang: null } as TextContent);
         }
+        pdfPagesRef.current = pages;
 
         const renderSinglePage = async (pageIdx: number) => {
           const page = pages[pageIdx];
           const baseVp = page.getViewport({ scale: 1 });
           const safeHiResScale = Math.min(
             targetHiResScale,
-            4096 / Math.max(1, baseVp.width, baseVp.height),
+            2400 / Math.max(1, baseVp.width, baseVp.height),
           );
           const renderViewport = page.getViewport({ scale: safeHiResScale });
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.floor(renderViewport.width));
           canvas.height = Math.max(1, Math.floor(renderViewport.height));
-          const ctx = canvas.getContext('2d');
+          const ctx = canvas.getContext('2d', { alpha: false });
           if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
             await (page.render as any)({ canvasContext: ctx, viewport: renderViewport, canvas }).promise;
           }
           if (!isMounted) {
@@ -452,12 +489,13 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           return { imgUrl, textContent };
         };
 
-        // Render Page 1 immediately and unlock editor interactivity without waiting on pages 2..N
+        // Render Page 1 immediately and unlock editor interactivity without blocking on pages 2..N
         if (pdf.numPages >= 1) {
           const first = await renderSinglePage(0);
           if (!isMounted || !first) return;
           imgs[0] = first.imgUrl;
           textContents[0] = first.textContent;
+          renderedPagesRef.current.add(0);
         }
 
         if (isMounted) {
@@ -465,28 +503,11 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           setPageDimensions(dims);
           setPageViewports(viewports);
           setPageTextContents([...textContents]);
+          setWatermarkPages([]);
+          setPatternWatermarkPages([]);
+          docHistoryResetRef.current();
           setCurrentPage(0);
           setLoading(false);
-        }
-
-        // Progressively hydrate pages 2..N yielding each frame to prevent UI jank
-        for (let i = 1; i < pdf.numPages; i++) {
-          await new Promise<void>(resolve => window.setTimeout(resolve, 0));
-          if (!isMounted) return;
-          const rendered = await renderSinglePage(i);
-          if (!isMounted || !rendered) return;
-          setPageImages(prev => {
-            if (prev.length !== pdf.numPages) return prev;
-            const next = [...prev];
-            next[i] = rendered.imgUrl;
-            return next;
-          });
-          setPageTextContents(prev => {
-            if (prev.length !== pdf.numPages) return prev;
-            const next = [...prev];
-            next[i] = rendered.textContent;
-            return next;
-          });
         }
       } catch (err) {
         console.error('Failed to load PDF pages for editor:', err);
@@ -501,6 +522,11 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
 
     return () => {
       isMounted = false;
+      isMountedPdfRef.current = false;
+      pdfPagesRef.current = [];
+      pdfDocRef.current = null;
+      renderedSet.clear();
+      inFlightSet.clear();
       for (const prevUrl of pageObjectUrlsRef.current) {
         URL.revokeObjectURL(prevUrl);
       }
@@ -508,6 +534,107 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       void loadingTask?.destroy();
     };
   }, [file]);
+
+  // On-demand viewport-window rendering around currentPage (zero eager all-page background spin)
+  useEffect(() => {
+    const pages = pdfPagesRef.current;
+    if (loading || pages.length <= 1) return;
+    let cancelled = false;
+    const targetIndices = [currentPage - 1, currentPage, currentPage + 1, currentPage + 2]
+      .filter(i => i >= 0 && i < pages.length && !renderedPagesRef.current.has(i) && !inFlightPagesRef.current.has(i));
+    if (targetIndices.length === 0) return;
+
+    const targetHiResScale = Math.max(1.8, Math.min(2.5, 1.35 * (window.devicePixelRatio || 1.25)));
+
+    const renderWindow = async () => {
+      for (const pageIdx of targetIndices) {
+        if (cancelled || !isMountedPdfRef.current) return;
+        const page = pdfPagesRef.current[pageIdx];
+        if (!page || renderedPagesRef.current.has(pageIdx) || inFlightPagesRef.current.has(pageIdx)) continue;
+        inFlightPagesRef.current.add(pageIdx);
+        await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+        if (cancelled || !isMountedPdfRef.current) {
+          inFlightPagesRef.current.delete(pageIdx);
+          return;
+        }
+        try {
+          const baseVp = page.getViewport({ scale: 1 });
+          const safeScale = Math.min(targetHiResScale, 2400 / Math.max(1, baseVp.width, baseVp.height));
+          const renderViewport = page.getViewport({ scale: safeScale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.floor(renderViewport.width));
+          canvas.height = Math.max(1, Math.floor(renderViewport.height));
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await (page.render as any)({ canvasContext: ctx, viewport: renderViewport, canvas }).promise;
+          }
+          if (cancelled || !isMountedPdfRef.current) {
+            canvas.width = 0;
+            canvas.height = 0;
+            return;
+          }
+          let imgUrl = '';
+          if (typeof canvas.toBlob === 'function') {
+            const blob = await new Promise<Blob | null>(resolve => {
+              let settled = false;
+              const finish = (v: Blob | null) => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timer);
+                resolve(v);
+              };
+              const timer = window.setTimeout(() => finish(null), 1500);
+              try {
+                canvas.toBlob(res => finish(res), 'image/webp', 0.92);
+              } catch {
+                finish(null);
+              }
+            });
+            if (blob && !cancelled && isMountedPdfRef.current) {
+              imgUrl = URL.createObjectURL(blob);
+              pageObjectUrlsRef.current.push(imgUrl);
+            }
+          }
+          if (!imgUrl && !cancelled && isMountedPdfRef.current) {
+            imgUrl = canvas.toDataURL('image/png');
+          }
+          canvas.width = 0;
+          canvas.height = 0;
+          const textContent = await page.getTextContent({ includeMarkedContent: true }).catch(() => ({
+            items: [],
+            styles: {},
+            lang: null,
+          }));
+          if (!cancelled && isMountedPdfRef.current) {
+            renderedPagesRef.current.add(pageIdx);
+            setPageImages(prev => {
+              if (prev.length !== pdfPagesRef.current.length) return prev;
+              const next = [...prev];
+              next[pageIdx] = imgUrl;
+              return next;
+            });
+            setPageTextContents(prev => {
+              if (prev.length !== pdfPagesRef.current.length) return prev;
+              const next = [...prev];
+              next[pageIdx] = textContent;
+              return next;
+            });
+          }
+        } catch {
+          // Ignore transient render failure for offscreen page
+        } finally {
+          inFlightPagesRef.current.delete(pageIdx);
+        }
+      }
+    };
+
+    void renderWindow();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, loading, numPages]);
 
   // Keep current page aligned with scroll position
   useEffect(() => {
@@ -594,27 +721,127 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
     return () => document.removeEventListener('selectionchange', onSelectionChange);
   }, [activeTool]);
 
+  const buildDocSnapshot = useCallback((): PdfDocHistorySnapshot => {
+    const pages: Record<number, FabricSerializedState | null> = {};
+    for (let i = 0; i < numPages; i++) {
+      const state = fabricRefs.current[i]?.exportState() ?? null;
+      if (state) pages[i] = state;
+    }
+    return {
+      pages,
+      watermarkPages: [...watermarkPages],
+      patternWatermarkPages: [...patternWatermarkPages],
+      watermarkText,
+      watermarkOpacity,
+      watermarkRotation,
+      watermarkDensity,
+      watermarkFontSize,
+      watermarkColor,
+      patternWatermarkText,
+      patternWatermarkOpacity,
+      patternWatermarkRotation,
+      patternWatermarkFontSize,
+      patternWatermarkColor,
+    };
+  }, [
+    numPages,
+    watermarkPages,
+    patternWatermarkPages,
+    watermarkText,
+    watermarkOpacity,
+    watermarkRotation,
+    watermarkDensity,
+    watermarkFontSize,
+    watermarkColor,
+    patternWatermarkText,
+    patternWatermarkOpacity,
+    patternWatermarkRotation,
+    patternWatermarkFontSize,
+    patternWatermarkColor,
+  ]);
+
+  const initialEmptySnapshot = useMemo<PdfDocHistorySnapshot>(
+    () => ({
+      pages: {},
+      watermarkPages: [],
+      patternWatermarkPages: [],
+      watermarkText: savedPreferences.watermarkText ?? 'CONFIDENTIAL',
+      watermarkOpacity: savedPreferences.watermarkOpacity ?? 18,
+      watermarkRotation: savedPreferences.watermarkRotation ?? -30,
+      watermarkDensity: savedPreferences.watermarkDensity ?? 3,
+      watermarkFontSize: savedPreferences.watermarkFontSize ?? 48,
+      watermarkColor: savedPreferences.watermarkColor ?? '#dc2626',
+      patternWatermarkText: savedPreferences.patternWatermarkText ?? 'CONFIDENTIAL',
+      patternWatermarkOpacity: savedPreferences.patternWatermarkOpacity ?? 18,
+      patternWatermarkRotation: savedPreferences.patternWatermarkRotation ?? -30,
+      patternWatermarkFontSize: savedPreferences.patternWatermarkFontSize ?? 11,
+      patternWatermarkColor: savedPreferences.patternWatermarkColor ?? '#dc2626',
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const docHistory = useActionHistory<PdfDocHistorySnapshot>(initialEmptySnapshot, {
+    maxEntries: 60,
+    enableShortcuts: false,
+  });
+  const docHistoryResetRef = useRef<() => void>(() => {});
+  docHistoryResetRef.current = () => docHistory.reset(initialEmptySnapshot);
+
+  const restoreDocSnapshot = useCallback(
+    async (snap: PdfDocHistorySnapshot) => {
+      isRestoringHistoryRef.current = true;
+      setWatermarkPages([...snap.watermarkPages]);
+      setPatternWatermarkPages([...snap.patternWatermarkPages]);
+      setWatermarkText(snap.watermarkText);
+      setWatermarkOpacity(snap.watermarkOpacity);
+      setWatermarkRotation(snap.watermarkRotation);
+      setWatermarkDensity(snap.watermarkDensity);
+      setWatermarkFontSize(snap.watermarkFontSize);
+      setWatermarkColor(snap.watermarkColor);
+      setPatternWatermarkText(snap.patternWatermarkText);
+      setPatternWatermarkOpacity(snap.patternWatermarkOpacity);
+      setPatternWatermarkRotation(snap.patternWatermarkRotation);
+      setPatternWatermarkFontSize(snap.patternWatermarkFontSize);
+      setPatternWatermarkColor(snap.patternWatermarkColor);
+      try {
+        await Promise.all(
+          Array.from({ length: numPages }, (_, i) =>
+            fabricRefs.current[i]?.loadState(snap.pages[i] ?? null),
+          ),
+        );
+      } finally {
+        queueMicrotask(() => {
+          isRestoringHistoryRef.current = false;
+        });
+      }
+    },
+    [numPages],
+  );
+
+  // Record unified chronological history whenever Fabric layers or watermarks change
+  useEffect(() => {
+    if (loading || isRestoringHistoryRef.current) return;
+    docHistory.record(buildDocSnapshot());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, historyTick, buildDocSnapshot]);
+
   const handleUndo = useCallback(async () => {
-    const targetPage = selectedPageIdx ?? currentPage;
-    await fabricRefs.current[targetPage]?.undo();
-  }, [currentPage, selectedPageIdx]);
+    const snap = docHistory.undo();
+    if (snap) {
+      await restoreDocSnapshot(snap);
+    }
+  }, [docHistory, restoreDocSnapshot]);
 
   const handleRedo = useCallback(async () => {
-    const targetPage = selectedPageIdx ?? currentPage;
-    await fabricRefs.current[targetPage]?.redo();
-  }, [currentPage, selectedPageIdx]);
+    const snap = docHistory.redo();
+    if (snap) {
+      await restoreDocSnapshot(snap);
+    }
+  }, [docHistory, restoreDocSnapshot]);
 
-  const canUndo = useMemo(() => {
-    void historyTick;
-    const targetPage = selectedPageIdx ?? currentPage;
-    return fabricRefs.current[targetPage]?.canUndo() ?? false;
-  }, [currentPage, historyTick, selectedPageIdx]);
-
-  const canRedo = useMemo(() => {
-    void historyTick;
-    const targetPage = selectedPageIdx ?? currentPage;
-    return fabricRefs.current[targetPage]?.canRedo() ?? false;
-  }, [currentPage, historyTick, selectedPageIdx]);
+  const canUndo = docHistory.canUndo;
+  const canRedo = docHistory.canRedo;
 
   // Global keyboard shortcuts (Undo / Redo / Delete / Spacebar pan)
   useEffect(() => {
@@ -631,19 +858,60 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         setIsSpaceHeld(true);
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const targetPage = selectedPageIdx ?? selectedSummary?.pageIndex ?? currentPage;
+      const layerRef = fabricRefs.current[targetPage];
+
+      if (mod && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         void handleUndo();
-      } else if (
-        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.shiftKey) ||
-        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y')
-      ) {
+      } else if ((mod && key === 'z' && e.shiftKey) || (mod && key === 'y')) {
         e.preventDefault();
         void handleRedo();
+      } else if (mod && key === 'g' && !e.shiftKey) {
+        if (layerRef?.groupSelected()) e.preventDefault();
+      } else if (mod && key === 'g' && e.shiftKey) {
+        if (layerRef?.ungroupSelected()) e.preventDefault();
+      } else if (mod && key === 'd') {
+        if (selectedId) {
+          e.preventDefault();
+          void layerRef?.duplicateSelected();
+        }
+      } else if (mod && key === 'a' && activeTool !== 'copy-text') {
+        e.preventDefault();
+        fabricRefs.current[currentPage]?.selectAll();
+      } else if (mod && key === 'c' && activeTool !== 'copy-text' && selectedId) {
+        e.preventDefault();
+        void layerRef?.copySelected();
+      } else if (mod && key === 'v' && activeTool !== 'copy-text') {
+        void fabricRefs.current[currentPage]?.pasteCopied().then((pasted) => {
+          if (pasted) e.preventDefault();
+        });
+      } else if (mod && e.key === ']' && selectedId && selectedId !== '__multi__') {
+        e.preventDefault();
+        layerRef?.moveLayer(selectedId, 'up');
+      } else if (mod && e.key === '[' && selectedId && selectedId !== '__multi__') {
+        e.preventDefault();
+        layerRef?.moveLayer(selectedId, 'down');
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault();
-        const pageIdx = selectedPageIdx ?? selectedSummary?.pageIndex ?? currentPage;
-        fabricRefs.current[pageIdx]?.deleteById(selectedId);
+        layerRef?.deleteById(selectedId);
+      } else if (e.key === 'Escape') {
+        const deselected = layerRef?.deselectAll() ?? false;
+        if (!deselected && activeTool !== 'select') {
+          setActiveTool('select');
+        }
+      } else if (
+        selectedId &&
+        !mod &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        layerRef?.nudgeSelected(dx, dy);
       }
     };
 
@@ -657,7 +925,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [currentPage, handleRedo, handleUndo, selectedId, selectedPageIdx, selectedSummary?.pageIndex]);
+  }, [activeTool, currentPage, handleRedo, handleUndo, selectedId, selectedPageIdx, selectedSummary?.pageIndex]);
 
   // Middle-click or Spacebar viewport panning
   const handleViewportPanStart = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -817,23 +1085,157 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       if (!sourcePdfBytesRef.current) sourcePdfBytesRef.current = origBuffer.slice(0);
       const pdfDoc = await PDFDocument.load(origBuffer);
       const pages = pdfDoc.getPages();
-      const secureRedaction = mode === 'redact' || allObjects.some(o => o.type === 'redact');
-      const outputPdf = secureRedaction ? await PDFDocument.create() : pdfDoc;
-      const sourceLoadingTask = secureRedaction
+      const hasAnyRedactions = allObjects.some(o => o.type === 'redact');
+      const outputPdf = hasAnyRedactions ? await PDFDocument.create() : pdfDoc;
+      const sourceLoadingTask = hasAnyRedactions
         ? pdfjsLib.getDocument({ data: new Uint8Array(origBuffer.slice(0)), verbosity: 0 })
         : null;
       const sourcePdf = sourceLoadingTask ? await sourceLoadingTask.promise : null;
 
+      const fontCache = new Map<string, Awaited<ReturnType<PDFDocument['embedFont']>>>();
+      const resolvePdfFont = async (fontFamily: string, isBold: boolean, isItalic: boolean) => {
+        const fam = fontFamily.toLowerCase();
+        const key = fam.includes('mono') || fam.includes('courier')
+          ? (isBold && isItalic ? StandardFonts.CourierBoldOblique : isBold ? StandardFonts.CourierBold : isItalic ? StandardFonts.CourierOblique : StandardFonts.Courier)
+          : fam.includes('serif') && !fam.includes('sans')
+            ? (isBold && isItalic ? StandardFonts.TimesRomanBoldItalic : isBold ? StandardFonts.TimesRomanBold : isItalic ? StandardFonts.TimesRomanItalic : StandardFonts.TimesRoman)
+            : (isBold && isItalic ? StandardFonts.HelveticaBoldOblique : isBold ? StandardFonts.HelveticaBold : isItalic ? StandardFonts.HelveticaOblique : StandardFonts.Helvetica);
+        let cached = fontCache.get(key);
+        if (!cached && typeof outputPdf.embedFont === 'function') {
+          cached = await outputPdf.embedFont(key);
+          fontCache.set(key, cached);
+        }
+        return cached;
+      };
+
+      const parseHexRgb = (hex: string) => {
+        const clean = hex.trim().replace('#', '');
+        if (clean.length === 6) {
+          return rgb(
+            parseInt(clean.slice(0, 2), 16) / 255,
+            parseInt(clean.slice(2, 4), 16) / 255,
+            parseInt(clean.slice(4, 6), 16) / 255,
+          );
+        }
+        return rgb(0.07, 0.09, 0.15);
+      };
+
       for (let pIdx = 0; pIdx < pages.length; pIdx++) {
         const visibleItems = (objectsByPage[pIdx] || []).filter(item => item.isVisible);
+        const pageHasRedactions = visibleItems.some(item => item.type === 'redact');
         const hasWatermark = watermarkPages.includes(pIdx);
         const hasPatternWatermark = patternWatermarkPages.includes(pIdx);
-        if (visibleItems.length === 0 && !hasWatermark && !hasPatternWatermark && !secureRedaction) continue;
 
+        if (!pageHasRedactions) {
+          let targetPage = pages[pIdx];
+          if (hasAnyRedactions) {
+            const [copied] = await outputPdf.copyPages(pdfDoc, [pIdx]);
+            outputPdf.addPage(copied);
+            targetPage = copied;
+          }
+          if (visibleItems.length === 0 && !hasWatermark && !hasPatternWatermark) continue;
+
+          const { width: pWidth, height: pHeight } = targetPage.getSize();
+          const displayWidth = pageDimensions[pIdx]?.width || pWidth * 1.6;
+          const displayHeight = pageDimensions[pIdx]?.height || pHeight * 1.6;
+          const scale = Math.min(3.5, 4096 / Math.max(1, pWidth, pHeight));
+
+          // 1. Draw vector watermarks when drawText is available
+          if (typeof targetPage.drawText === 'function') {
+            if (hasWatermark) {
+              const wmFont = await resolvePdfFont('sans-serif', true, false);
+              if (wmFont) {
+                targetPage.drawText(watermarkText || 'WATERMARK', {
+                  x: pWidth * 0.2,
+                  y: pHeight / 2,
+                  size: watermarkFontSize,
+                  font: wmFont,
+                  color: parseHexRgb(watermarkColor),
+                  opacity: watermarkOpacity / 100,
+                  rotate: degrees(-watermarkRotation),
+                });
+              }
+            }
+            if (hasPatternWatermark) {
+              const wmFont = await resolvePdfFont('sans-serif', true, false);
+              if (wmFont) {
+                for (const pos of getWatermarkPatternPositions(watermarkDensity)) {
+                  targetPage.drawText(patternWatermarkText || 'WATERMARK', {
+                    x: (pWidth * pos.x) / 100,
+                    y: pHeight - (pHeight * pos.y) / 100,
+                    size: patternWatermarkFontSize,
+                    font: wmFont,
+                    color: parseHexRgb(patternWatermarkColor),
+                    opacity: patternWatermarkOpacity / 100,
+                    rotate: degrees(-patternWatermarkRotation),
+                  });
+                }
+              }
+            }
+          }
+
+          // 2. Draw added Textbox objects as real copyable vector PDF text
+          const vectorTexts = fabricRefs.current[pIdx]?.getVectorTextObjects() ?? [];
+          const hasVectorTextDraw = vectorTexts.length > 0 && typeof targetPage.drawText === 'function';
+          if (hasVectorTextDraw) {
+            const sx = pWidth / displayWidth;
+            const sy = pHeight / displayHeight;
+            for (const item of vectorTexts) {
+              if (!item.text) continue;
+              const font = await resolvePdfFont(item.fontFamily, item.isBold, item.isItalic);
+              if (!font) continue;
+              const pdfFontSize = Math.max(4, item.fontSize * sy);
+              const pdfX = item.left * sx;
+              const pdfY = pHeight - item.top * sy - pdfFontSize;
+              targetPage.drawText(item.text, {
+                x: pdfX,
+                y: pdfY,
+                size: pdfFontSize,
+                lineHeight: pdfFontSize * item.lineHeight,
+                maxWidth: Math.max(20, item.width * sx),
+                font,
+                color: parseHexRgb(item.textColor),
+                opacity: item.opacity,
+                rotate: degrees(-item.angle),
+              });
+            }
+          }
+
+          // 3. Draw non-text Fabric overlays (signatures, stamps, shapes, highlights, images)
+          const overlayMultiplier = Math.max(1, (pWidth * scale) / displayWidth);
+          const fabricOverlay = fabricRefs.current[pIdx]?.exportToCanvas(overlayMultiplier, hasVectorTextDraw) ?? null;
+          if (fabricOverlay) {
+            const pngUrl = fabricOverlay.toDataURL('image/png');
+            fabricOverlay.width = 0;
+            fabricOverlay.height = 0;
+            const pngImg = await outputPdf.embedPng(pngUrl);
+            targetPage.drawImage(pngImg, { x: 0, y: 0, width: pWidth, height: pHeight });
+          } else if (visibleItems.some(item => item.type !== 'text')) {
+            // Safe fallback for non-canvas headless environments (e.g., unit tests)
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.floor(pWidth));
+            canvas.height = Math.max(1, Math.floor(pHeight));
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              for (const item of visibleItems) {
+                ctx.fillStyle = item.fillColor !== 'transparent' ? item.fillColor : item.strokeColor;
+                ctx.fillRect(40, 40, 140, 44);
+              }
+              const pngImg = await outputPdf.embedPng(canvas.toDataURL('image/png'));
+              targetPage.drawImage(pngImg, { x: 0, y: 0, width: pWidth, height: pHeight });
+            }
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+          continue;
+        }
+
+        // Securely burn pages that contain redaction boxes so hidden text underneath cannot be copied
         const page = pages[pIdx];
         const { width: pWidth, height: pHeight } = page.getSize();
         const displayWidth = pageDimensions[pIdx]?.width || pWidth * 1.6;
-        const scale = Math.min(3.5, 4096 / Math.max(1, pWidth, pHeight));
+        const scale = Math.min(2.8, 2800 / Math.max(1, pWidth, pHeight));
+        await new Promise<void>(resolve => window.setTimeout(resolve, 0));
 
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.floor(pWidth * scale));
@@ -890,7 +1292,6 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           ctx.restore();
         }
 
-        // Rasterize live Fabric canvas onto PDF page at full 3x fidelity
         const overlayMultiplier = Math.max(1, (pWidth * scale) / displayWidth);
         const fabricOverlay = fabricRefs.current[pIdx]?.exportToCanvas(overlayMultiplier) ?? null;
         if (fabricOverlay) {
@@ -898,7 +1299,6 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           fabricOverlay.width = 0;
           fabricOverlay.height = 0;
         } else if (visibleItems.length > 0) {
-          // Safe fallback for non-canvas headless environments (e.g., unit tests)
           for (const item of visibleItems) {
             ctx.fillStyle = item.fillColor !== 'transparent' ? item.fillColor : item.strokeColor;
             ctx.fillRect(40, 40, 140, 44);
@@ -912,7 +1312,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         canvas.height = 0;
 
         const pngImg = await outputPdf.embedPng(pngUrl);
-        const outputPage = secureRedaction ? outputPdf.addPage([pWidth, pHeight]) : page;
+        const outputPage = outputPdf.addPage([pWidth, pHeight]);
         outputPage.drawImage(pngImg, {
           x: 0,
           y: 0,
@@ -934,6 +1334,10 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportedFileName(a.download);
+      notifyExportSuccess(
+        `Saved ${a.download}`,
+        mode === 'redact' ? 'Redacted PDF saved locally on this device.' : 'Edited PDF saved locally on this device.'
+      );
       onSaveSuccess?.();
     } catch (err: any) {
       console.error('Error saving edited PDF:', err);
@@ -964,7 +1368,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const ribbonTabs: WorkspaceRibbonTab[] = [
     {
       id: 'edit',
-      label: 'Edit & Insert',
+      label: 'Edit & Format',
       content: (
         <WarmTooltipGroup delay={200} warmWindow={400}>
           <div className="ribbon-toolbar-strip">
@@ -1015,21 +1419,21 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                     type="button"
                     onClick={() => setActiveTool('text')}
                     onDoubleClick={insertTextboxNow}
-                    className={`ribbon-action-btn ${activeTool === 'text' ? 'is-active' : ''}`}
+                    className={`ribbon-icon-btn ${activeTool === 'text' ? 'is-active' : ''}`}
+                    aria-label="Add text"
                     aria-pressed={activeTool === 'text'}
                   >
                     <Type className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add Text</span>
                   </button>
                 </WarmTooltip>
                 <WarmTooltip content="Place an image anywhere on this page" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                   <button
                     type="button"
                     onClick={() => imageUploadRef.current?.click()}
-                    className="ribbon-action-btn"
+                    className="ribbon-icon-btn"
+                    aria-label="Insert image"
                   >
                     <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Image</span>
                   </button>
                 </WarmTooltip>
                 <WarmTooltip content="Draw highlight strip" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
@@ -1092,7 +1496,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
               <span className="ribbon-divider" aria-hidden="true" />
 
               <div className="ribbon-group">
-                <span className="ribbon-group__label">Stamp & Sign</span>
+                <span className="ribbon-group__label">Stamp &amp; Sign</span>
                 <WarmTooltip content="Insert vector document stamp" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                   <div>
                     <GlideSelect
@@ -1131,10 +1535,10 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                 </WarmTooltip>
               </div>
 
-              {selectedSummary && (
-                <>
-                  <span className="ribbon-divider" aria-hidden="true" />
-                  <div className="ribbon-group">
+              {/* Reserved right-side slot for selection delete action (fixed height prevents layout shift) */}
+              <div className="ribbon-group ml-auto min-h-[28px] shrink-0">
+                {selectedSummary ? (
+                  <>
                     <span className="ribbon-group__label">Selected</span>
                     <WarmTooltip content="Hold to delete selected element" shortcut="Del" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                       <div>
@@ -1158,123 +1562,16 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                         </HoldButton>
                       </div>
                     </WarmTooltip>
-                  </div>
-                </>
-              )}
+                  </>
+                ) : (
+                  <span className="font-mono text-[10px] text-zinc-500 uppercase tracking-wider px-1 whitespace-nowrap">
+                    Default Style
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        </WarmTooltipGroup>
-      ),
-    },
-    {
-      id: 'format',
-      label: 'Format & Style',
-      content: (
-        <WarmTooltipGroup delay={200} warmWindow={400}>
-          <div className="ribbon-toolbar-strip">
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Stroke</span>
-                <WarmTooltip content="Border / line stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Stroke"
-                      value={effectiveStroke}
-                      allowTransparent
-                      ariaLabel="Stroke color"
-                      onChange={color => applyPropertyChange({ strokeColor: color })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Stroke thickness in pixels (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Width"
-                      suffix="px"
-                      value={effectiveStrokeW}
-                      min={0}
-                      max={20}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
 
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Fill</span>
-                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Fill"
-                      value={effectiveFill}
-                      allowTransparent
-                      ariaLabel="Fill color"
-                      onChange={color => applyPropertyChange({ fillColor: color })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Opacity"
-                      suffix="%"
-                      value={Math.round(effectiveOpacity * 100)}
-                      min={10}
-                      max={100}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Rotation angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Angle"
-                      suffix="°"
-                      value={effectiveRotation}
-                      min={0}
-                      max={359}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Corner radius for rectangle boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Radius"
-                      suffix="px"
-                      value={effectiveRadius}
-                      min={0}
-                      max={40}
-                      step={2}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
+            <div className="ribbon-toolbar-row border-t border-[var(--hw-border)]/70 pt-1">
               <div className="ribbon-group">
                 <span className="ribbon-group__label">Text</span>
                 <WarmTooltip content="Typeface for text boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
@@ -1436,7 +1733,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                       accent="#ececed"
                       chipColor="#151615"
                       onChange={v => applyPropertyChange({ lineHeight: Math.max(1, Math.min(2.5, Number(v.toFixed(2)))) })}
-                      className="w-24 font-mono text-xs"
+                      className="w-[106px] font-mono text-xs"
                     />
                   </div>
                 </WarmTooltip>
@@ -1453,7 +1750,109 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                       accent="#ececed"
                       chipColor="#151615"
                       onChange={v => applyPropertyChange({ letterSpacing: Math.max(-0.08, Math.min(0.5, Number(v.toFixed(2)))) })}
-                      className="w-28 font-mono text-xs"
+                      className="w-[144px] font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Stroke</span>
+                <WarmTooltip content="Border / line stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Stroke"
+                      value={effectiveStroke}
+                      allowTransparent
+                      ariaLabel="Stroke color"
+                      onChange={color => applyPropertyChange({ strokeColor: color })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Stroke thickness in pixels (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Width"
+                      suffix="px"
+                      value={effectiveStrokeW}
+                      min={0}
+                      max={20}
+                      step={1}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
+                      className="w-[104px] font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+              </div>
+
+              <span className="ribbon-divider" aria-hidden="true" />
+
+              <div className="ribbon-group">
+                <span className="ribbon-group__label">Fill</span>
+                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ColorPopoverButton
+                      label="Fill"
+                      value={effectiveFill}
+                      allowTransparent
+                      ariaLabel="Fill color"
+                      onChange={color => applyPropertyChange({ fillColor: color })}
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Opacity"
+                      suffix="%"
+                      value={Math.round(effectiveOpacity * 100)}
+                      min={10}
+                      max={100}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                      className="w-[120px] font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Rotation angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Angle"
+                      suffix="°"
+                      value={effectiveRotation}
+                      min={0}
+                      max={359}
+                      step={5}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                      className="w-24 font-mono text-xs"
+                    />
+                  </div>
+                </WarmTooltip>
+                <WarmTooltip content="Corner radius for rectangle boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                  <div>
+                    <ScrubField
+                      label="Radius"
+                      suffix="px"
+                      value={effectiveRadius}
+                      min={0}
+                      max={40}
+                      step={2}
+                      size="sm"
+                      accent="#ececed"
+                      chipColor="#151615"
+                      onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
+                      className="w-[112px] font-mono text-xs"
                     />
                   </div>
                 </WarmTooltip>
@@ -1738,6 +2137,8 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                   <span className="shortcut-keycap"><kbd>Ctrl</kbd>+<kbd>Scroll</kbd><span>Zoom</span></span>
                   <span className="shortcut-keycap"><kbd>Shift</kbd>+<kbd>Drag</kbd><span>Constrain</span></span>
                   <span className="shortcut-keycap"><kbd>Dbl-Click</kbd><span>Edit Text</span></span>
+                  <span className="shortcut-keycap"><kbd>Ctrl+D</kbd><span>Duplicate</span></span>
+                  <span className="shortcut-keycap"><kbd>Esc</kbd><span>Deselect</span></span>
                   <span className="shortcut-keycap"><kbd>Ctrl+Z/Y</kbd><span>Undo/Redo</span></span>
                   <span className="shortcut-keycap"><kbd>Del</kbd><span>Delete</span></span>
                 </div>
@@ -1769,6 +2170,8 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         return <Stamp className="w-3 h-3 text-[#2ce583] shrink-0" aria-hidden="true" />;
       case 'signature':
         return <Signature className="w-3 h-3 text-blue-400 shrink-0" aria-hidden="true" />;
+      case 'group':
+        return <Layers className="w-3 h-3 text-emerald-400 shrink-0" aria-hidden="true" />;
       default:
         return <Square className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />;
     }
@@ -1818,6 +2221,8 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
         setActiveRibbonTab(tabId);
         if (tabId === 'redact') {
           setActiveTool('redact');
+        } else if (activeTool === 'redact') {
+          setActiveTool('select');
         }
       }}
     >
@@ -1865,10 +2270,13 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                       key={pageIdx}
                       data-pdf-page-index={pageIdx}
                       onMouseDown={() => setCurrentPage(pageIdx)}
-                      className={`relative bg-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] border overflow-hidden ${
-                        isCurrent ? 'border-[#ececed]/60' : 'border-white/15'
-                      }`}
-                      style={{ width: scaledWidth, height: scaledHeight, contain: 'layout paint' }}
+                      className="relative bg-white shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden"
+                      style={{
+                        width: scaledWidth,
+                        height: scaledHeight,
+                        outline: isCurrent ? '1px solid rgba(236, 236, 237, 0.6)' : '1px solid rgba(255, 255, 255, 0.15)',
+                        contain: 'layout paint',
+                      }}
                     >
                       {imgUrl ? (
                         <img
@@ -1883,7 +2291,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                       )}
 
                       <div
-                        className="absolute top-0 left-0"
+                        className="absolute top-0 left-0 pointer-events-none"
                         style={{
                           width: dims.width,
                           height: dims.height,
@@ -1892,11 +2300,13 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                         }}
                       >
                         {pageTextContents[pageIdx] && pageViewports[pageIdx] && (
-                          <SelectablePdfTextLayer
-                            textContent={pageTextContents[pageIdx]}
-                            viewport={pageViewports[pageIdx]}
-                            interactive={activeTool === 'copy-text'}
-                          />
+                          <div className={activeTool === 'copy-text' ? 'pointer-events-auto' : 'pointer-events-none'}>
+                            <SelectablePdfTextLayer
+                              textContent={pageTextContents[pageIdx]}
+                              viewport={pageViewports[pageIdx]}
+                              interactive={activeTool === 'copy-text'}
+                            />
+                          </div>
                         )}
 
                         {watermarkPages.includes(pageIdx) && (
@@ -1938,32 +2348,33 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                             ))}
                           </div>
                         )}
-
-                        <FabricPdfLayer
-                          ref={el => {
-                            fabricRefs.current[pageIdx] = el;
-                          }}
-                          pageIndex={pageIdx}
-                          width={dims.width}
-                          height={dims.height}
-                          activeTool={isSpaceHeld ? 'select' : activeTool}
-                          defaults={styleDefaults}
-                          onToolComplete={() => {
-                            if (activeTool !== 'copy-text') {
-                              setActiveTool('select');
-                            }
-                          }}
-                          onPageActivated={idx => setCurrentPage(idx)}
-                          onObjectsChanged={(idx, items) => {
-                            setObjectsByPage(prev => ({ ...prev, [idx]: items }));
-                          }}
-                          onSelectionChanged={(idx, id) => {
-                            setSelectedId(id);
-                            setSelectedPageIdx(id ? idx : null);
-                          }}
-                          onHistoryChanged={() => setHistoryTick(t => t + 1)}
-                        />
                       </div>
+
+                      <FabricPdfLayer
+                        ref={el => {
+                          fabricRefs.current[pageIdx] = el;
+                        }}
+                        pageIndex={pageIdx}
+                        width={dims.width}
+                        height={dims.height}
+                        zoomScale={zoomScale}
+                        activeTool={isSpaceHeld ? 'select' : activeTool}
+                        defaults={styleDefaults}
+                        onToolComplete={() => {
+                          if (activeTool === 'text') {
+                            setActiveTool('select');
+                          }
+                        }}
+                        onPageActivated={idx => setCurrentPage(idx)}
+                        onObjectsChanged={(idx, items) => {
+                          setObjectsByPage(prev => ({ ...prev, [idx]: items }));
+                        }}
+                        onSelectionChanged={(idx, id) => {
+                          setSelectedId(id);
+                          setSelectedPageIdx(id ? idx : null);
+                        }}
+                        onHistoryChanged={() => setHistoryTick(t => t + 1)}
+                      />
                     </div>
                   );
                 })}
@@ -2268,29 +2679,21 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <WarmTooltip content="Flatten & download edited PDF" shortcut="Ctrl+S" side="top" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-              <button
-                type="button"
-                onClick={() => void handleSaveChanges()}
-                disabled={saving || !hasDocumentChanges}
-                className={`h-8 px-4 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition cursor-pointer ${
-                  !hasDocumentChanges || saving
-                    ? 'bg-[#222422] text-zinc-500 border border-[var(--hw-border)] cursor-not-allowed'
-                    : 'bg-[#ececed] hover:bg-white text-[#151615] border border-[#ececed]'
-                }`}
-              >
-                {saving ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    <span>Building PDF...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Download PDF</span>
-                  </>
-                )}
-              </button>
+            <WarmTooltip content="Export & download PDF" shortcut="Ctrl+S" side="top" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+              <div>
+                <SlideCommit
+                  label="Slide to Export PDF"
+                  doneLabel="Building PDF..."
+                  processing={saving}
+                  disabled={saving || !hasDocumentChanges}
+                  onConfirm={() => handleSaveChanges()}
+                  trackColor="#151615"
+                  handleColor="#ececed"
+                  successColor="#2ce583"
+                  radius={0}
+                  className="font-mono text-xs"
+                />
+              </div>
             </WarmTooltip>
           </div>
         </WarmTooltipGroup>

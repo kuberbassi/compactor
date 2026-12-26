@@ -100,6 +100,8 @@ const PosterSourcePreview: React.FC<PosterSourcePreviewProps> = ({
 };
 
 export interface PosterPreviewStageProps {
+  cropRect: { x: number; y: number; width: number; height: number };
+  onCropRectChange: (rect: { x: number; y: number; width: number; height: number }) => void;
   file: File;
   previewUrl: string;
   imageDims: { width: number; height: number } | null;
@@ -115,6 +117,8 @@ export interface PosterPreviewStageProps {
   posterInchH: string;
   styleMode: 'color' | 'bw' | 'halftone';
   posterZoom: number;
+  showCropMarks?: boolean;
+  showSheetNumbers?: boolean;
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
@@ -128,6 +132,8 @@ export interface PosterPreviewStageProps {
 }
 
 export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
+  cropRect,
+  onCropRectChange,
   file: _file,
   previewUrl,
   imageDims,
@@ -135,14 +141,16 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
   rows,
   pageSize: _pageSize,
   orientation: _orientation,
-  pageMMW,
-  pageMMH,
+  pageMMW: _pageMMW,
+  pageMMH: _pageMMH,
   posterMeterW: _posterMeterW,
   posterMeterH: _posterMeterH,
   posterInchW: _posterInchW,
   posterInchH: _posterInchH,
   styleMode,
   posterZoom,
+  showCropMarks = true,
+  showSheetNumbers = true,
   rotation = 0,
   flipH = false,
   flipV = false,
@@ -160,29 +168,12 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
   const imgW = isPerp ? rawH : rawW;
   const imgH = isPerp ? rawW : rawH;
   const imgAspect = imgW / imgH;
-  const gridAspect = (columns * pageMMW) / (rows * pageMMH);
 
-  let gridStyle: React.CSSProperties = {};
-
-  if (gridAspect > imgAspect) {
-    const hPct = (imgAspect / gridAspect) * 100;
-    const topPct = (100 - hPct) / 2;
-    gridStyle = {
-      left: '0%',
-      top: `${topPct}%`,
-      width: '100%',
-      height: `${hPct}%`,
-    };
-  } else {
-    const wPct = (gridAspect / imgAspect) * 100;
-    const leftPct = (100 - wPct) / 2;
-    gridStyle = {
-      left: `${leftPct}%`,
-      top: '0%',
-      width: `${wPct}%`,
-      height: '100%',
-    };
-  }
+  const gridStyle: React.CSSProperties = {
+    left: `${cropRect.x * 100}%`, top: `${cropRect.y * 100}%`,
+    width: `${cropRect.width * 100}%`, height: `${cropRect.height * 100}%`,
+  };
+  const dragRef = useRef<{ x: number; y: number; rect: typeof cropRect } | null>(null);
 
   return (
     <div className="poster-preview-shell flex-1 min-h-0 flex flex-col bg-[var(--bg-color)]">
@@ -190,9 +181,9 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
         ref={posterViewportRef}
         onMouseDown={onPanStart}
         onDoubleClick={onPanReset}
-        className={`rasterbator-preview-viewport image-preview-viewport workbench-scroll-region flex-1 min-h-0 relative ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`rasterbator-preview-viewport image-preview-viewport workbench-scroll-region flex-1 min-h-0 relative overflow-auto ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
-        <div className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center overflow-hidden">
+        <div className="image-preview-stage relative min-w-full min-h-full p-6 flex items-center justify-center">
           <div
             className="image-preview-pan-space"
             style={{
@@ -221,7 +212,22 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
 
               {/* Active printable region & tiled grid overlay */}
               <div
-                className="absolute border-2 border-white rounded-sm pointer-events-none z-10"
+                className="absolute border-2 border-white rounded-sm z-10 cursor-move touch-none"
+                onPointerDown={event => {
+                  event.stopPropagation();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  dragRef.current = { x: event.clientX, y: event.clientY, rect: cropRect };
+                }}
+                onPointerMove={event => {
+                  if (!dragRef.current) return;
+                  const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+                  if (!bounds) return;
+                  const dx = (event.clientX - dragRef.current.x) / bounds.width;
+                  const dy = (event.clientY - dragRef.current.y) / bounds.height;
+                  const start = dragRef.current.rect;
+                  onCropRectChange({ ...start, x: Math.max(0, Math.min(1 - start.width, start.x + dx)), y: Math.max(0, Math.min(1 - start.height, start.y + dy)) });
+                }}
+                onPointerUp={() => { dragRef.current = null; }}
                 style={{
                   ...gridStyle,
                   boxShadow: '0 0 0 9999px rgba(4, 6, 10, 0.70)',
@@ -239,12 +245,23 @@ export const PosterPreviewStage: React.FC<PosterPreviewStageProps> = ({
                       key={i}
                       className="border border-white/60 flex items-center justify-center relative bg-white/[0.02]"
                     >
-                      <span className="text-[11px] font-mono font-black text-white/70 select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                        {i + 1}
-                      </span>
+                      {showCropMarks && (
+                        <>
+                          <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-[#2ce583]/90" aria-hidden="true" />
+                          <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-[#2ce583]/90" aria-hidden="true" />
+                          <span className="absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-[#2ce583]/90" aria-hidden="true" />
+                          <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-[#2ce583]/90" aria-hidden="true" />
+                        </>
+                      )}
+                      {showSheetNumbers && (
+                        <span className="text-[11px] font-mono font-black text-white/70 select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                          {i + 1}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
+                <button type="button" aria-label="Resize printable selection" title="Drag to resize selection" className="absolute -bottom-2 -right-2 z-30 h-4 w-4 border border-black bg-white cursor-nwse-resize touch-none" onPointerDown={event => { event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); dragRef.current = { x: event.clientX, y: event.clientY, rect: cropRect }; }} onPointerMove={event => { if (!dragRef.current) return; event.stopPropagation(); const bounds = event.currentTarget.parentElement?.parentElement?.getBoundingClientRect(); if (!bounds) return; const start = dragRef.current.rect; onCropRectChange({ ...start, width: Math.max(.05, Math.min(1 - start.x, start.width + (event.clientX - dragRef.current.x) / bounds.width)), height: Math.max(.05, Math.min(1 - start.y, start.height + (event.clientY - dragRef.current.y) / bounds.height)) }); }} onPointerUp={event => { event.stopPropagation(); dragRef.current = null; }} />
               </div>
             </div>
           </div>

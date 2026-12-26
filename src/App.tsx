@@ -296,7 +296,6 @@ function MainApp() {
       </main>
       <Footer onNavigate={selectTool} />
       <EmbedWatermark />
-      <ExportToastHost />
       <Suspense fallback={
         commandPaletteOpen ? (
           <div className="command-palette-backdrop" role="presentation">
@@ -327,6 +326,7 @@ function MainApp() {
     <>
       {seenCompactPresentation.current ? <div hidden={layoutMode !== 'compact'} aria-hidden={layoutMode !== 'compact'}>{compactPresentation}</div> : null}
       {seenFullPresentation.current ? <div hidden={layoutMode !== 'full'} aria-hidden={layoutMode !== 'full'}>{fullPresentation}</div> : null}
+      <ExportToastHost />
     </>
   );
 }

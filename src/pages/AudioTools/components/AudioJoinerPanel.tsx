@@ -8,6 +8,10 @@ interface AudioJoinerPanelProps {
   file: File;
   joinFiles: File[];
   setJoinFiles: React.Dispatch<React.SetStateAction<File[]>>;
+  crossfade?: number;
+  setCrossfade?: (value: number) => void;
+  volumes?: Map<File, number>;
+  setVolumes?: React.Dispatch<React.SetStateAction<Map<File, number>>>;
   onFilesSelected: (files: File[]) => void;
   onRunJoin: () => void;
   onReset: () => void;
@@ -23,6 +27,10 @@ export function AudioJoinerPanel({
   file,
   joinFiles,
   setJoinFiles,
+  crossfade = 0,
+  setCrossfade,
+  volumes,
+  setVolumes,
   onFilesSelected,
   onRunJoin,
   onReset,
@@ -38,10 +46,29 @@ export function AudioJoinerPanel({
   const addInputRef = useRef<HTMLInputElement>(null);
   const auditionAudioRef = useRef<HTMLAudioElement | null>(null);
   const auditionUrlRef = useRef<string | null>(null);
-  const [playingTrackKey, setPlayingTrackKey] = useState<string | null>(null);
+  const [playingTrack, setPlayingTrack] = useState<File | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+  const [totalDuration, setTotalDuration] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadDuration = (track: File) => new Promise<number>(resolve => {
+      const url = URL.createObjectURL(track);
+      const audio = document.createElement('audio');
+      const finish = (value: number) => { audio.removeAttribute('src'); URL.revokeObjectURL(url); resolve(value); };
+      audio.onloadedmetadata = () => finish(Number.isFinite(audio.duration) ? audio.duration : 0);
+      audio.onerror = () => finish(0);
+      audio.preload = 'metadata';
+      audio.src = url;
+    });
+    setTotalDuration(null);
+    void Promise.all(joinFiles.map(loadDuration)).then(durations => {
+      if (!cancelled) setTotalDuration(Math.max(0, durations.reduce((sum, value) => sum + value, 0) - crossfade * Math.max(0, durations.length - 1)));
+    });
+    return () => { cancelled = true; };
+  }, [joinFiles, crossfade]);
 
   const stopAudition = () => {
     if (auditionAudioRef.current) {
@@ -55,13 +82,13 @@ export function AudioJoinerPanel({
       URL.revokeObjectURL(auditionUrlRef.current);
       auditionUrlRef.current = null;
     }
-    setPlayingTrackKey(null);
+    setPlayingTrack(null);
   };
 
   useEffect(() => () => stopAudition(), []);
 
-  const toggleAuditionTrack = (track: File, trackKey: string) => {
-    if (playingTrackKey === trackKey) {
+  const toggleAuditionTrack = (track: File) => {
+    if (playingTrack === track) {
       stopAudition();
       return;
     }
@@ -69,10 +96,11 @@ export function AudioJoinerPanel({
     const url = URL.createObjectURL(track);
     auditionUrlRef.current = url;
     const audio = new Audio(url);
+    audio.volume = Math.min(1, volumes?.get(track) ?? 1);
     audio.onended = () => stopAudition();
     audio.play().catch(() => stopAudition());
     auditionAudioRef.current = audio;
-    setPlayingTrackKey(trackKey);
+    setPlayingTrack(track);
   };
 
   const reorderTrack = (fromIndex: number, toIndex: number) => {
@@ -103,10 +131,11 @@ export function AudioJoinerPanel({
       onSelectTool={onSelectTool}
       onChangeFile={onReset}
       errorBanner={errorBanner}
-      metaText={`${joinFiles.length} track${joinFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)} → WAV`}
+      metaText={`${joinFiles.length} track${joinFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)} · ${totalDuration === null ? 'Calculating duration' : `${Math.floor(totalDuration / 60)}:${String(Math.floor(totalDuration % 60)).padStart(2, '0')}`} → WAV`}
       className="audio-join-editor"
       controls={
         <section className="ribbon-toolbar-row audio-join-controls" aria-label="Track sequence controls">
+          <label className="ribbon-group font-mono text-xs">Crossfade <input type="number" min={0} max={10} step={0.5} value={crossfade} onChange={event => setCrossfade?.(Math.max(0, Math.min(10, Number(event.target.value))))} className="w-14 bg-[#141514] border border-zinc-700 p-1" /> seconds</label>
           <div className="ribbon-group">
             <span className="ribbon-group__label">Queue</span>
             <span className="font-mono text-xs text-zinc-100 tabular-nums">
@@ -189,14 +218,40 @@ export function AudioJoinerPanel({
               Playback &amp; stitch sequence
             </span>
           </div>
-          <span className="font-mono text-[11px] text-zinc-500">Top-to-bottom sequential join</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline font-mono text-[11px] text-zinc-500">Top-to-bottom sequential join</span>
+            <HoldButton
+              size="sm"
+              radius={0}
+              holdTime={400}
+              resetAfter={240}
+              backgroundColor="#181918"
+              fillColor="#ff4d4d"
+              textColor="#a1a1aa"
+              fillTextColor="#ffffff"
+              icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+              doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+              doneLabel="Cleared"
+              disabled={processing}
+              onHold={() => {
+                stopAudition();
+                setJoinFiles([]);
+                onReset();
+              }}
+              aria-label="Clear all audio tracks"
+              title="Hold to clear all"
+              className="!h-6 !px-2 text-[10px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+            >
+              Clear all
+            </HoldButton>
+          </div>
         </header>
 
         <div className="divide-y divide-[var(--hw-border)] max-h-[300px] overflow-y-auto">
           {joinFiles.map((track, index) => {
             const ext = track.name.split('.').pop()?.toUpperCase() || 'AUDIO';
-            const trackKey = `${track.name}-${track.size}-${track.lastModified}-${index}`;
-            const isPlaying = playingTrackKey === trackKey;
+            const trackKey = `${track.name}-${track.size}-${track.lastModified}`;
+            const isPlaying = playingTrack === track;
             const isDraggingThis = dragIndex === index;
             const isDropTarget = dropTargetIndex === index && dragIndex !== null && dragIndex !== index;
             return (
@@ -248,7 +303,7 @@ export function AudioJoinerPanel({
                   </span>
                   <button
                     type="button"
-                    onClick={() => toggleAuditionTrack(track, trackKey)}
+                    onClick={() => toggleAuditionTrack(track)}
                     aria-label={isPlaying ? `Pause ${track.name}` : `Preview ${track.name}`}
                     className={`w-7 h-7 flex items-center justify-center border shrink-0 cursor-pointer transition-colors ${
                       isPlaying
@@ -269,6 +324,7 @@ export function AudioJoinerPanel({
                 </div>
 
                 <nav className="flex items-center gap-1.5 shrink-0" aria-label={`Remove ${track.name}`}>
+                  <label className="font-mono text-xs text-zinc-300">Volume <input aria-label={`Volume for ${track.name}`} type="range" min="0" max="100" value={Math.round((volumes?.get(track) ?? 1) * 100)} onChange={event => { const value = Number(event.target.value) / 100; setVolumes?.(previous => new Map(previous).set(track, value)); if (playingTrack === track && auditionAudioRef.current) auditionAudioRef.current.volume = value; }} /></label>
                   <HoldButton
                     holdTime={550}
                     onHold={() => removeTrack(index)}

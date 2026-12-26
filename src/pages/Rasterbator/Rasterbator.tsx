@@ -17,6 +17,7 @@ import { PosterResultCard } from './components/PosterResultCard';
 import SlideCommit from '../../components/SlideCommit';
 import AnimatedContent from '../../components/AnimatedContent';
 import { useViewportPan } from '../../hooks/useViewportPan';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 interface RasterbatorProps {
   onGoHome: () => void;
@@ -42,6 +43,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
   const [orientation, setOrientation] = useState<'Portrait' | 'Landscape'>('Portrait');
   const [columns, setColumns] = useState<number>(5);
   const [rows, setRows] = useState<number>(3);
+  const [cropRect, setCropRect] = useState({ x: 0, y: 0, width: 1, height: 1 });
   const [styleMode, setStyleMode] = useState<'color' | 'bw' | 'halftone'>('color');
   const [lockAspect, setLockAspect] = useState<boolean>(true);
   const [showCropMarks, setShowCropMarks] = useState<boolean>(true);
@@ -63,9 +65,82 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [posterZoom, setPosterZoom] = useState(100);
   const posterViewportRef = useRef<HTMLDivElement>(null);
+  const isRestoringHistoryRef = useRef(false);
+  const skipNextHistoryRecordRef = useRef(false);
   const { panOffset, isPanning, handleViewportPanStart, resetPan } = useViewportPan({
     viewportRef: posterViewportRef,
   });
+
+  const posterHistorySnap = {
+    pageSize,
+    orientation,
+    columns,
+    rows,
+    cropRect,
+    styleMode,
+    lockAspect,
+    showCropMarks,
+    showSheetNumbers,
+    rotation,
+    flipH,
+    flipV,
+    dotSize,
+    invertHalftone,
+  };
+
+  const posterHistory = useActionHistory<typeof posterHistorySnap>(posterHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(file && !resultUrl && !processing),
+    onRestore: (snap) => {
+      isRestoringHistoryRef.current = true;
+      setPageSize(snap.pageSize);
+      setOrientation(snap.orientation);
+      setColumns(snap.columns);
+      setRows(snap.rows);
+      setCropRect(snap.cropRect);
+      setStyleMode(snap.styleMode);
+      setLockAspect(snap.lockAspect);
+      setShowCropMarks(snap.showCropMarks);
+      setShowSheetNumbers(snap.showSheetNumbers);
+      setRotation(snap.rotation);
+      setFlipH(snap.flipH);
+      setFlipV(snap.flipV);
+      setDotSize(snap.dotSize);
+      setInvertHalftone(snap.invertHalftone);
+      queueMicrotask(() => {
+        isRestoringHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!file || resultUrl || processing || isRestoringHistoryRef.current) return;
+    if (skipNextHistoryRecordRef.current) {
+      skipNextHistoryRecordRef.current = false;
+      posterHistory.reset(posterHistorySnap);
+      return;
+    }
+    posterHistory.record(posterHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    file,
+    resultUrl,
+    processing,
+    pageSize,
+    orientation,
+    columns,
+    rows,
+    cropRect,
+    styleMode,
+    lockAspect,
+    showCropMarks,
+    showSheetNumbers,
+    rotation,
+    flipH,
+    flipV,
+    dotSize,
+    invertHalftone,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -111,10 +186,12 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     img.onload = () => {
       setImageDims({ width: img.naturalWidth, height: img.naturalHeight });
       if (lockAspect) {
+        skipNextHistoryRecordRef.current = true;
         recalcRows(columns, img.naturalWidth, img.naturalHeight, pageSize, orientation);
       }
     };
     img.src = url;
+    posterHistory.reset(posterHistorySnap);
   };
 
   const recalcRows = (cols: number, imgW: number, imgH: number, sizeKey: keyof typeof PAGE_SIZES, orient: 'Portrait' | 'Landscape') => {
@@ -222,6 +299,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     setOrientation('Portrait');
     setColumns(5);
     setRows(3);
+    setCropRect({ x: 0, y: 0, width: 1, height: 1 });
     setStyleMode('color');
     setLockAspect(true);
     setShowCropMarks(true);
@@ -234,6 +312,22 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     setPosterZoom(100);
     resetPan();
     setActiveTab('grid');
+    posterHistory.reset({
+      pageSize: 'A4',
+      orientation: 'Portrait',
+      columns: 5,
+      rows: 3,
+      cropRect: { x: 0, y: 0, width: 1, height: 1 },
+      styleMode: 'color',
+      lockAspect: true,
+      showCropMarks: true,
+      showSheetNumbers: true,
+      rotation: 0,
+      flipH: false,
+      flipV: false,
+      dotSize: HALFTONE_CELL_SIZE,
+      invertHalftone: false,
+    });
   };
 
   // Physical Poster Total Dimensions
@@ -277,6 +371,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
           orientation,
           columns,
           rows,
+          cropRect,
           styleMode,
           showCropMarks,
           showSheetNumbers,
@@ -316,6 +411,10 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
         icon={PrinterIcon}
         fileName={file?.name}
         fileMeta={file ? `${effDims ? `${effDims.width} × ${effDims.height}px` : 'Loading image'} · ${columns * rows} sheets` : undefined}
+        onUndo={file && !resultUrl && !processing ? () => posterHistory.undo() : undefined}
+        onRedo={file && !resultUrl && !processing ? () => posterHistory.redo() : undefined}
+        canUndo={Boolean(file && !resultUrl && !processing && posterHistory.canUndo)}
+        canRedo={Boolean(file && !resultUrl && !processing && posterHistory.canRedo)}
         onGoHome={() => {
           if (file || resultUrl || processing) {
             reset();
@@ -439,6 +538,8 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
             {/* ═══ FULL-WIDTH MAIN PREVIEW STAGE ═════════════════════════════════ */}
             <div className="image-workbench__main relative flex-1 flex flex-col min-h-0">
               <PosterPreviewStage
+                cropRect={cropRect}
+                onCropRectChange={setCropRect}
                 file={file}
                 previewUrl={previewUrl!}
                 imageDims={imageDims}
@@ -454,6 +555,8 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                 posterInchH={posterInchH}
                 styleMode={styleMode}
                 posterZoom={posterZoom}
+                showCropMarks={showCropMarks}
+                showSheetNumbers={showSheetNumbers}
                 rotation={rotation}
                 flipH={flipH}
                 flipV={flipV}

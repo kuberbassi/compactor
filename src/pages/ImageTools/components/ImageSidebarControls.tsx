@@ -10,6 +10,8 @@ import ScrubField from '../../../components/ScrubField';
 import SquishSwitch from '../../../components/SquishSwitch';
 import { ColorPopoverButton } from '../../../components/Workspace/ColorPopoverButton';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import HoldButton from '../../../components/HoldButton';
+import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import type {
   PdfCanvasObjectSummary,
   PdfCanvasTool,
@@ -372,7 +374,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 onChange={e => handleHeightChange(e.target.value)}
                 className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
               />
-              <WarmTooltip content={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'} side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
@@ -413,7 +415,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Rotate</span>
-              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
@@ -423,7 +425,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               </WarmTooltip>
-              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
@@ -457,7 +459,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
-              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('flipH', !flipH)}
@@ -468,7 +470,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   <span>Flip H</span>
                 </button>
               </WarmTooltip>
-              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('flipV', !flipV)}
@@ -558,7 +560,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       className="w-full font-mono text-xs"
                     />
                   </div>
-                  <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => setDisplayGrid(!displayGrid)}
@@ -568,7 +570,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       <Grid className="w-3.5 h-3.5" />
                     </button>
                   </WarmTooltip>
-                  <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+                  <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <button
                       type="button"
                       onClick={() => {
@@ -705,7 +707,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             <div className="ribbon-group">
               <span className="ribbon-group__label">Privacy Blur</span>
-              <WarmTooltip content="Auto-Detect Faces in Image" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Auto-Detect Faces in Image" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   disabled={detectingFaces || !imageRef.current}
@@ -720,6 +722,15 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       });
                       if (detected.length > 0) {
                         updateSetting('blurRegions', detected);
+                        notifyExportSuccess(
+                          `Detected ${detected.length} face region${detected.length === 1 ? '' : 's'}`,
+                          'Drag or resize any blur box on the preview.',
+                        );
+                      } else {
+                        notifyExportSuccess(
+                          'No faces detected automatically',
+                          'Use + Blur Box to place a movable blur region.',
+                        );
                       }
                     } finally {
                       setDetectingFaces(false);
@@ -732,7 +743,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 </button>
               </WarmTooltip>
 
-              <WarmTooltip content="Add Manual Blur Box" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Add Manual Blur Box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => {
@@ -756,13 +767,61 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
               {blurRegions.length > 0 && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => updateSetting('blurRegions', [])}
-                    className="h-7 px-2 text-[11px] font-mono text-rose-300 border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 cursor-pointer"
-                  >
-                    Clear ({blurRegions.length})
-                  </button>
+                  <WarmTooltip content="Switch between pixelate and smooth blur" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextStyle = (blurRegions[0]?.style ?? 'pixelate') === 'pixelate' ? 'blur' : 'pixelate';
+                        updateSetting(
+                          'blurRegions',
+                          blurRegions.map(r => ({ ...r, style: nextStyle })),
+                        );
+                      }}
+                      className="ribbon-action-btn"
+                    >
+                      <span>{(blurRegions[0]?.style ?? 'pixelate') === 'pixelate' ? 'Pixelate' : 'Blur'}</span>
+                    </button>
+                  </WarmTooltip>
+                  <ScrubField
+                    label="Strength"
+                    value={blurRegions[0]?.strength ?? 14}
+                    min={4}
+                    max={32}
+                    step={2}
+                    size="sm"
+                    accent="#ececed"
+                    chipColor="#151615"
+                    onChange={v => {
+                      const nextStrength = Math.round(v);
+                      updateSetting(
+                        'blurRegions',
+                        blurRegions.map(r => ({ ...r, strength: nextStrength })),
+                      );
+                    }}
+                    className="w-24 font-mono text-xs"
+                  />
+                  <WarmTooltip content={`Hold to clear ${blurRegions.length} blur box${blurRegions.length === 1 ? '' : 'es'}`} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <span>
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={400}
+                        resetAfter={250}
+                        backgroundColor="#181918"
+                        fillColor="#ff4d4d"
+                        textColor="#a8aba8"
+                        fillTextColor="#ffffff"
+                        icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                        doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                        doneLabel={null}
+                        onHold={() => updateSetting('blurRegions', [])}
+                        aria-label={`Hold to clear ${blurRegions.length} blur boxes`}
+                        className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
+                      >
+                        {null}
+                      </HoldButton>
+                    </span>
+                  </WarmTooltip>
                 </>
               )}
             </div>
@@ -849,6 +908,28 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
+              <WarmTooltip content="Tilt or rotate watermark angle (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                <div>
+                  <ScrubField
+                    label="Angle"
+                    suffix="°"
+                    value={activeSettings?.watermarkRotation ?? ((activeSettings?.watermarkPosition ?? 'center') === 'pattern' ? -30 : 0)}
+                    min={-180}
+                    max={180}
+                    step={5}
+                    size="sm"
+                    accent="#ececed"
+                    chipColor="#151615"
+                    onChange={v => updateSetting('watermarkRotation', Math.round(v))}
+                    className="w-24 font-mono text-xs"
+                  />
+                </div>
+              </WarmTooltip>
+            </div>
+
+            <span className="ribbon-divider" />
+
+            <div className="ribbon-group">
               <span className="ribbon-group__label">Color</span>
               <input
                 type="color"
@@ -884,10 +965,9 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     aria-pressed={canvasTool === 'text'}
                     onClick={onAddText}
                     onDoubleClick={() => setCanvasTool('text')}
-                    className={`ribbon-action-btn ${canvasTool === 'text' ? 'is-active' : ''}`}
+                    className={`ribbon-icon-btn ${canvasTool === 'text' ? 'is-active' : ''}`}
                   >
                     <Type className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Text</span>
                   </button>
                 </WarmTooltip>
                 <WarmTooltip content="Upload an image or logo overlay onto the canvas" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
@@ -895,10 +975,9 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     type="button"
                     aria-label="Upload Image"
                     onClick={onRequestOverlayImage}
-                    className="ribbon-action-btn"
+                    className="ribbon-icon-btn"
                   >
                     <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Image</span>
                   </button>
                 </WarmTooltip>
                 <WarmTooltip content="Draw translucent highlight box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
@@ -1186,13 +1265,28 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       </>
                     )}
                     {canvasObjectCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={onClearAllAnnotations}
-                        className="ribbon-reset-btn"
-                      >
-                        Clear All
-                      </button>
+                      <WarmTooltip content="Hold to clear all annotations" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                        <span>
+                          <HoldButton
+                            size="sm"
+                            radius={0}
+                            holdTime={400}
+                            resetAfter={250}
+                            backgroundColor="#181918"
+                            fillColor="#ff4d4d"
+                            textColor="#a8aba8"
+                            fillTextColor="#ffffff"
+                            icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                            doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                            doneLabel={null}
+                            onHold={onClearAllAnnotations}
+                            aria-label="Hold to clear all annotations"
+                            className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
+                          >
+                            {null}
+                          </HoldButton>
+                        </span>
+                      </WarmTooltip>
                     )}
                   </div>
                 </>
@@ -1303,7 +1397,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             <span className="ribbon-divider" />
 
             <div className="ribbon-group">
-              <WarmTooltip content="Rotate Selected Page Left" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate Selected Page Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
@@ -1313,7 +1407,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               </WarmTooltip>
-              <WarmTooltip content="Rotate Selected Page Right" side="bottom" surfaceColor="#1e1f1e" inkColor="#ffffff" size="sm" radius={0}>
+              <WarmTooltip content="Rotate Selected Page Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                 <button
                   type="button"
                   onClick={() => updateSetting('rotation', (rotation + 90) % 360)}

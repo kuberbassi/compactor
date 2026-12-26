@@ -4,6 +4,7 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { ArrowLeft, ArrowRight, FileText, Lock as LockIcon } from 'lucide-react';
 import { WorkspaceZoomControls } from '../../../components/Workspace/WorkspaceControls';
+import WarmTooltip from '../../../components/WarmTooltip';
 import { useViewportPan } from '../../../hooks/useViewportPan';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -325,24 +326,26 @@ export const PdfSinglePageStage: React.FC<PdfSinglePageStageProps> = ({
           </span>
           {(onPreviousPage || onNextPage) && (
             <>
-              <button
-                type="button"
-                onClick={onPreviousPage}
-                disabled={!canPreviousPage}
-                title="Previous page"
-                aria-label="Previous page"
-              >
-                <ArrowLeft aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={onNextPage}
-                disabled={!canNextPage}
-                title="Next page"
-                aria-label="Next page"
-              >
-                <ArrowRight aria-hidden="true" />
-              </button>
+              <WarmTooltip content="Previous page" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+                <button
+                  type="button"
+                  onClick={onPreviousPage}
+                  disabled={!canPreviousPage}
+                  aria-label="Previous page"
+                >
+                  <ArrowLeft aria-hidden="true" />
+                </button>
+              </WarmTooltip>
+              <WarmTooltip content="Next page" side="bottom" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+                <button
+                  type="button"
+                  onClick={onNextPage}
+                  disabled={!canNextPage}
+                  aria-label="Next page"
+                >
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              </WarmTooltip>
             </>
           )}
           {extraToolbarActions && (
@@ -371,40 +374,35 @@ export const PdfSinglePageStage: React.FC<PdfSinglePageStageProps> = ({
           <div
             className="pdf-organizer__preview"
             style={{
-              width: `${zoom * 0.72}%`,
-              maxWidth: `${zoom * 0.46}rem`,
+              width: `${zoom * 0.85}%`,
+              maxWidth: `${zoom * 0.56}rem`,
               transform: panOffset.x !== 0 || panOffset.y !== 0 ? `translate3d(${panOffset.x}px, ${panOffset.y}px, 0)` : undefined,
             }}
           >
-            {canvasReady || thumbnailUrl ? (
-              <span
-                className="pdf-organizer__preview-paper"
-                style={{
-                  transform: !canvasReady && rotation ? `rotate(${rotation}deg)` : undefined,
-                }}
-              >
-                {canvasReady ? (
-                  <canvas
-                    ref={canvasRef}
-                    role="img"
-                    aria-label={`Page ${displayPageNumber}`}
-                    className="w-full h-auto block pointer-events-none"
-                  />
-                ) : (
-                  <>
-                    <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
-                    <img src={thumbnailUrl} alt={`Page ${displayPageNumber}`} draggable={false} />
-                  </>
-                )}
-                {overlays}
-              </span>
-            ) : (
-              <span>
-                <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
-                <FileText aria-hidden="true" />
-                Rendering page {displayPageNumber}…
-              </span>
-            )}
+            <span
+              className={canvasReady || thumbnailUrl ? 'pdf-organizer__preview-paper' : undefined}
+              style={{
+                transform: !canvasReady && rotation ? `rotate(${rotation}deg)` : undefined,
+              }}
+            >
+              <canvas
+                ref={canvasRef}
+                role={canvasReady ? 'img' : undefined}
+                aria-label={canvasReady ? `Page ${displayPageNumber}` : undefined}
+                aria-hidden={canvasReady ? undefined : true}
+                className={canvasReady ? 'w-full h-auto block pointer-events-none' : 'hidden'}
+              />
+              {!canvasReady && thumbnailUrl && (
+                <img src={thumbnailUrl} alt={`Page ${displayPageNumber}`} draggable={false} />
+              )}
+              {!canvasReady && !thumbnailUrl && (
+                <>
+                  <FileText aria-hidden="true" />
+                  Rendering page {displayPageNumber}…
+                </>
+              )}
+              {(canvasReady || thumbnailUrl) && overlays}
+            </span>
           </div>
         )}
       </div>

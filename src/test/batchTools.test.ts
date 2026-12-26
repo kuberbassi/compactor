@@ -57,11 +57,16 @@ describe('shared compressor batch rules', () => {
     vi.useRealTimers();
   });
 
-  it('downloads blob results through a temporary URL without navigating the page', () => {
+  it('downloads blob results through a temporary URL without navigating the page and emits export toast', () => {
     vi.useFakeTimers();
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fresh-export');
     const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const toasted: Array<{ title: string; description?: string }> = [];
+    const listener = (ev: Event) => {
+      toasted.push((ev as CustomEvent<{ title: string; description?: string }>).detail);
+    };
+    window.addEventListener('compactor:export-toast', listener);
 
     downloadResult({
       url: 'blob:preview-url',
@@ -71,10 +76,13 @@ describe('shared compressor batch rules', () => {
 
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
+    expect(toasted).toHaveLength(1);
+    expect(toasted[0].title).toContain('finished.mp4');
     expect(document.querySelector('a[href="blob:fresh-export"]')).toBeNull();
     vi.runAllTimers();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:fresh-export');
 
+    window.removeEventListener('compactor:export-toast', listener);
     click.mockRestore();
     createObjectURL.mockRestore();
     revokeObjectURL.mockRestore();

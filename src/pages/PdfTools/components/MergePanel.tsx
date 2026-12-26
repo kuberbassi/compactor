@@ -92,6 +92,29 @@ export const MergePanel: React.FC<MergePanelProps> = ({
             <span className="font-mono text-[11px] text-zinc-400">
               Drag square tiles in the right sequence panel to set final merge order.
             </span>
+            {multipleFiles.length > 0 && (
+              <div className="ribbon-group ml-auto">
+                <HoldButton
+                  size="sm"
+                  radius={0}
+                  holdTime={400}
+                  resetAfter={240}
+                  backgroundColor="#151615"
+                  fillColor="#ff4d4d"
+                  textColor="#a1a1aa"
+                  fillTextColor="#ffffff"
+                  icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                  doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                  doneLabel="Cleared"
+                  onHold={onClearQueue}
+                  aria-label="Clear all queued PDFs"
+                  title="Hold to clear all"
+                  className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                >
+                  Clear all
+                </HoldButton>
+              </div>
+            )}
           </div>
         </div>
       </div>

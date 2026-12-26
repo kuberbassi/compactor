@@ -36,6 +36,7 @@ export interface FileSettings {
   watermarkOpacity: number;
   watermarkFontSize: number;
   watermarkColor: string;
+  watermarkRotation?: number;
   // Scan Cleanup & Halftone
   scanEnhanceMode: 'none' | 'smart-contrast' | 'crisp-bw' | 'halftone';
   halftoneDotSize: number;
@@ -45,8 +46,8 @@ export interface FileSettings {
 
 export const IMAGE_TABS = [
   { id: 'compress',    label: 'Compress & Convert', Icon: Sliders },
-  { id: 'annotate',    label: 'Annotate',           Icon: PenTool },
   { id: 'transform',   label: 'Transform',          Icon: ResizeIcon },
+  { id: 'annotate',    label: 'Annotate',           Icon: PenTool },
   { id: 'filter',      label: 'Filters',            Icon: FilterIcon },
   { id: 'watermark',   label: 'Watermark',          Icon: WatermarkIcon },
   { id: 'image-to-pdf', label: 'To PDF',            Icon: PdfIcon },

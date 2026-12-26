@@ -3,7 +3,6 @@ import { FileUploader } from '../../components/Common/FileUploader';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
-import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import HoldButton from '../../components/HoldButton';
 import { formatBytes } from '../../utils/image';
 import { isTauriDesktop } from '../../utils/desktopBridge';
@@ -30,6 +29,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   X,
   Zap as ZapIcon,
 } from 'lucide-react';
@@ -40,6 +40,7 @@ import AnimatedContent from '../../components/AnimatedContent';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
 import { moveQueueItem } from '../ImageTools/imagePdfQueue';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 const FORMAT_CATEGORIES = {
   video: [
@@ -110,21 +111,64 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
   const draggedIndexRef = useRef<number | null>(null);
   const stopRequestedRef = useRef(false);
   const resultUrlsRef = useRef(new Set<string>());
+  const isRestoringHistoryRef = useRef(false);
+  const hadSessionRef = useRef(false);
+
+  const converterHistorySnap = {
+    items: items.map(item => ({ id: item.id, file: item.file, extension: item.extension })),
+    targetCategory,
+    targetFormat,
+  };
+
+  const converterHistory = useActionHistory<typeof converterHistorySnap>(converterHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(!hasRun && !processing && items.length > 0),
+    isEqual: (a, b) =>
+      a.targetCategory === b.targetCategory &&
+      a.targetFormat === b.targetFormat &&
+      a.items.length === b.items.length &&
+      a.items.every((item, idx) => item.id === b.items[idx]?.id),
+    onRestore: (snap) => {
+      isRestoringHistoryRef.current = true;
+      setItems(
+        snap.items.map(entry => ({
+          id: entry.id,
+          file: entry.file,
+          extension: entry.extension,
+          status: 'pending' as const,
+          progress: 0,
+          statusText: 'Waiting',
+        })),
+      );
+      setTargetCategory(snap.targetCategory);
+      setTargetFormat(snap.targetFormat);
+      queueMicrotask(() => {
+        isRestoringHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const active = items.length > 0 && !hasRun;
+    if (!active) {
+      if (items.length === 0) hadSessionRef.current = false;
+      return;
+    }
+    if (processing || isRestoringHistoryRef.current) return;
+    if (!hadSessionRef.current) {
+      hadSessionRef.current = true;
+      converterHistory.reset(converterHistorySnap);
+      return;
+    }
+    converterHistory.record(converterHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, targetCategory, targetFormat, processing, hasRun]);
 
   const files = useMemo(() => items.map(item => item.file), [items]);
   const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
   const supportedTargets = useMemo(() => getCommonSupportedTargets(files), [files]);
   const completedItems = items.filter(item => item.status === 'completed' && item.result);
   const failedItems = items.filter(item => item.status === 'error');
-
-  useEffect(() => {
-    if (hasRun && completedItems.length > 0) {
-      notifyExportSuccess(
-        'Conversion complete',
-        `${completedItems.length} ${completedItems.length === 1 ? 'file' : 'files'} converted to ${targetFormat.toUpperCase()}`
-      );
-    }
-  }, [completedItems.length, hasRun, targetFormat]);
 
   useEffect(() => () => {
     resultUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
@@ -363,6 +407,10 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
         icon={RefreshCw}
         fileName={items.length === 1 ? items[0].file.name : items.length > 1 ? `${items.length} files in queue` : undefined}
         fileMeta={items.length ? formatBytes(totalBytes) : undefined}
+        onUndo={!hasRun && !processing && items.length > 0 ? () => converterHistory.undo() : undefined}
+        onRedo={!hasRun && !processing && items.length > 0 ? () => converterHistory.redo() : undefined}
+        canUndo={Boolean(!hasRun && !processing && items.length > 0 && converterHistory.canUndo)}
+        canRedo={Boolean(!hasRun && !processing && items.length > 0 && converterHistory.canRedo)}
         onGoHome={() => (items.length > 0 || processing || hasRun ? reset() : onGoHome())}
         actions={!processing && !hasRun ? <ToolModeSwitcher
           label="File tools"
@@ -646,10 +694,31 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <i className="w-1.5 h-1.5 bg-[#2ce583] inline-block shrink-0" aria-hidden="true" />
                   <span className="font-mono text-[11px] font-bold text-white uppercase tracking-wider">Queue</span>
-                  <span className="font-mono text-[11px] text-zinc-400 truncate">
+                  <span className="font-mono text-[11px] text-zinc-400 truncate tabular-nums">
                     {items.length} {items.length === 1 ? 'file' : 'files'} · {formatBytes(totalBytes)}
                   </span>
                 </div>
+                {items.length > 0 && !processing && (
+                  <HoldButton
+                    size="sm"
+                    radius={0}
+                    holdTime={380}
+                    resetAfter={240}
+                    backgroundColor="#181918"
+                    fillColor="#ff4d4d"
+                    textColor="#a1a1aa"
+                    fillTextColor="#ffffff"
+                    icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                    doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                    doneLabel="Cleared"
+                    onHold={reset}
+                    aria-label="Clear all queued files"
+                    title="Hold to clear all"
+                    className="!h-6 !px-2 text-[10px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                  >
+                    Clear all
+                  </HoldButton>
+                )}
               </div>
 
               <div className="flex-1 overflow-y-auto p-2.5 space-y-2" aria-label="Files waiting for conversion">
@@ -881,7 +950,10 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
 
               <div className="result-workbench-card__preview !items-stretch !justify-start !min-h-0">
                 <div className="w-full space-y-2" aria-live="polite">
-                  {items.map(item => (
+                  {items.map(item => {
+                    const resultExt = (item.result?.name.split('.').pop() || targetFormat || '').toUpperCase();
+                    const sourceExt = (item.extension || getFileExtension(item.file) || '').toUpperCase();
+                    return (
                     <div
                       key={item.id}
                       className="flex min-w-0 flex-col gap-3 border border-[var(--hw-border)] bg-[#151615] p-3.5 sm:flex-row sm:items-center"
@@ -895,13 +967,20 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                           <FileIcon className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
                         )}
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-white">
-                            {item.result?.name || item.file.name}
-                          </p>
-                          <p className={`mt-0.5 text-[10px] font-mono ${item.error ? 'text-rose-300' : 'text-zinc-400'}`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <p className="truncate text-xs font-semibold text-white">
+                              {item.result?.name || item.file.name}
+                            </p>
+                            {sourceExt && resultExt && (
+                              <span className="px-1.5 py-0.5 bg-[#181918] border border-[var(--hw-border-strong)] font-mono text-[10px] font-bold text-zinc-200 uppercase shrink-0">
+                                {sourceExt} → {resultExt}
+                              </span>
+                            )}
+                          </div>
+                          <p className={`mt-0.5 text-[10px] font-mono tabular-nums ${item.error ? 'text-rose-300' : 'text-zinc-400'}`}>
                             {item.error
                               || (item.result
-                                ? `${formatBytes(item.file.size)} → ${formatBytes(item.result.blob.size)}`
+                                ? `${item.file.name} · ${formatBytes(item.file.size)} → ${formatBytes(item.result.blob.size)}`
                                 : item.statusText)}
                           </p>
                         </div>
@@ -910,7 +989,7 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                         {item.result && (
                           <ResultDownloadButton
                             result={item.result}
-                            className="result-workbench-card__btn-secondary flex-1 sm:flex-none"
+                            className="result-workbench-card__btn-primary flex-1 sm:flex-none"
                           >
                             Download
                           </ResultDownloadButton>
@@ -926,7 +1005,8 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

@@ -9,7 +9,7 @@ import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceContr
 import HoldButton from '../../components/HoldButton';
 import { processImage, formatBytes, loadImage, watermarkImage } from '../../utils/image';
 import type { ImageProcessResult } from '../../utils/image';
-import { appendUniqueFiles, downloadAll, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
+import { appendUniqueFiles, downloadAll, downloadResult, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import type { CompressionPreset } from '../../utils/batch';
 import { 
   Image as ImageIcon,
@@ -33,6 +33,7 @@ import { renderFabricStateToCanvas, type FabricSerializedState } from '../../uti
 import { createObjectUrlOwner } from '../../utils/objectUrl';
 import { IMAGE_TABS as TABS, normalizeImageTab } from './imageToolsConfig';
 import type { FileSettings, ImageTabId as TabId, LegacyImageTabId } from './imageToolsConfig';
+import { useActionHistory } from '../../hooks/useActionHistory';
 import { moveQueueItem, remapActiveQueueIndex } from './imagePdfQueue';
 import SlideCommit from '../../components/SlideCommit';
 import SquishSwitch from '../../components/SquishSwitch';
@@ -331,6 +332,126 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const [cropApplied, setCropApplied] = useState<boolean>(false);
 
   const [displayGrid, setDisplayGrid] = useState(true);
+  const isRestoringImageHistoryRef = useRef(false);
+  const hadImageSessionRef = useRef(false);
+
+  const imageHistorySnap = {
+    fileSettingsList,
+    activeIndex,
+    sameForAll,
+    compressionPreset,
+    removeMetadata,
+    compressMethod,
+    targetSize,
+    targetUnit,
+    quality,
+    format,
+    maxWidth,
+    maxHeight,
+    aspectRatioLocked,
+    rotation,
+    previewRotation,
+    flipH,
+    flipV,
+    cropAspect,
+    grayscale,
+    cropLeftPct,
+    cropTopPct,
+    cropWidthPct,
+    cropHeightPct,
+    cropApplied,
+    pdfFilter,
+    pdfOrientation,
+    pdfPageSize,
+    pdfMargin,
+  };
+
+  const imageHistory = useActionHistory<typeof imageHistorySnap>(imageHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(files.length > 0 && !processing && results.length === 0 && activeTab !== 'annotate'),
+    onRestore: (snap) => {
+      isRestoringImageHistoryRef.current = true;
+      setFileSettingsList(snap.fileSettingsList);
+      setActiveIndex(snap.activeIndex);
+      setSameForAll(snap.sameForAll);
+      setCompressionPreset(snap.compressionPreset);
+      setRemoveMetadata(snap.removeMetadata);
+      setCompressMethod(snap.compressMethod);
+      setTargetSize(snap.targetSize);
+      setTargetUnit(snap.targetUnit);
+      setQuality(snap.quality);
+      setFormat(snap.format);
+      setMaxWidth(snap.maxWidth);
+      setMaxHeight(snap.maxHeight);
+      setAspectRatioLocked(snap.aspectRatioLocked);
+      setRotation(snap.rotation);
+      setPreviewRotation(snap.previewRotation);
+      setFlipH(snap.flipH);
+      setFlipV(snap.flipV);
+      setCropAspect(snap.cropAspect);
+      setGrayscale(snap.grayscale);
+      setCropLeftPct(snap.cropLeftPct);
+      setCropTopPct(snap.cropTopPct);
+      setCropWidthPct(snap.cropWidthPct);
+      setCropHeightPct(snap.cropHeightPct);
+      setCropApplied(snap.cropApplied);
+      setPdfFilter(snap.pdfFilter);
+      setPdfOrientation(snap.pdfOrientation);
+      setPdfPageSize(snap.pdfPageSize);
+      setPdfMargin(snap.pdfMargin);
+      queueMicrotask(() => {
+        isRestoringImageHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const active = files.length > 0 && fileSettingsList.length > 0;
+    if (!active) {
+      hadImageSessionRef.current = false;
+      return;
+    }
+    if (processing || results.length > 0 || isRestoringImageHistoryRef.current) return;
+    if (!hadImageSessionRef.current) {
+      hadImageSessionRef.current = true;
+      imageHistory.reset(imageHistorySnap);
+      return;
+    }
+    imageHistory.record(imageHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    files.length,
+    fileSettingsList,
+    activeIndex,
+    sameForAll,
+    compressionPreset,
+    removeMetadata,
+    compressMethod,
+    targetSize,
+    targetUnit,
+    quality,
+    format,
+    maxWidth,
+    maxHeight,
+    aspectRatioLocked,
+    rotation,
+    previewRotation,
+    flipH,
+    flipV,
+    cropAspect,
+    grayscale,
+    cropLeftPct,
+    cropTopPct,
+    cropWidthPct,
+    cropHeightPct,
+    cropApplied,
+    pdfFilter,
+    pdfOrientation,
+    pdfPageSize,
+    pdfMargin,
+    processing,
+    results.length,
+  ]);
 
   const applyCompressionPreset = (preset: CompressionPreset) => {
     setCompressionPreset(preset);
@@ -727,6 +848,36 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     }
   };
 
+  const bakeBlurAndTransformsIfNeeded = async (
+    sourceFile: File,
+    s?: FileSettings,
+    includeRotation = true,
+  ): Promise<File> => {
+    if (!s) return sourceFile;
+    const hasBlur = Boolean(s.blurRegions && s.blurRegions.length > 0);
+    const hasRotation = includeRotation && Boolean(s.rotation && s.rotation % 360 !== 0);
+    const hasTransform = Boolean(s.cropApplied || s.flipH || s.flipV || s.grayscale || hasRotation);
+    if (!hasBlur && !hasTransform) return sourceFile;
+
+    const processed = await processImage(sourceFile, {
+      quality: 0.96,
+      format: sourceFile.type || 'image/png',
+      rotation: includeRotation ? s.rotation : 0,
+      flipH: s.flipH,
+      flipV: s.flipV,
+      grayscale: s.grayscale,
+      blurRegions: s.blurRegions,
+      cropAspect: s.cropApplied ? s.cropAspect : undefined,
+      cropLeftPct: s.cropApplied ? s.cropLeftPct : undefined,
+      cropTopPct: s.cropApplied ? s.cropTopPct : undefined,
+      cropWidthPct: s.cropApplied ? s.cropWidthPct : undefined,
+      cropHeightPct: s.cropApplied ? s.cropHeightPct : undefined,
+    });
+    return new File([processed.blob], processed.name || sourceFile.name, {
+      type: processed.blob.type || sourceFile.type || 'image/png',
+    });
+  };
+
   const startBatchCompression = async (retryIndexes?: number[]) => {
     if (files.length === 0) return;
     const indexes = retryIndexes ?? files.map((_, index) => index);
@@ -776,6 +927,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           s.compressMethod !== 'target' &&
           (targetMime === 'image/jpeg' || targetMime === 'image/png') &&
           !s.blurRegions?.length &&
+          !s.watermarkText?.trim() &&
           !(s.cropAspect && s.cropAspect !== 'none') &&
           Boolean(file.type) &&
           !lowerName.endsWith('.heic') &&
@@ -889,7 +1041,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         const sizeVal = parseFloat(s.targetSize);
         const targetSizeKB = s.targetUnit === 'MB' ? sizeVal * 1024 : sizeVal;
 
-        const result = await processImage(file, {
+        let result = await processImage(file, {
           quality: s.quality / 100, format: parsedFormat,
           maxWidth: s.maxWidth ? parseInt(s.maxWidth, 10) : undefined,
           maxHeight: s.maxHeight ? parseInt(s.maxHeight, 10) : undefined,
@@ -905,6 +1057,21 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           cropWidthPct: s.cropApplied ? s.cropWidthPct : undefined,
           cropHeightPct: s.cropApplied ? s.cropHeightPct : undefined,
         });
+        if (s.watermarkText?.trim()) {
+          const wmInput = new File([result.blob], result.name || file.name, {
+            type: result.blob.type || parsedFormat || 'image/png',
+          });
+          const wmResult = await watermarkImage(wmInput, {
+            text: s.watermarkText.trim(),
+            position: s.watermarkPosition ?? 'center',
+            opacity: s.watermarkOpacity ?? 0.4,
+            fontSize: s.watermarkFontSize ?? 48,
+            color: s.watermarkColor ?? '#ffffff',
+            rotation: s.watermarkRotation ?? ((s.watermarkPosition ?? 'center') === 'pattern' ? -30 : 0),
+          });
+          URL.revokeObjectURL(result.url);
+          result = { ...wmResult, originalSize: result.originalSize };
+        }
         resultSlots[position] = result;
         onUploadSuccess();
         return result;
@@ -953,13 +1120,15 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       async (file, i) => {
         setCurrentFileIndex(i);
         const s = fileSettingsList[i];
+        const preparedInput = await bakeBlurAndTransformsIfNeeded(file, s, true);
         const wText = s?.watermarkText || 'WATERMARK';
-        const result = await watermarkImage(file, {
+        const result = await watermarkImage(preparedInput, {
           text: wText,
           position: s?.watermarkPosition ?? 'center',
           opacity: s?.watermarkOpacity ?? 0.4,
           fontSize: s?.watermarkFontSize ?? 48,
           color: s?.watermarkColor ?? '#ffffff',
+          rotation: s?.watermarkRotation ?? ((s?.watermarkPosition ?? 'center') === 'pattern' ? -30 : 0),
         });
         resultSlots[i] = result;
         onUploadSuccess();
@@ -999,7 +1168,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     try {
       setCurrentFileIndex(0);
       setProgress(20);
-      const preparedFiles = await Promise.all(files.map((f, i) => buildAnnotatedImageFile(f, i)));
+      const annotatedFiles = await Promise.all(files.map((f, i) => buildAnnotatedImageFile(f, i)));
+      const preparedFiles = await Promise.all(
+        annotatedFiles.map((f, i) => bakeBlurAndTransformsIfNeeded(f, fileSettingsList[i], false)),
+      );
       const blob = await imagesToPdf(preparedFiles, {
         pageSize: pdfPageSize,
         orientation: pdfOrientation,
@@ -1050,7 +1222,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       async (file, i) => {
         setCurrentFileIndex(i);
         const s = fileSettingsList[i];
-        const result = await enhanceScanImage(file, {
+        const preparedInput = await bakeBlurAndTransformsIfNeeded(file, s, true);
+        const result = await enhanceScanImage(preparedInput, {
           mode: s?.scanEnhanceMode ?? 'smart-contrast',
           halftoneDotSize: s?.halftoneDotSize ?? 10,
           halftoneInvert: s?.halftoneInvert ?? false,
@@ -1104,10 +1277,24 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   const shortcutHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
   shortcutHandlerRef.current = (event: KeyboardEvent) => {
     if (isEditableShortcutTarget(event.target)) return;
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && files.length > 0 && !processing) {
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && activeTab === 'annotate' && files.length > 0 && !processing && results.length === 0) {
+      if (key === 'z' && !event.shiftKey && fabricLayerRef.current?.canUndo()) {
+        event.preventDefault();
+        void fabricLayerRef.current.undo();
+        return;
+      }
+      if (((key === 'z' && event.shiftKey) || key === 'y') && fabricLayerRef.current?.canRedo()) {
+        event.preventDefault();
+        void fabricLayerRef.current.redo();
+        return;
+      }
+    }
+    if (mod && event.key === 'Enter' && files.length > 0 && !processing) {
       event.preventDefault();
       handlePrimaryAction();
-    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && results.length > 0) {
+    } else if (mod && key === 's' && results.length > 0) {
       event.preventDefault();
       downloadAll(results);
     }
@@ -1224,14 +1411,22 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           }}
           onUndo={() => {
             if (activeTab === 'annotate') void fabricLayerRef.current?.undo();
-            else updateSetting('rotation', (rotation + 270) % 360);
+            else imageHistory.undo();
           }}
           onRedo={() => {
             if (activeTab === 'annotate') void fabricLayerRef.current?.redo();
-            else updateSetting('rotation', (rotation + 90) % 360);
+            else imageHistory.redo();
           }}
-          canUndo={activeTab === 'annotate' ? Boolean(fabricLayerRef.current?.canUndo()) : files.length > 0 && !processing && results.length === 0}
-          canRedo={activeTab === 'annotate' ? Boolean(fabricLayerRef.current?.canRedo()) : files.length > 0 && !processing && results.length === 0}
+          canUndo={
+            activeTab === 'annotate'
+              ? Boolean(fabricLayerRef.current?.canUndo())
+              : files.length > 0 && !processing && results.length === 0 && imageHistory.canUndo
+          }
+          canRedo={
+            activeTab === 'annotate'
+              ? Boolean(fabricLayerRef.current?.canRedo())
+              : files.length > 0 && !processing && results.length === 0 && imageHistory.canRedo
+          }
           modeSwitcher={!processing && results.length === 0 ? (
             <ToolModeSwitcher
               label="Image tools"
@@ -1458,12 +1653,45 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                       </div>
                     )}
 
-                    {/* Live privacy & face blur region preview overlays */}
+                    {/* Live privacy & face blur region preview overlays (movable & resizable) */}
                     {activeSettings?.blurRegions && activeSettings.blurRegions.length > 0 && activeSettings.blurRegions.map((region, idx) => (
                       <div
                         key={region.id}
                         aria-label={`Blur region ${idx + 1}`}
-                        className="absolute pointer-events-none border border-emerald-400/80 rounded-sm"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          e.stopPropagation();
+                          e.preventDefault();
+                          const parent = e.currentTarget.parentElement;
+                          if (!parent) return;
+                          const rect = parent.getBoundingClientRect();
+                          if (rect.width <= 0 || rect.height <= 0) return;
+                          const startX = e.clientX;
+                          const startY = e.clientY;
+                          const initLeft = region.leftPct;
+                          const initTop = region.topPct;
+                          const onMove = (me: PointerEvent) => {
+                            const dxPct = ((me.clientX - startX) / rect.width) * 100;
+                            const dyPct = ((me.clientY - startY) / rect.height) * 100;
+                            const nextLeft = Math.max(0, Math.min(100 - region.widthPct, initLeft + dxPct));
+                            const nextTop = Math.max(0, Math.min(100 - region.heightPct, initTop + dyPct));
+                            updateSetting(
+                              'blurRegions',
+                              (activeSettings?.blurRegions ?? []).map(r =>
+                                r.id === region.id
+                                  ? { ...r, leftPct: Number(nextLeft.toFixed(2)), topPct: Number(nextTop.toFixed(2)) }
+                                  : r,
+                              ),
+                            );
+                          };
+                          const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                          };
+                          window.addEventListener('pointermove', onMove);
+                          window.addEventListener('pointerup', onUp);
+                        }}
+                        className="group absolute pointer-events-auto cursor-move border border-[#2ce583]/85 hover:border-[#2ce583] select-none"
                         style={{
                           left: `${region.leftPct}%`,
                           top: `${region.topPct}%`,
@@ -1473,7 +1701,61 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           backgroundColor: region.style === 'pixelate' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.08)',
                           zIndex: 15,
                         }}
-                      />
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Remove blur region ${idx + 1}`}
+                          onPointerDown={e => e.stopPropagation()}
+                          onClick={e => {
+                            e.stopPropagation();
+                            updateSetting(
+                              'blurRegions',
+                              (activeSettings?.blurRegions ?? []).filter(r => r.id !== region.id),
+                            );
+                          }}
+                          className="opacity-0 group-hover:opacity-100 absolute -top-2.5 -right-2.5 w-5 h-5 bg-[#151615] border border-[#2ce583] text-white text-[10px] font-mono flex items-center justify-center cursor-pointer hover:bg-[#ff4d4d] hover:border-[#ff4d4d] transition-opacity"
+                        >
+                          ×
+                        </button>
+                        <div
+                          role="presentation"
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) return;
+                            e.stopPropagation();
+                            e.preventDefault();
+                            const box = e.currentTarget.parentElement;
+                            const parent = box?.parentElement;
+                            if (!parent) return;
+                            const rect = parent.getBoundingClientRect();
+                            if (rect.width <= 0 || rect.height <= 0) return;
+                            const startX = e.clientX;
+                            const startY = e.clientY;
+                            const initW = region.widthPct;
+                            const initH = region.heightPct;
+                            const onMove = (me: PointerEvent) => {
+                              const dxPct = ((me.clientX - startX) / rect.width) * 100;
+                              const dyPct = ((me.clientY - startY) / rect.height) * 100;
+                              const nextW = Math.max(4, Math.min(100 - region.leftPct, initW + dxPct));
+                              const nextH = Math.max(4, Math.min(100 - region.topPct, initH + dyPct));
+                              updateSetting(
+                                'blurRegions',
+                                (activeSettings?.blurRegions ?? []).map(r =>
+                                  r.id === region.id
+                                    ? { ...r, widthPct: Number(nextW.toFixed(2)), heightPct: Number(nextH.toFixed(2)) }
+                                    : r,
+                                ),
+                              );
+                            };
+                            const onUp = () => {
+                              window.removeEventListener('pointermove', onMove);
+                              window.removeEventListener('pointerup', onUp);
+                            };
+                            window.addEventListener('pointermove', onMove);
+                            window.addEventListener('pointerup', onUp);
+                          }}
+                          className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-white border border-[#151615] cursor-nwse-resize"
+                        />
+                      </div>
                     ))}
 
                     {/* Live Watermark Overlay Preview */}
@@ -1484,9 +1766,9 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           style={{ opacity: activeSettings?.watermarkOpacity ?? 0.4 }}
                         >
                           <div
-                            className="w-[220%] h-[220%] flex flex-wrap content-center justify-center gap-x-16 gap-y-12 shrink-0 select-none"
+                            className="w-[220%] h-[220%] flex flex-wrap content-center justify-center gap-x-20 gap-y-14 shrink-0 select-none"
                             style={{
-                              transform: 'rotate(-30deg)',
+                              transform: `rotate(${activeSettings?.watermarkRotation ?? -30}deg)`,
                               color: activeSettings?.watermarkColor ?? '#ffffff',
                               fontSize: `${Math.max(12, Math.min(36, (activeSettings?.watermarkFontSize ?? 48) * (imageZoom / 100) * 0.75))}px`,
                               fontWeight: 800,
@@ -1503,7 +1785,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         </div>
                       ) : (
                         <div 
-                          className="absolute inset-0 pointer-events-none flex z-20"
+                          className="absolute inset-0 pointer-events-none flex z-20 overflow-hidden"
                           style={{
                             justifyContent:
                               (activeSettings?.watermarkPosition ?? 'center') === 'top-left' || (activeSettings?.watermarkPosition ?? 'center') === 'bottom-left'
@@ -1523,6 +1805,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           <div
                             style={{
                               opacity: activeSettings?.watermarkOpacity ?? 0.4,
+                              transform: `rotate(${activeSettings?.watermarkRotation ?? 0}deg)`,
                               fontSize: `${Math.max(14, Math.min(64, (activeSettings?.watermarkFontSize ?? 48) * (imageZoom / 100)))}px`,
                               color: activeSettings?.watermarkColor ?? '#ffffff',
                               fontWeight: 800,
@@ -1568,6 +1851,25 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 >
                   <Plus aria-hidden="true" />
                 </button>
+                {files.length > 1 && (
+                  <HoldButton
+                    size="sm"
+                    radius={0}
+                    holdTime={380}
+                    resetAfter={240}
+                    backgroundColor="#151615"
+                    fillColor="#ff4d4d"
+                    textColor="#a1a1aa"
+                    fillTextColor="#ffffff"
+                    doneLabel="Cleared"
+                    onHold={clearQueue}
+                    aria-label="Clear all queued images"
+                    title="Hold to clear all"
+                    className="!h-7 !px-2 text-[10px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                  >
+                    Clear all
+                  </HoldButton>
+                )}
                 <div className="image-queue-strip image-queue-strip--horizontal" role="list">
                   {files.map((queuedFile, idx) => {
                     const canDragQueue = files.length > 1;
@@ -1731,7 +2033,14 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                 <div><h2 className="text-xl font-bold text-white">PDF created</h2><p className="mt-1 text-sm text-zinc-400">{files.length} {files.length === 1 ? 'image' : 'images'} exported as ordered PDF pages.</p></div>
                 <div className="pdf-export-result__file flex items-center justify-between gap-4 p-4 text-left">
                   <div className="min-w-0"><strong className="block truncate text-sm text-white">{results[0].name}</strong><span className="text-xs text-zinc-400">{formatBytes(results[0].newSize)} · {files.length} {files.length === 1 ? 'page' : 'pages'}</span></div>
-                  <a className="pdf-export-result__primary inline-flex items-center gap-2 px-4 text-xs font-bold" href={results[0].url} download={results[0].name}><Download className="w-4 h-4" aria-hidden="true" />Download PDF</a>
+                  <button
+                    type="button"
+                    className="pdf-export-result__primary inline-flex items-center gap-2 px-4 text-xs font-bold cursor-pointer"
+                    onClick={() => downloadResult(results[0])}
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    Download PDF
+                  </button>
                 </div>
               </section>
               </AnimatedContent>

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Card, CardTitle, CardDescription } from '../../../components/ui/card';
 import { Button } from '../../../components/ui/button';
 import { Download, RefreshCw, Archive, ShieldCheck } from 'lucide-react';
@@ -7,7 +7,6 @@ import { downloadAll, downloadAsZip, shareResult } from '../../../utils/batch';
 import type { CompressionResult } from '../pdfToolsConfig';
 import type { PdfFileInfo } from './LivePdfPreview';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
-import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import CallChip from '../../../components/CallChip';
 import AnimatedContent from '../../../components/AnimatedContent';
 import { WarmTooltip, WarmTooltipGroup } from '../../../components/WarmTooltip';
@@ -35,19 +34,6 @@ export const PdfResultViews: React.FC<PdfResultViewsProps> = ({
   onRetryCompression,
   onReset,
 }) => {
-  useEffect(() => {
-    if (compressionResults.length > 0) {
-      const doneCount = compressionResults.filter(r => r.url).length;
-      if (doneCount > 0) {
-        notifyExportSuccess('PDF batch exported', `${doneCount} of ${compressionResults.length} documents ready.`);
-      }
-    } else if (extractedImages.length > 0) {
-      notifyExportSuccess('PDF pages exported', `${extractedImages.length} page images ready.`);
-    } else if (resultUrl) {
-      notifyExportSuccess('PDF exported', `${resultName} (${formatBytes(resultSize)})`);
-    }
-  }, [compressionResults, extractedImages.length, resultName, resultSize, resultUrl]);
-
   return (
     <>
       {/* BULK COMPRESSION RESULTS */}

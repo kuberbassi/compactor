@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, CornerDownLeft, FileAudio, FileImage, FileText, FileVideo, RefreshCw, Search, ShieldCheck, Tags, X } from 'lucide-react';
-import { isDirectToolSearchMatch, searchTools } from '../../utils/toolSearch';
+import { searchTools } from '../../utils/toolSearch';
 import { TOOLS } from '../../pages/Dashboard/data';
 import type { ToolItem } from '../../pages/Dashboard/types';
 
@@ -44,7 +44,6 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
     const filtered = filter === 'ALL' ? base : base.filter(t => categoryTagForTool(t) === filter);
     return filtered.slice(0, query.trim() ? 14 : 9);
   }, [query, filter]);
-  const smartMatch = Boolean(query.trim() && results[0] && !isDirectToolSearchMatch(results[0], query));
 
   useEffect(() => setActiveIndex(0), [query, filter]);
 
@@ -55,16 +54,27 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (query) { setQuery(''); inputRef.current?.focus(); } else onClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, query, onClose]);
+
+  useEffect(() => {
+    if (open) document.querySelector('.command-palette__results .is-primary-result')?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open]);
 
   if (!open) return null;
 
@@ -168,9 +178,7 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
           <div className="command-palette__section-label">
             <span>
               {query.trim()
-                ? smartMatch
-                  ? `CLOSEST MATCHES FOR “${query.trim().toUpperCase()}”`
-                  : `${results.length} MATCHING ${results.length === 1 ? 'TOOL' : 'TOOLS'}`
+                ? 'SEARCH RESULTS'
                 : filter === 'ALL'
                 ? 'RECOMMENDED TOOLS'
                 : `${filter} TOOLS`}

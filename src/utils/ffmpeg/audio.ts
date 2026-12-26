@@ -17,6 +17,7 @@ export interface AudioCompressOptions {
   removeSilence?: boolean;
   noiseReduction?: boolean;
   bassBoost?: boolean;
+  bassBoostDb?: number;
 }
 
 export interface MetadataTags {
@@ -95,18 +96,60 @@ export const buildAudioFilters = (
   if (options.noiseReduction) {
     filters.push('highpass=f=75', 'afftdn=nr=10:nf=-35', 'lowpass=f=12000');
   }
-  if (options.bassBoost) filters.push('bass=g=5:f=110:w=0.6');
+  if (options.bassBoost) filters.push(`bass=g=${Math.max(0, Math.min(12, options.bassBoostDb ?? 5))}:f=110:w=0.6`);
   if (options.normalizeAudio) filters.push('loudnorm=I=-16:TP=-1.5:LRA=11');
+  if (options.bassBoost) filters.push('alimiter=limit=0.95');
 
   const fadeIn = Math.min(Math.max(options.fadeInDuration ?? 0, 0), effectiveDuration);
   const fadeOut = Math.min(Math.max(options.fadeOutDuration ?? 0, 0), effectiveDuration);
   if (fadeIn > 0) filters.push(`afade=t=in:ss=0:d=${fadeIn}`);
-  // Reversing applies the fade to the actual processed tail, including when silence removal changes duration.
-  if (fadeOut > 0) filters.push('areverse', `afade=t=in:ss=0:d=${fadeOut}`, 'areverse');
+  if (fadeOut > 0) {
+    if (!options.removeSilence && effectiveDuration > fadeOut) {
+      // Streaming O(1)-RAM fade-out when total duration is fixed (avoids buffering entire PCM track via areverse)
+      const fadeStart = Math.max(0, Number((effectiveDuration - fadeOut).toFixed(3)));
+      filters.push(`afade=t=out:st=${fadeStart}:d=${fadeOut}`);
+    } else {
+      // Only reverse when silence removal alters output duration dynamically
+      filters.push('areverse', `afade=t=in:ss=0:d=${fadeOut}`, 'areverse');
+    }
+  }
 
   if (options.channels === 'mono') filters.push('aformat=channel_layouts=mono');
   if (options.channels === 'stereo') filters.push('aformat=channel_layouts=stereo');
   return filters;
+};
+
+const probeAudioDurationViaBrowser = (file: File): Promise<number | null> => {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const audio = document.createElement('audio');
+    if (typeof audio.load !== 'function') {
+      resolve(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (val: number | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      audio.src = '';
+      URL.revokeObjectURL(url);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => finish(null), 1500);
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => {
+      const d = audio.duration;
+      finish(Number.isFinite(d) && d > 0 ? d : null);
+    };
+    audio.onerror = () => finish(null);
+    audio.src = url;
+  });
 };
 
 /**
@@ -124,7 +167,7 @@ export const compressAudio = async (
   const inputName = `input_audio.${inputExt}`;
   const outputName = `output_audio.${options.format}`;
 
-  // Determine Duration without bootstrapping FFmpeg.wasm when Desktop FFmpeg is available
+  // Determine Duration without bootstrapping FFmpeg.wasm when Desktop FFmpeg or browser audio metadata is available
   let ffmpeg: Awaited<ReturnType<typeof getFFmpeg>> | null = null;
   let duration = options.duration;
   if (duration === undefined || duration <= 0) {
@@ -132,30 +175,36 @@ export const compressAudio = async (
       duration = 3600;
       onLog('Streaming audio to native desktop FFmpeg pipeline...');
     } else {
-      ffmpeg = await getFFmpeg(onLog, onProgress);
-      await ffmpeg.writeFile(inputName, await fetchFile(file));
-      onLog("Reading audio duration from stream metadata...");
-      let accumulatedLogs = '';
-      const tempLogListener = ({ message }: { message: string }) => {
-        accumulatedLogs += message + '\n';
-      };
-      ffmpeg.on('log', tempLogListener);
-      try {
-        await ffmpeg.exec(['-i', inputName]);
-      } catch {
-        // ffmpeg -i returns non-zero code, which is normal
-      }
-      ffmpeg.off('log', tempLogListener);
-
-      const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
-      if (durationMatch) {
-        const hours = parseInt(durationMatch[1], 10);
-        const mins = parseInt(durationMatch[2], 10);
-        const secs = parseFloat(durationMatch[3]);
-        duration = hours * 3600 + mins * 60 + secs;
-        onLog(`Parsed audio duration: ${duration.toFixed(2)}s`);
+      const quickDuration = await probeAudioDurationViaBrowser(file);
+      if (quickDuration && quickDuration > 0) {
+        duration = quickDuration;
+        onLog(`Detected audio duration via metadata: ${duration.toFixed(2)}s`);
       } else {
-        throw new Error('Could not read the audio duration. Try a supported audio file.');
+        ffmpeg = await getFFmpeg(onLog, onProgress);
+        await ffmpeg.writeFile(inputName, await fetchFile(file));
+        onLog("Reading audio duration from stream metadata...");
+        let accumulatedLogs = '';
+        const tempLogListener = ({ message }: { message: string }) => {
+          accumulatedLogs += message + '\n';
+        };
+        ffmpeg.on('log', tempLogListener);
+        try {
+          await ffmpeg.exec(['-i', inputName]);
+        } catch {
+          // ffmpeg -i returns non-zero code, which is normal
+        }
+        ffmpeg.off('log', tempLogListener);
+
+        const durationMatch = /Duration:\s*(\d+):(\d+):(\d+\.\d+)/.exec(accumulatedLogs);
+        if (durationMatch) {
+          const hours = parseInt(durationMatch[1], 10);
+          const mins = parseInt(durationMatch[2], 10);
+          const secs = parseFloat(durationMatch[3]);
+          duration = hours * 3600 + mins * 60 + secs;
+          onLog(`Parsed audio duration: ${duration.toFixed(2)}s`);
+        } else {
+          throw new Error('Could not read the audio duration. Try a supported audio file.');
+        }
       }
     }
   } else {

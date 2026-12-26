@@ -223,7 +223,8 @@ const CometDial: React.FC<CometDialProps> = ({
       el.setAttribute('stroke-width', (thickness + cometWidth * w * s).toFixed(2));
       el.style.opacity = (w * s).toFixed(3);
     }
-    const shown = clamp(r, min, max).toFixed(decimals);
+    const snapped = Number(clamp(r, min, max).toFixed(decimals));
+    const shown = (Object.is(snapped, -0) ? 0 : snapped).toFixed(decimals);
     if (shown !== L.text) {
       L.text = shown;
       if (figure.current) figure.current.textContent = shown;

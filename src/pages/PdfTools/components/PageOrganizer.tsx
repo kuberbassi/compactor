@@ -81,12 +81,12 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
   const [draggedPageIndex, setDraggedPageIndex] = useState<number | null>(null);
   const [dragOverPageIndex, setDragOverPageIndex] = useState<number | null>(null);
   const draggedPageIndexRef = useRef<number | null>(null);
-  const [zoom, setZoom] = useState(50);
+  const [zoom, setZoom] = useState(85);
   const autoZoomAppliedRef = useRef(false);
 
   useEffect(() => {
     autoZoomAppliedRef.current = false;
-    setZoom(50);
+    setZoom(85);
   }, [singleFile.file]);
 
   useEffect(() => {

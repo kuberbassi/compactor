@@ -43,6 +43,7 @@ import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
 import CallChip from '../../components/CallChip';
 import SlideCommit from '../../components/SlideCommit';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 const INPUT_FIELD_CLASS =
   'bg-[#151615] border-[var(--hw-border)] text-xs h-9 rounded-none text-white focus-visible:ring-1 focus-visible:ring-white/25 disabled:opacity-50';
@@ -104,6 +105,51 @@ export function MetadataEditor({
   const coverInputRef = useRef<HTMLInputElement>(null);
   const coverCropImgRef = useRef<HTMLImageElement>(null);
   const activeReadJobIdRef = useRef(0);
+  const isRestoringHistoryRef = useRef(false);
+  const hadSessionRef = useRef(false);
+
+  const metadataHistorySnap = {
+    friendly,
+    removeCover,
+    newCoverFile,
+    newCoverPreview,
+  };
+
+  const metadataHistory = useActionHistory<typeof metadataHistorySnap>(metadataHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(file && !reading && !processing && !result),
+    isEqual: (a, b) =>
+      a.removeCover === b.removeCover &&
+      a.newCoverFile === b.newCoverFile &&
+      a.newCoverPreview === b.newCoverPreview &&
+      JSON.stringify(a.friendly) === JSON.stringify(b.friendly),
+    onRestore: (snap) => {
+      isRestoringHistoryRef.current = true;
+      setFriendly(snap.friendly);
+      setRemoveCover(snap.removeCover);
+      setNewCoverFile(snap.newCoverFile);
+      setNewCoverPreview(snap.newCoverPreview);
+      queueMicrotask(() => {
+        isRestoringHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const ready = Boolean(file && !reading && !processing && !result);
+    if (!ready) {
+      if (!file) hadSessionRef.current = false;
+      return;
+    }
+    if (isRestoringHistoryRef.current) return;
+    if (!hadSessionRef.current) {
+      hadSessionRef.current = true;
+      metadataHistory.reset(metadataHistorySnap);
+      return;
+    }
+    metadataHistory.record(metadataHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, reading, processing, result, friendly, removeCover, newCoverFile, newCoverPreview]);
 
   useEffect(() => {
     return () => {
@@ -561,6 +607,10 @@ export function MetadataEditor({
             ? formatBytes(result.blob.size)
             : undefined
         }
+        onUndo={file && !reading && !processing && !result ? () => metadataHistory.undo() : undefined}
+        onRedo={file && !reading && !processing && !result ? () => metadataHistory.redo() : undefined}
+        canUndo={Boolean(file && !reading && !processing && !result && metadataHistory.canUndo)}
+        canRedo={Boolean(file && !reading && !processing && !result && metadataHistory.canRedo)}
         actions={
           !processing && !result ? (
             <ToolModeSwitcher

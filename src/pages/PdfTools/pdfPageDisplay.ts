@@ -11,5 +11,5 @@ export const getPageAspectRatio = (page: PdfPageDimensions): number => {
 };
 
 export const getDefaultPageZoom = (page?: PdfPageDimensions): number =>
-  page && getPageAspectRatio(page) > 1 ? 100 : 50;
+  page && getPageAspectRatio(page) > 1 ? 100 : 85;
 

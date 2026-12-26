@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { FileUploader } from '../../components/Common/FileUploader';
 import { ToolHeader } from '../../components/Common/ToolHeader';
 import { TrimTimeline } from '../../components/Common/TrimTimeline';
-import type { TrimSegment } from '../../components/Common/TrimTimeline';
+import type { TrimSegment, TrimTimelineHandle, TrimTimelineSnapshot } from '../../components/Common/TrimTimeline';
+import { VideoTrimmerSidebar } from './components/VideoTrimmerSidebar';
 import type { WorkspaceToolItem } from '../../components/Workspace/WorkspaceControls';
 import { compressVideo, getFFmpeg, terminateFFmpeg } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';
@@ -10,7 +11,8 @@ import { encodePngWithRust } from '../../utils/rustCore';
 import { getFileFormatLabel } from '../../utils/conversionCapabilities';
 import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../../utils/mediaFiles';
 import { isTauriDesktop } from '../../utils/desktopBridge';
-import { isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
+import { downloadResult, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
+import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import type { CompressionPreset } from '../../utils/batch';
 import {
   Video as FileVideo,
@@ -33,6 +35,7 @@ import { VideoResultCard } from './components/VideoResultCard';
 import SlideCommit from '../../components/SlideCommit';
 import AnimatedContent from '../../components/AnimatedContent';
 import HoldButton from '../../components/HoldButton';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
 
@@ -99,15 +102,18 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [showAbortConfirm, setShowAbortConfirm] = useState(false);
 
   const isCancelledRef = useRef<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
       terminateFFmpeg().catch(() => {});
     };
   }, []);
 
   const cancelProcessing = () => {
     isCancelledRef.current = true;
+    abortControllerRef.current?.abort();
     setShowAbortConfirm(false);
     terminateFFmpeg();
     setProcessing(false);
@@ -128,13 +134,21 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [videoFlipV, setVideoFlipV] = useState(false);
 
   const togglePlay = () => {
-    if (videoRef.current) {
-      if (videoRef.current.paused) {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-      } else {
-        videoRef.current.pause();
-        setIsPlaying(false);
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      const singleCut =
+        enableTrim && trimCompileMode === 'keep-selected' && trimSegments.length === 1
+          ? trimSegments[0]
+          : null;
+      if (singleCut && (vid.currentTime < singleCut.start - 0.02 || vid.currentTime >= singleCut.end - 0.05)) {
+        vid.currentTime = singleCut.start;
+        setCurrentTime(singleCut.start);
       }
+      vid.play().then(() => setIsPlaying(true)).catch(() => {});
+    } else {
+      vid.pause();
+      setIsPlaying(false);
     }
   };
 
@@ -164,6 +178,11 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   const [enableTrim, setEnableTrim] = useState(false);
   const [trimSegments, setTrimSegments] = useState<TrimSegment[]>([]);
   const [trimCompileMode, setTrimCompileMode] = useState<'keep-selected' | 'cut-selected'>('keep-selected');
+  const [trimSnapshot, setTrimSnapshot] = useState<TrimTimelineSnapshot | null>(null);
+  const [showTrimInspector, setShowTrimInspector] = useState(true);
+  const [fastStreamCut, setFastStreamCut] = useState(false);
+  const [directSaveToDisk, setDirectSaveToDisk] = useState(false);
+  const trimTimelineRef = useRef<TrimTimelineHandle | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [removeAudio, setRemoveAudio] = useState(mode === 'mute');
   const [extractAudio, setExtractAudio] = useState(mode === 'to-audio');
@@ -178,6 +197,8 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
     setErrorMessage(null);
     setEnableTrim(false);
     setTrimSegments([]);
+    setTrimSnapshot(null);
+    setShowTrimInspector(true);
     const startsInAudioMode = mode === 'to-audio';
     const startsInGifMode = mode === 'gif';
     setExtractAudio(startsInAudioMode);
@@ -193,6 +214,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
     blob: Blob;
     originalSize: number;
     newSize: number;
+    savedFilePath?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -222,6 +244,91 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   type TargetPreset = 'general' | 'whatsapp' | 'discord' | 'tiktok' | 'instagram';
   const [targetPreset, setTargetPreset] = useState<TargetPreset>('general');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const isRestoringVideoHistoryRef = useRef(false);
+  const resetNextVideoHistoryRef = useRef(true);
+
+  const videoHistorySnap = {
+    compressionPreset,
+    removeMetadata,
+    crf,
+    scale,
+    preset,
+    format,
+    removeAudio,
+    extractAudio,
+    targetPreset,
+    audioFormat,
+    audioBitrate,
+    gifFps,
+    videoRotation,
+    videoFlipH,
+    videoFlipV,
+    enableTrim,
+    trimSegments,
+    trimCompileMode,
+  };
+
+  const videoHistory = useActionHistory<typeof videoHistorySnap>(videoHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(file && !result && !processing),
+    onRestore: (snap) => {
+      isRestoringVideoHistoryRef.current = true;
+      setCompressionPreset(snap.compressionPreset);
+      setRemoveMetadata(snap.removeMetadata);
+      setCrf(snap.crf);
+      setScale(snap.scale);
+      setPreset(snap.preset);
+      setFormat(snap.format);
+      setRemoveAudio(snap.removeAudio);
+      setExtractAudio(snap.extractAudio);
+      setTargetPreset(snap.targetPreset);
+      setAudioFormat(snap.audioFormat);
+      setAudioBitrate(snap.audioBitrate);
+      setGifFps(snap.gifFps);
+      setVideoRotation(snap.videoRotation);
+      setVideoFlipH(snap.videoFlipH);
+      setVideoFlipV(snap.videoFlipV);
+      setEnableTrim(snap.enableTrim);
+      setTrimSegments(snap.trimSegments);
+      setTrimCompileMode(snap.trimCompileMode);
+      queueMicrotask(() => {
+        isRestoringVideoHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!file || result || processing || isRestoringVideoHistoryRef.current) return;
+    if (resetNextVideoHistoryRef.current) {
+      resetNextVideoHistoryRef.current = false;
+      videoHistory.reset(videoHistorySnap);
+      return;
+    }
+    videoHistory.record(videoHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    file,
+    result,
+    processing,
+    compressionPreset,
+    removeMetadata,
+    crf,
+    scale,
+    preset,
+    format,
+    removeAudio,
+    extractAudio,
+    targetPreset,
+    audioFormat,
+    audioBitrate,
+    gifFps,
+    videoRotation,
+    videoFlipH,
+    videoFlipV,
+    enableTrim,
+    trimSegments,
+    trimCompileMode,
+  ]);
 
   useEffect(() => {
     saveSetting('compactor_video_compression_preset', compressionPreset);
@@ -291,6 +398,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
 
   const handleFilesSelected = (files: File[]) => {
     if (files.length > 0) {
+      resetNextVideoHistoryRef.current = true;
       const f = files[0];
       setFile(f);
       setResult(null);
@@ -323,9 +431,20 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
   };
 
   const handleTimeUpdate = () => {
-    if (videoRef.current) {
-      setCurrentTime(videoRef.current.currentTime);
+    const vid = videoRef.current;
+    if (!vid) return;
+    const singleCut =
+      enableTrim && trimCompileMode === 'keep-selected' && trimSegments.length === 1
+        ? trimSegments[0]
+        : null;
+    if (singleCut && !vid.paused && vid.currentTime >= singleCut.end - 0.02) {
+      vid.pause();
+      vid.currentTime = singleCut.end;
+      setCurrentTime(singleCut.end);
+      setIsPlaying(false);
+      return;
     }
+    setCurrentTime(vid.currentTime);
   };
 
   const handleSeek = (time: number) => {
@@ -388,6 +507,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
       rotation: videoRotation,
       flipH: videoFlipH,
       flipV: videoFlipV,
+      streamCopy: currentMode === 'mute' || (!sourceIsGif && enableTrim && fastStreamCut),
+      directSaveToDisk: isTauriDesktop() ? directSaveToDisk : false,
+      signal: abortControllerRef.current?.signal,
     };
 
     return await compressVideo(file, config, handleLog, setProgress);
@@ -404,6 +526,8 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
     }
     
     isCancelledRef.current = false;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
     setShowAbortConfirm(false);
     setProcessing(true);
     setProgress(0);
@@ -416,6 +540,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
       
       if (compressResult && !isCancelledRef.current) {
         setResult(compressResult);
+        if (compressResult.savedFilePath) {
+          notifyExportSuccess(`Saved ${compressResult.name}`, `Written directly to ${compressResult.savedFilePath}`);
+        }
         onUploadSuccess();
       }
       setProcessing(false);
@@ -438,23 +565,26 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
     }
   };
 
+  const shortcutStateRef = useRef({ file, processing, result, startCompression });
+  shortcutStateRef.current = { file, processing, result, startCompression };
+
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (isEditableShortcutTarget(event.target)) return;
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && file && !processing && !result) {
+      const s = shortcutStateRef.current;
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && s.file && !s.processing && !s.result) {
         event.preventDefault();
-        startCompression();
-      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && result) {
+        s.startCompression();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && s.result) {
         event.preventDefault();
-        const anchor = document.createElement('a');
-        anchor.href = result.url;
-        anchor.download = result.name;
-        anchor.click();
+        if (!s.result.savedFilePath) {
+          downloadResult(s.result);
+        }
       }
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  });
+  }, []);
 
   const getToolTitle = () => {
     if (sourceIsGif) return 'GIF Compressor';
@@ -480,6 +610,24 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
         icon={FileVideo} 
         fileName={file?.name || result?.name}
         fileMeta={file ? formatBytes(file.size) : result ? formatBytes(result.newSize) : undefined}
+        onUndo={file && !result && !processing ? () => videoHistory.undo() : undefined}
+        onRedo={file && !result && !processing ? () => videoHistory.redo() : undefined}
+        canUndo={Boolean(file && !result && !processing && videoHistory.canUndo)}
+        canRedo={Boolean(file && !result && !processing && videoHistory.canRedo)}
+        actions={
+          !sourceIsGif && enableTrim && videoDuration > 0 && !result && !processing ? (
+            <button
+              type="button"
+              onClick={() => setShowTrimInspector(prev => !prev)}
+              aria-pressed={showTrimInspector}
+              aria-label="Toggle trimmer sidebar"
+              title={showTrimInspector ? 'Hide trimmer panel' : 'Show trimmer panel'}
+              className={`workspace-icon-button ${showTrimInspector ? 'text-white' : ''}`}
+            >
+              <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          ) : undefined
+        }
         onGoHome={() => {
           if (file || result || processing) {
             reset();
@@ -627,62 +775,83 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                 </div>
               )}
 
-              {/* Video Player Canvas & Trim Stage (stays in place while CallChip runs) */}
-              {true && (
-                <>
-                  <div className={`video-preview-workspace flex-1 min-h-0 ${!sourceIsGif && enableTrim && videoDuration > 0 ? 'has-trim-timeline' : ''}`}>
-                    <div className="video-source-preview group">
-                      {sourceIsGif ? (
-                        <img
-                          src={previewUrl || undefined}
-                          alt={`Animated GIF preview for ${file.name}`}
-                          className="video-source-media"
+              {/* Video Player Canvas + Sleek Right Trimmer Inspector + Full-Width Docked Timeline */}
+                  <>
+                    <div className="pdf-editor__workspace flex-1 min-h-0">
+                      <div className="video-preview-workspace flex-1 min-h-0">
+                        <div className="video-source-preview group">
+                          {sourceIsGif ? (
+                            <img
+                              src={previewUrl || undefined}
+                              alt={`Animated GIF preview for ${file.name}`}
+                              className="video-source-media"
+                            />
+                          ) : (
+                            <video
+                              ref={videoRef}
+                              src={previewUrl || undefined}
+                              autoPlay
+                              loop
+                              muted={isMuted}
+                              playsInline
+                              onClick={togglePlay}
+                              onPlay={() => setIsPlaying(true)}
+                              onPause={() => setIsPlaying(false)}
+                              onLoadedMetadata={handleLoadedMetadata}
+                              onTimeUpdate={handleTimeUpdate}
+                              className="video-source-media cursor-pointer"
+                              style={{
+                                transform: [
+                                  videoRotation ? `rotate(${videoRotation}deg)` : '',
+                                  videoFlipH ? 'scaleX(-1)' : '',
+                                  videoFlipV ? 'scaleY(-1)' : '',
+                                ].filter(Boolean).join(' ') || undefined,
+                              }}
+                            />
+                          )}
+                          {!sourceIsGif && (
+                            <button
+                              type="button"
+                              onClick={togglePlay}
+                              className="video-preview-play"
+                              title={isPlaying ? 'Pause' : 'Play'}
+                              aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
+                            >
+                              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {!sourceIsGif && enableTrim && videoDuration > 0 && showTrimInspector && trimSnapshot && (
+                        <VideoTrimmerSidebar
+                          snapshot={trimSnapshot}
+                          duration={videoDuration}
+                          currentTime={currentTime}
+                          timelineRef={trimTimelineRef}
+                          onSeek={handleSeek}
+                          fastCut={fastStreamCut}
+                          onToggleFastCut={() => setFastStreamCut(prev => !prev)}
+                          directSaveToDisk={directSaveToDisk}
+                          onToggleDirectSaveToDisk={isTauriDesktop() ? () => setDirectSaveToDisk(prev => !prev) : undefined}
                         />
-                      ) : (
-                        <video
-                          ref={videoRef}
-                          src={previewUrl || undefined}
-                          autoPlay
-                          loop
-                          muted={isMuted}
-                          playsInline
-                          onClick={togglePlay}
-                          onPlay={() => setIsPlaying(true)}
-                          onPause={() => setIsPlaying(false)}
-                          onLoadedMetadata={handleLoadedMetadata}
-                          onTimeUpdate={handleTimeUpdate}
-                          className="video-source-media cursor-pointer"
-                          style={{
-                            transform: [
-                              videoRotation ? `rotate(${videoRotation}deg)` : '',
-                              videoFlipH ? 'scaleX(-1)' : '',
-                              videoFlipV ? 'scaleY(-1)' : '',
-                            ].filter(Boolean).join(' ') || undefined,
-                          }}
-                        />
-                      )}
-                      {!sourceIsGif && (
-                        <button
-                          type="button"
-                          onClick={togglePlay}
-                          className="video-preview-play"
-                          title={isPlaying ? 'Pause' : 'Play'}
-                          aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
-                        >
-                          {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-                        </button>
                       )}
                     </div>
 
-                    {/* Trim Timeline directly without redundant nested wrapper */}
+                    {/* Full-Width Unboxed Docked Timeline Strip */}
                     {!sourceIsGif && enableTrim && videoDuration > 0 && (
                       <TrimTimeline
-                        className="video-trim-timeline"
+                        ref={trimTimelineRef}
+                        className="video-trim-timeline video-trim-timeline--docked"
                         duration={videoDuration}
                         currentTime={currentTime}
                         isPlaying={isPlaying}
                         onTogglePlay={togglePlay}
                         onSeek={handleSeek}
+                        inspectorPlacement="external"
+                        inspectorOpen={showTrimInspector}
+                        onToggleInspector={() => setShowTrimInspector(prev => !prev)}
+                        onSnapshotChange={setTrimSnapshot}
                         onChange={(segs, mode) => {
                           setTrimSegments(segs);
                           setTrimCompileMode(mode);
@@ -690,7 +859,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                         }}
                       />
                     )}
-                  </div>
 
                   {/* Bottom Horizontal Strip with Shared Hardware Media Transport & Extreme-Right SlideCommit */}
                   <footer className="workspace-bottom-strip">
@@ -742,14 +910,13 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                                 canvas.width = 0;
                                 canvas.height = 0;
                                 if (!blob) return;
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement('a');
                                 const base = file.name.replace(/\.[^.]+$/, '');
                                 const sec = Math.floor(v.currentTime || 0);
-                                a.href = url;
-                                a.download = `${base}_frame_${sec}s.png`;
-                                a.click();
-                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                downloadResult({
+                                  blob,
+                                  url: '',
+                                  name: `${base}_frame_${sec}s.png`,
+                                });
                               }}
                               title="Save current frame as PNG"
                               className="ribbon-action-btn shrink-0"
@@ -808,7 +975,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                     </div>
                   </footer>
                 </>
-              )}
             </div>
           </div>
         </div>

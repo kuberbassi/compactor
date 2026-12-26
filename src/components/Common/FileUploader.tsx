@@ -69,9 +69,13 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
+    if (e.type === 'dragenter' || e.type === 'dragover') {
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
       setDragActive(true);
-    } else if (e.type === "dragleave") {
+    } else if (e.type === 'dragleave') {
+      if (e.currentTarget.contains(e.relatedTarget as Node)) return;
       setDragActive(false);
     }
   };
@@ -156,19 +160,21 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   const acceptedTokens = accept
     .split(',')
     .map(value => value.trim().replace(/^\./, '').replace('/*', ''))
-    .filter(Boolean)
+    .filter(value => Boolean(value) && value !== '*')
     .map(value => value.split('/').pop() || value)
-    .filter((value, idx, arr) => value && arr.indexOf(value) === idx)
+    .filter((value, idx, arr) => value && value !== '*' && arr.indexOf(value) === idx)
     .slice(0, 8)
     .map(value => value.toUpperCase());
 
-  const acceptedLabel = acceptedTokens.slice(0, 6).join(' · ');
+  const acceptedLabel = acceptedTokens.length > 0 ? acceptedTokens.slice(0, 6).join(' · ') : '';
+  const processFilesRef = useRef(processFiles);
+  processFilesRef.current = processFiles;
 
   React.useEffect(() => {
     if (!enableClipboard) return;
     const handlePaste = (event: ClipboardEvent) => {
       const pastedFiles = Array.from(event.clipboardData?.files || []);
-      if (pastedFiles.length > 0) processFiles(pastedFiles);
+      if (pastedFiles.length > 0) processFilesRef.current(pastedFiles);
     };
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
@@ -182,7 +188,7 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
       window.removeEventListener('paste', handlePaste);
       window.removeEventListener('keydown', handleShortcut);
     };
-  });
+  }, [enableClipboard]);
 
   const dropzoneEl = (
     <div
@@ -229,26 +235,25 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
             <button type="button" className="button upload-dropzone__primary" onClick={onButtonClick}>
               <HardDrive aria-hidden="true" />
               <span>Choose {multiple ? 'files' : 'file'}</span>
-              {!compact && <kbd>Ctrl O</kbd>}
+              {!compact && <kbd>Ctrl + O</kbd>}
             </button>
           </WarmTooltip>
-          {!compact && enableClipboard && (
+          {enableClipboard && (
             <WarmTooltip content="Paste file from clipboard" shortcut="Ctrl V" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
               <span className="upload-dropzone__paste-hint">
                 <ClipboardPaste aria-hidden="true" />
                 <span>Paste</span>
-                <kbd>Ctrl V</kbd>
+                <kbd>Ctrl + V</kbd>
               </span>
             </WarmTooltip>
           )}
         </div>
       </WarmTooltipGroup>
 
-      {compact && (
+      {(acceptedLabel || effectiveMaxSizeMB !== Infinity || !compact) && (
         <div className="upload-dropzone__meta">
           {acceptedLabel ? <span>{acceptedLabel}</span> : null}
-          {effectiveMaxSizeMB !== Infinity ? <span>Up to {effectiveMaxSizeMB} MB</span> : null}
-          {enableClipboard ? <span><ClipboardPaste aria-hidden="true" /> Paste supported</span> : null}
+          <span>{effectiveMaxSizeMB !== Infinity ? `Up to ${maxSizeLabel} per file` : 'No file size limit'}</span>
         </div>
       )}
     </div>
@@ -371,12 +376,12 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
                 </div>
                 <div>
                   <span>File picker</span>
-                  <kbd>Ctrl O</kbd>
+                  <kbd>Ctrl + O</kbd>
                 </div>
                 {enableClipboard && (
                   <div>
                     <span>Clipboard</span>
-                    <kbd>Ctrl V</kbd>
+                    <kbd>Ctrl + V</kbd>
                   </div>
                 )}
               </div>

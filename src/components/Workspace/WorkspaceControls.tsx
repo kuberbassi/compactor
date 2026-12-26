@@ -1,5 +1,6 @@
 import { ArrowLeft, ZoomIn, ZoomOut } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import WarmTooltip, { WarmTooltipGroup } from '../WarmTooltip';
 
 interface WorkspaceZoomControlsProps {
   value: number;
@@ -21,26 +22,33 @@ export function WorkspaceZoomControls({
   className = '',
 }: WorkspaceZoomControlsProps) {
   return (
-    <div className={`workspace-zoom-controls ${className}`} role="group" aria-label="Zoom controls">
-      <button type="button" onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label="Zoom out">
-        <ZoomOut aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          onChange(100);
-          onReset?.();
-        }}
-        className="workspace-zoom-controls__value"
-        title="Reset zoom to 100%"
-        aria-label={`Reset zoom to 100%, current zoom ${value}%`}
-      >
-        {value}%
-      </button>
-      <button type="button" onClick={() => onChange(Math.min(max, value + step))} disabled={value >= max} aria-label="Zoom in">
-        <ZoomIn aria-hidden="true" />
-      </button>
-    </div>
+    <WarmTooltipGroup delay={240} warmWindow={500}>
+      <div className={`workspace-zoom-controls ${className}`} role="group" aria-label="Zoom controls">
+        <WarmTooltip content="Zoom out" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+          <button type="button" onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label="Zoom out">
+            <ZoomOut aria-hidden="true" />
+          </button>
+        </WarmTooltip>
+        <WarmTooltip content="Reset zoom to 100%" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+          <button
+            type="button"
+            onClick={() => {
+              onChange(100);
+              onReset?.();
+            }}
+            className="workspace-zoom-controls__value"
+            aria-label={`Reset zoom to 100%, current zoom ${value}%`}
+          >
+            {value}%
+          </button>
+        </WarmTooltip>
+        <WarmTooltip content="Zoom in" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+          <button type="button" onClick={() => onChange(Math.min(max, value + step))} disabled={value >= max} aria-label="Zoom in">
+            <ZoomIn aria-hidden="true" />
+          </button>
+        </WarmTooltip>
+      </div>
+    </WarmTooltipGroup>
   );
 }
 

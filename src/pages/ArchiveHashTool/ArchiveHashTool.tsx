@@ -24,6 +24,7 @@ import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { FileUploader } from '../../components/Common/FileUploader';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
+import { downloadResult } from '../../utils/batch';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { formatBytes } from '../../utils/image';
@@ -32,6 +33,7 @@ import GlideSelect from '../../components/GlideSelect';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
 import { WarmTooltip, WarmTooltipGroup } from '../../components/WarmTooltip';
+import { useActionHistory } from '../../hooks/useActionHistory';
 import {
   computeFileHashes,
   createZipArchive,
@@ -45,14 +47,7 @@ import {
 type ArchiveHashTab = 'extract' | 'create' | 'hash';
 
 function triggerBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadResult({ blob, url: '', name: filename });
 }
 
 const ARCHIVE_TABS: ReadonlyArray<{ id: ArchiveHashTab; label: string; icon: typeof FolderOpen }> = [
@@ -109,6 +104,71 @@ export function ArchiveHashTool({
   const [digests, setDigests] = useState<FileHashDigest | null>(null);
   const [expectedHash, setExpectedHash] = useState('');
   const [copiedAlgo, setCopiedAlgo] = useState<string | null>(null);
+  const isRestoringHistoryRef = useRef(false);
+  const hadSessionRef = useRef(false);
+
+  const archiveHistorySnap = {
+    activeTab,
+    zipFilter,
+    createFiles,
+    archiveName,
+    compressionLevel,
+    expectedHash,
+  };
+
+  const archiveHistory = useActionHistory<typeof archiveHistorySnap>(archiveHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean((zipFile || createFiles.length > 0 || hashFile) && !extracting && !creatingZip && !computingHash && !zipResult),
+    isEqual: (a, b) =>
+      a.activeTab === b.activeTab &&
+      a.zipFilter === b.zipFilter &&
+      a.archiveName === b.archiveName &&
+      a.compressionLevel === b.compressionLevel &&
+      a.expectedHash === b.expectedHash &&
+      a.createFiles.length === b.createFiles.length &&
+      a.createFiles.every((f, idx) => f === b.createFiles[idx]),
+    onRestore: (snap) => {
+      isRestoringHistoryRef.current = true;
+      setActiveTab(snap.activeTab);
+      setZipFilter(snap.zipFilter);
+      setCreateFiles(snap.createFiles);
+      setArchiveName(snap.archiveName);
+      setCompressionLevel(snap.compressionLevel);
+      setExpectedHash(snap.expectedHash);
+      queueMicrotask(() => {
+        isRestoringHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const active = Boolean(zipFile || createFiles.length > 0 || hashFile) && !zipResult;
+    if (!active) {
+      hadSessionRef.current = false;
+      return;
+    }
+    if (extracting || creatingZip || computingHash || isRestoringHistoryRef.current) return;
+    if (!hadSessionRef.current) {
+      hadSessionRef.current = true;
+      archiveHistory.reset(archiveHistorySnap);
+      return;
+    }
+    archiveHistory.record(archiveHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    zipFile,
+    createFiles,
+    hashFile,
+    zipResult,
+    extracting,
+    creatingZip,
+    computingHash,
+    activeTab,
+    zipFilter,
+    archiveName,
+    compressionLevel,
+    expectedHash,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -333,10 +393,6 @@ export function ArchiveHashTool({
   };
 
   const hasSession = Boolean(zipFile || createFiles.length > 0 || hashFile);
-  const currentTabReady =
-    (activeTab === 'extract' && Boolean(zipFile)) ||
-    (activeTab === 'create' && createFiles.length > 0) ||
-    (activeTab === 'hash' && Boolean(hashFile));
 
   const utilityModeSwitcher = (
     <div className="upload-workbench__mode-stack">
@@ -392,6 +448,10 @@ export function ArchiveHashTool({
             ? formatBytes(totalCreateBytes)
             : undefined
         }
+        onUndo={hasSession && !extracting && !creatingZip && !computingHash && !zipResult ? () => archiveHistory.undo() : undefined}
+        onRedo={hasSession && !extracting && !creatingZip && !computingHash && !zipResult ? () => archiveHistory.redo() : undefined}
+        canUndo={Boolean(hasSession && !extracting && !creatingZip && !computingHash && !zipResult && archiveHistory.canUndo)}
+        canRedo={Boolean(hasSession && !extracting && !creatingZip && !computingHash && !zipResult && archiveHistory.canRedo)}
         actions={
           <ToolModeSwitcher
             label="File utilities"
@@ -888,7 +948,7 @@ export function ArchiveHashTool({
                               {zipResult.entryCount} {zipResult.entryCount === 1 ? 'entry' : 'entries'} · {formatBytes(zipResult.totalInputBytes)} → {formatBytes(zipResult.blob.size)}
                             </p>
                           </div>
-                          <ResultDownloadButton result={zipResult} />
+                          <ResultDownloadButton result={zipResult} className="result-workbench-card__btn-primary shrink-0" />
                         </div>
                       </Card>
                     )}
@@ -924,7 +984,31 @@ export function ArchiveHashTool({
                             Archive Bundle Queue
                           </span>
                         </div>
-                        <span className="font-mono text-[11px] text-zinc-500">Drag rows to reorder archive entries</span>
+                        <div className="flex items-center gap-3">
+                          <span className="hidden sm:inline font-mono text-[11px] text-zinc-500">
+                            Drag rows to reorder archive entries
+                          </span>
+                          <HoldButton
+                            size="sm"
+                            radius={0}
+                            holdTime={400}
+                            resetAfter={240}
+                            backgroundColor="#181918"
+                            fillColor="#ff4d4d"
+                            textColor="#a1a1aa"
+                            fillTextColor="#ffffff"
+                            icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                            doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                            doneLabel="Cleared"
+                            disabled={creatingZip}
+                            onHold={resetActiveTabSession}
+                            aria-label="Clear all queued files"
+                            title="Hold to clear all"
+                            className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                          >
+                            Clear all
+                          </HoldButton>
+                        </div>
                       </header>
 
                       <div className="divide-y divide-[var(--hw-border)] max-h-[300px] overflow-y-auto">
@@ -1299,18 +1383,9 @@ export function ArchiveHashTool({
             </div>
           </main>
 
-          {/* Bottom Thin Hardware Strip (Extreme-left Change file matching Audio workbench) */}
+          {/* Bottom Thin Hardware Strip */}
           <footer className="workspace-bottom-strip">
             <div className="workspace-bottom-strip__queue">
-              {currentTabReady && (
-                <button
-                  type="button"
-                  onClick={resetActiveTabSession}
-                  className="ribbon-action-btn shrink-0"
-                >
-                  Change file
-                </button>
-              )}
               <span className="px-2 py-0.5 bg-[#151615] border border-[var(--hw-border)] text-[10px] font-mono font-semibold text-zinc-300 uppercase shrink-0">
                 {activeTab === 'extract' ? 'ZIP EXTRACT' : activeTab === 'create' ? 'ZIP CREATE' : 'SHA VERIFY'}
               </span>

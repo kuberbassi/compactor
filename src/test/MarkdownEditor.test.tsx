@@ -49,10 +49,10 @@ describe('Markdown editor workflow', () => {
     const savedMdBlob = createObjectURL.mock.calls.at(-1)?.[0] as Blob;
     expect(savedMdBlob.type).toContain('text/markdown');
 
-    const download = screen.getByRole('button', { name: 'Download PDF' });
-    await waitFor(() => expect(download).toBeEnabled());
-    fireEvent.click(download);
-    expect(createObjectURL).toHaveBeenLastCalledWith(pdfBlob);
+    const download = screen.getByRole('slider', { name: /slide to export pdf/i });
+    await waitFor(() => expect(download).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.keyDown(download, { key: 'End' });
+    await waitFor(() => expect(createObjectURL).toHaveBeenLastCalledWith(pdfBlob));
 
     screen.getByRole('textbox', { name: 'Markdown source' }).focus();
     fireEvent.keyDown(window, { key: 'p', ctrlKey: true });

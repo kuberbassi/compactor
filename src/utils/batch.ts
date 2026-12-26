@@ -1,3 +1,5 @@
+import { notifyExportSuccess } from '../components/Common/ExportToastHost';
+
 export type CompressionPreset = 'light' | 'balanced' | 'maximum';
 
 export interface DownloadableResult {
@@ -6,7 +8,10 @@ export interface DownloadableResult {
   blob?: Blob;
 }
 
-export const downloadResult = (result: DownloadableResult): void => {
+export const downloadResult = (
+  result: DownloadableResult,
+  options?: { silent?: boolean },
+): void => {
   if (!result.name || (!result.blob && !result.url)) {
     throw new Error('The exported file is unavailable. Please run the export again.');
   }
@@ -19,6 +24,10 @@ export const downloadResult = (result: DownloadableResult): void => {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
+
+  if (!options?.silent) {
+    notifyExportSuccess(`Downloaded ${result.name}`, 'Saved locally on your device.');
+  }
 
   if (temporaryUrl) {
     window.setTimeout(() => URL.revokeObjectURL(temporaryUrl), 2000);
@@ -61,9 +70,15 @@ export const downloadAll = (results: DownloadableResult[]): void => {
   const names = makeUniqueNames(results.map(result => result.name));
   results.forEach((result, index) => {
     window.setTimeout(() => {
-      downloadResult({ ...result, name: names[index] });
+      downloadResult({ ...result, name: names[index] }, { silent: true });
     }, index * 180);
   });
+  if (results.length > 0) {
+    notifyExportSuccess(
+      `Downloading ${results.length} ${results.length === 1 ? 'file' : 'files'}`,
+      'Files are saving locally on your device.',
+    );
+  }
 };
 
 export const shareResult = async (result: DownloadableResult): Promise<boolean> => {
@@ -108,45 +123,63 @@ export const isEditableShortcutTarget = (target: EventTarget | null): boolean =>
 
 /**
  * Packs all provided results into a ZIP file and triggers a download.
- * Uses fflate for zero-dependency, tree-shakeable compression.
+ * Uses fflate's streaming Zip/ZipPassThrough so large batches never buffer all entries in RAM at once.
  */
 export const downloadAsZip = async (
   results: DownloadableResult[],
   zipName: string = 'compactor-results.zip'
 ): Promise<void> => {
-  const { zip } = await import('fflate');
+  const { Zip, ZipPassThrough } = await import('fflate');
   const names = makeUniqueNames(results.map(r => r.name));
 
-  // Gather all ArrayBuffers concurrently
-  const buffers = await Promise.all(
-    results.map(async (r, i) => {
-      if (r.blob) return { name: names[i], buf: new Uint8Array(await r.blob.arrayBuffer()) };
-      // Fallback: fetch from object URL
-      const resp = await fetch(r.url);
-      const ab = await resp.arrayBuffer();
-      return { name: names[i], buf: new Uint8Array(ab) };
-    })
-  );
-
-  const files: Record<string, Uint8Array> = {};
-  for (const { name, buf } of buffers) {
-    files[name] = buf;
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    zip(files, { level: 0 }, (err, data) => {
-      if (err) { reject(err); return; }
-      const blob = new Blob([data], { type: 'application/zip' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = zipName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      resolve();
-    });
+  const zipChunks: BlobPart[] = [];
+  let finalizeError: unknown = null;
+  let resolveDone!: () => void;
+  let rejectDone!: (reason?: unknown) => void;
+  const finished = new Promise<void>((resolve, reject) => {
+    resolveDone = resolve;
+    rejectDone = reject;
   });
+
+  const archive = new Zip((err, chunk, final) => {
+    if (err) {
+      finalizeError = err;
+      rejectDone(err);
+      return;
+    }
+    if (chunk && chunk.byteLength > 0) {
+      zipChunks.push(new Uint8Array(chunk));
+    }
+    if (final) {
+      resolveDone();
+    }
+  });
+
+  for (let i = 0; i < results.length; i += 1) {
+    if (finalizeError) throw finalizeError;
+    const item = results[i];
+    const ab = item.blob
+      ? await item.blob.arrayBuffer()
+      : await (await fetch(item.url)).arrayBuffer();
+    const entry = new ZipPassThrough(names[i]);
+    archive.add(entry);
+    entry.push(new Uint8Array(ab), true);
+  }
+  archive.end();
+  await finished;
+
+  const blob = new Blob(zipChunks, { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = zipName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  notifyExportSuccess(
+    `Downloaded ${zipName}`,
+    `Packed ${results.length} ${results.length === 1 ? 'file' : 'files'} locally.`,
+  );
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 };

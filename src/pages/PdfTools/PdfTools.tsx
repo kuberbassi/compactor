@@ -72,6 +72,7 @@ import { PdfResultViews } from './components/PdfResultViews';
 import { createObjectUrlOwner } from '../../utils/objectUrl';
 import { errorMessage as normalizePdfError } from './pdfResultTask';
 import type { PdfResultTask } from './pdfResultTask';
+import { useActionHistory } from '../../hooks/useActionHistory';
 
 export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSuccess }) => {
   const [activeTool, setActiveTool] = useState<string>(toolId || 'pdf-organize');
@@ -171,6 +172,189 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
   const [flattenMode, setFlattenMode] = useState<'forms' | 'complete'>('complete');
   const [flattenQuality, setFlattenQuality] = useState<'standard' | 'high' | 'print'>('high');
   const [extractedImages, setExtractedImages] = useState<{ pageNumber: number; blob: Blob; url: string }[]>([]);
+  const isRestoringPdfHistoryRef = useRef(false);
+  const hadPdfSessionRef = useRef(false);
+  const prevPagesCountRef = useRef(0);
+
+  const pdfHistorySnap = {
+    pagesList,
+    multipleFiles,
+    imageFiles,
+    compressionPreset,
+    compressionMode,
+    compressionDpi,
+    compressionTargetKB,
+    removeCompressionMetadata,
+    pageRangeText,
+    watermarkText,
+    watermarkPos,
+    watermarkColor,
+    watermarkOpacity,
+    pageNumberPosition,
+    cropMarginsPct,
+    organizerAddPageNumbers,
+    organizerCropEnabled,
+    signatureText,
+    signaturePos,
+    signatureColor,
+    signatureTargetPages,
+    stampPreset,
+    stampTargetPages,
+    stampPosition,
+    redactMode,
+    redactTextContent,
+    securityPassword,
+    imgOrientation,
+    imgPageSize,
+    imgMargin,
+    imgFilter,
+    imageRotations,
+    pdfExportImgFormat,
+    pdfExportMode,
+    flattenMode,
+    flattenQuality,
+  };
+
+  const pdfHistory = useActionHistory<typeof pdfHistorySnap>(pdfHistorySnap, {
+    maxEntries: 50,
+    enableShortcuts: Boolean(
+      (singleFile || multipleFiles.length > 0 || imageFiles.length > 0) &&
+        !processing &&
+        !resultUrl &&
+        compressionResults.length === 0 &&
+        extractedImages.length === 0 &&
+        !['pdf-edit', 'pdf-redact', 'pdf-word-to-pdf'].includes(activeTool),
+    ),
+    isEqual: (a, b) => {
+      if (
+        a.pagesList.length !== b.pagesList.length ||
+        a.multipleFiles.length !== b.multipleFiles.length ||
+        a.imageFiles.length !== b.imageFiles.length
+      ) {
+        return false;
+      }
+      if (
+        a.pagesList.some((p, i) => p.id !== b.pagesList[i]?.id || p.rotation !== b.pagesList[i]?.rotation) ||
+        a.multipleFiles.some((f, i) => f.file !== b.multipleFiles[i]?.file || f.pageCount !== b.multipleFiles[i]?.pageCount) ||
+        a.imageFiles.some((f, i) => f.file !== b.imageFiles[i]?.file || f.pageCount !== b.imageFiles[i]?.pageCount)
+      ) {
+        return false;
+      }
+      const { pagesList: _ap, multipleFiles: _am, imageFiles: _ai, ...restA } = a;
+      const { pagesList: _bp, multipleFiles: _bm, imageFiles: _bi, ...restB } = b;
+      return JSON.stringify(restA) === JSON.stringify(restB);
+    },
+    onRestore: (snap) => {
+      isRestoringPdfHistoryRef.current = true;
+      setPagesList(snap.pagesList);
+      setMultipleFiles(snap.multipleFiles);
+      setImageFiles(snap.imageFiles);
+      setCompressionPreset(snap.compressionPreset);
+      setCompressionMode(snap.compressionMode);
+      setCompressionDpi(snap.compressionDpi);
+      setCompressionTargetKB(snap.compressionTargetKB);
+      setRemoveCompressionMetadata(snap.removeCompressionMetadata);
+      setPageRangeText(snap.pageRangeText);
+      setWatermarkText(snap.watermarkText);
+      setWatermarkPos(snap.watermarkPos);
+      setWatermarkColor(snap.watermarkColor);
+      setWatermarkOpacity(snap.watermarkOpacity);
+      setPageNumberPosition(snap.pageNumberPosition);
+      setCropMarginsPct(snap.cropMarginsPct);
+      setOrganizerAddPageNumbers(snap.organizerAddPageNumbers);
+      setOrganizerCropEnabled(snap.organizerCropEnabled);
+      setSignatureText(snap.signatureText);
+      setSignaturePos(snap.signaturePos);
+      setSignatureColor(snap.signatureColor);
+      setSignatureTargetPages(snap.signatureTargetPages);
+      setStampPreset(snap.stampPreset);
+      setStampTargetPages(snap.stampTargetPages);
+      setStampPosition(snap.stampPosition);
+      setRedactMode(snap.redactMode);
+      setRedactTextContent(snap.redactTextContent);
+      setSecurityPassword(snap.securityPassword);
+      setImgOrientation(snap.imgOrientation);
+      setImgPageSize(snap.imgPageSize);
+      setImgMargin(snap.imgMargin);
+      setImgFilter(snap.imgFilter);
+      setImageRotations(snap.imageRotations);
+      setPdfExportImgFormat(snap.pdfExportImgFormat);
+      setPdfExportMode(snap.pdfExportMode);
+      setFlattenMode(snap.flattenMode);
+      setFlattenQuality(snap.flattenQuality);
+      queueMicrotask(() => {
+        isRestoringPdfHistoryRef.current = false;
+      });
+    },
+  });
+
+  useEffect(() => {
+    const active = Boolean(singleFile || multipleFiles.length > 0 || imageFiles.length > 0);
+    if (!active) {
+      hadPdfSessionRef.current = false;
+      prevPagesCountRef.current = 0;
+      return;
+    }
+    if (processing || resultUrl || compressionResults.length > 0 || extractedImages.length > 0 || isRestoringPdfHistoryRef.current) {
+      return;
+    }
+    if (!hadPdfSessionRef.current) {
+      hadPdfSessionRef.current = true;
+      prevPagesCountRef.current = pagesList.length;
+      pdfHistory.reset(pdfHistorySnap);
+      return;
+    }
+    if (prevPagesCountRef.current === 0 && pagesList.length > 0 && !pdfHistory.canUndo) {
+      prevPagesCountRef.current = pagesList.length;
+      pdfHistory.reset(pdfHistorySnap);
+      return;
+    }
+    prevPagesCountRef.current = pagesList.length;
+    pdfHistory.record(pdfHistorySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    singleFile,
+    pagesList,
+    multipleFiles,
+    imageFiles,
+    compressionPreset,
+    compressionMode,
+    compressionDpi,
+    compressionTargetKB,
+    removeCompressionMetadata,
+    pageRangeText,
+    watermarkText,
+    watermarkPos,
+    watermarkColor,
+    watermarkOpacity,
+    pageNumberPosition,
+    cropMarginsPct,
+    organizerAddPageNumbers,
+    organizerCropEnabled,
+    signatureText,
+    signaturePos,
+    signatureColor,
+    signatureTargetPages,
+    stampPreset,
+    stampTargetPages,
+    stampPosition,
+    redactMode,
+    redactTextContent,
+    securityPassword,
+    imgOrientation,
+    imgPageSize,
+    imgMargin,
+    imgFilter,
+    imageRotations,
+    pdfExportImgFormat,
+    pdfExportMode,
+    flattenMode,
+    flattenQuality,
+    processing,
+    resultUrl,
+    compressionResults.length,
+    extractedImages.length,
+  ]);
 
   const replaceResultUrl = (next: string | null) => {
     resultUrlOwnerRef.current.replace(next);
@@ -992,6 +1176,22 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
         icon={FileText}
         fileName={headerFileName}
         fileMeta={headerFileMeta}
+        onUndo={
+          !processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && hasPdfSession
+            ? () => pdfHistory.undo()
+            : undefined
+        }
+        onRedo={
+          !processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && hasPdfSession
+            ? () => pdfHistory.redo()
+            : undefined
+        }
+        canUndo={Boolean(
+          !processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && hasPdfSession && pdfHistory.canUndo,
+        )}
+        canRedo={Boolean(
+          !processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && hasPdfSession && pdfHistory.canRedo,
+        )}
         onGoHome={() => {
           if (singleFile || multipleFiles.length > 0 || imageFiles.length > 0 || resultUrl || compressionResults.length > 0 || extractedImages.length > 0 || processing) {
             reset();
@@ -1014,7 +1214,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
 
       {!processing && !resultUrl && compressionResults.length === 0 && extractedImages.length === 0 && (
         <div className={`tool-upload-frame pdf-tool-workspace grid grid-cols-1 gap-6 items-start ${isSidebarCollapsed ? 'is-collapsed' : ''}`}>
-          <div className="pdf-tool-main space-y-6 min-w-0 w-full">
+          <div className={`pdf-tool-main ${hasPdfSession && activePdfSection === 'pdf-organize' ? 'space-y-0' : 'space-y-6'} min-w-0 w-full`}>
             {hasPdfSession && activePdfSection === 'pdf-organize' && (singleFile || multipleFiles.length > 0 || imageFiles.length > 0 || activeTool === 'pdf-jpg-to-pdf') && (
               <div className="workspace-shell__ribbon-tabs-bar pdf-tools__mode-ribbon" role="tablist" aria-label="PDF tools ribbon">
                 {PDF_TOOLS_RIBBON_TABS.map(tab => {

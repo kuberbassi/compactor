@@ -33,7 +33,9 @@ describe('ArchiveHashTool workbench layout', () => {
 
     const footer = container.querySelector('footer.workspace-bottom-strip')!;
     const queueStrip = footer.querySelector('.workspace-bottom-strip__queue')!;
-    expect(queueStrip.firstElementChild).toBe(screen.getByRole('button', { name: 'Change file' }));
+    expect(queueStrip.textContent).toContain('SHA VERIFY');
+    expect(screen.getByRole('button', { name: 'Check Another File' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Change file' })).not.toBeInTheDocument();
     expect(footer.textContent).toContain('Copy SHA-256');
 
     fireEvent.change(screen.getByLabelText(/compare against expected checksum/i), {

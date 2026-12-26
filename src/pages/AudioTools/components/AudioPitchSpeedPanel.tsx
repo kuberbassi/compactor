@@ -12,6 +12,8 @@ interface AudioPitchSpeedPanelProps {
   pitchSemitones: number;
   setPitchSemitones: React.Dispatch<React.SetStateAction<number>>;
   speedRatio: number;
+  reverbAmount?: number;
+  setReverbAmount?: (value: number) => void;
   setSpeedRatio: React.Dispatch<React.SetStateAction<number>>;
   analyzingBpm: boolean;
   transposedKey: { root: string; mode: string; camelot?: string; baseCamelot?: string | null } | null;
@@ -34,6 +36,8 @@ export function AudioPitchSpeedPanel({
   pitchSemitones,
   setPitchSemitones,
   speedRatio,
+  reverbAmount = 0,
+  setReverbAmount,
   setSpeedRatio,
   analyzingBpm,
   transposedKey,
@@ -50,8 +54,9 @@ export function AudioPitchSpeedPanel({
   progress = 0,
   statusText = '',
 }: AudioPitchSpeedPanelProps) {
-  const modified = pitchSemitones !== 0 || speedRatio !== 1.0;
-  const formattedPitch = `${pitchSemitones > 0 ? '+' : ''}${pitchSemitones} st`;
+  const safePitch = Object.is(pitchSemitones, -0) ? 0 : pitchSemitones;
+  const modified = safePitch !== 0 || speedRatio !== 1.0 || reverbAmount > 0;
+  const formattedPitch = `${safePitch > 0 ? '+' : ''}${safePitch} st`;
   const formatScaleMode = (mode: string) => (mode ? `${mode.charAt(0).toUpperCase()}${mode.slice(1).toLowerCase()}` : '');
   const liveKeyName = transposedKey ? `${transposedKey.root} ${formatScaleMode(transposedKey.mode)}` : null;
   const camelotShift =
@@ -91,12 +96,12 @@ export function AudioPitchSpeedPanel({
         <section className="ribbon-toolbar-row audio-adjustment-controls w-full" aria-label="Pitch and speed controls">
           <div className="ribbon-group">
             <span className="ribbon-group__label">Engine</span>
-            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-200">
+            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-200 min-w-[11.5rem]">
               <i
-                className={`w-2 h-2 ${modified ? 'bg-[#2ce583] shadow-[0_0_8px_#2ce583]' : 'bg-zinc-600'}`}
+                className={`w-2 h-2 shrink-0 ${modified ? 'bg-[#2ce583] shadow-[0_0_8px_#2ce583]' : 'bg-zinc-600'}`}
                 aria-hidden="true"
               />
-              <span>{modified ? 'Live transform active' : 'Unity bypass'}</span>
+              <span className="whitespace-nowrap">{modified ? 'Live transform active' : 'Unity bypass'}</span>
             </span>
           </div>
 
@@ -106,6 +111,7 @@ export function AudioPitchSpeedPanel({
             <span className="ribbon-group__label">Preview</span>
             <span className="font-mono text-xs text-zinc-400">SoundTouch live · Rubberband export</span>
           </div>
+          <label className="ribbon-group font-mono text-xs">Reverb <input aria-label="Reverb amount" type="range" min="0" max="1" step="0.05" value={reverbAmount} onChange={event => setReverbAmount?.(Number(event.target.value))} /> {Math.round(reverbAmount * 100)}%</label>
 
           <div className="ribbon-group ml-auto">
             <button
@@ -115,6 +121,7 @@ export function AudioPitchSpeedPanel({
               onClick={() => {
                 setPitchSemitones(0);
                 setSpeedRatio(1);
+                setReverbAmount?.(0);
               }}
               className="ribbon-action-btn"
             >
@@ -138,43 +145,46 @@ export function AudioPitchSpeedPanel({
           className="audio-transform-summary grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]"
           aria-label="Live audio transformation summary"
         >
-          <article className="bg-[#181918] px-4 py-3.5">
+          <article className="bg-[#181918] px-4 py-3 min-h-[5.75rem] flex flex-col justify-between">
             <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Pitch shift</span>
             <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">{formattedPitch}</strong>
-            <small className="font-mono text-[11px] text-zinc-400">
-              {pitchSemitones === 0 ? 'Original pitch' : pitchSemitones > 0 ? 'Shifted higher' : 'Shifted lower'}
+            <small className="block font-mono text-[11px] text-zinc-400 h-[18px] leading-[18px] truncate">
+              {safePitch === 0 ? 'Original pitch' : safePitch > 0 ? 'Shifted higher' : 'Shifted lower'}
             </small>
+            <small aria-hidden="true" className="block font-mono text-[10px] h-[15px] leading-[15px]">&nbsp;</small>
           </article>
 
-          <article className="bg-[#181918] px-4 py-3.5">
+          <article className="bg-[#181918] px-4 py-3 min-h-[5.75rem] flex flex-col justify-between">
             <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Playback speed</span>
             <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">
               {speedRatio.toFixed(2)}×
             </strong>
-            <small className="font-mono text-[11px] text-zinc-400">
+            <small className="block font-mono text-[11px] text-zinc-400 h-[18px] leading-[18px] truncate">
               {speedRatio === 1 ? 'Original tempo' : speedRatio > 1 ? 'Accelerated' : 'Half / stretched'}
             </small>
+            <small aria-hidden="true" className="block font-mono text-[10px] h-[15px] leading-[15px]">&nbsp;</small>
           </article>
 
-          <article className="bg-[#181918] px-4 py-3.5">
+          <article className="bg-[#181918] px-4 py-3 min-h-[5.75rem] flex flex-col justify-between">
             <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Live key</span>
             <strong className="block mt-1 font-mono text-lg font-bold text-[#2ce583] truncate">
               {liveKeyName ?? (analyzingBpm ? 'Detecting...' : '—')}
             </strong>
-            <small className="block font-mono text-[11px] text-zinc-400 truncate">
+            <small className="block font-mono text-[11px] text-zinc-400 h-[18px] leading-[18px] truncate">
               {camelotShift ?? keyMeta}
             </small>
-            {baseKey && liveKeyName && pitchSemitones !== 0 && (
-              <small className="block font-mono text-[10px] text-zinc-500 truncate">{keyMeta}</small>
-            )}
+            <small className="block font-mono text-[10px] text-zinc-500 h-[15px] leading-[15px] truncate">
+              {baseKey && liveKeyName && safePitch !== 0 ? keyMeta : '\u00A0'}
+            </small>
           </article>
 
-          <article className="bg-[#181918] px-4 py-3.5">
+          <article className="bg-[#181918] px-4 py-3 min-h-[5.75rem] flex flex-col justify-between">
             <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Live tempo</span>
             <strong className="block mt-1 font-mono text-lg font-bold text-white tabular-nums">
               {currentBpm ? `${currentBpm} BPM` : analyzingBpm ? 'Detecting...' : '—'}
             </strong>
-            <small className="font-mono text-[11px] text-zinc-400">{bpmMeta}</small>
+            <small className="block font-mono text-[11px] text-zinc-400 h-[18px] leading-[18px] truncate">{bpmMeta}</small>
+            <small aria-hidden="true" className="block font-mono text-[10px] h-[15px] leading-[15px]">&nbsp;</small>
           </article>
         </div>
 
@@ -187,6 +197,7 @@ export function AudioPitchSpeedPanel({
             subtitle="Live SoundTouch preview"
             pitchSemitones={pitchSemitones}
             speedRatio={speedRatio}
+            reverbAmount={reverbAmount}
             liveKey={liveKeyName}
             liveCamelot={transposedKey?.camelot ?? null}
             liveBpm={currentBpm}
@@ -223,7 +234,7 @@ export function AudioPitchSpeedPanel({
                   <span className="font-mono text-[10px] tracking-wider uppercase text-zinc-400">
                     CH 01 · Pitch
                   </span>
-                  <span className="font-mono text-xs font-bold text-white tabular-nums">{formattedPitch}</span>
+                  <span className="font-mono text-xs font-bold text-white tabular-nums min-w-[3.4rem]">{formattedPitch}</span>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -255,8 +266,8 @@ export function AudioPitchSpeedPanel({
                       aria-hidden="true"
                       className="absolute top-1.5 left-1/2 -translate-x-1/2 w-1 h-1.5 bg-zinc-500/70 pointer-events-none"
                     />
-                    <CometDial
-                      value={pitchSemitones}
+            <CometDial
+                      value={safePitch}
                       min={-12}
                       max={12}
                       step={1}
@@ -265,10 +276,13 @@ export function AudioPitchSpeedPanel({
                       size={148}
                       sweep={270}
                       thickness={6}
-                      accent={pitchSemitones === 0 ? '#ececed' : '#2ce583'}
+                      accent={safePitch === 0 ? '#ececed' : '#2ce583'}
                       ink="#f4f4f5"
                       disabled={processing}
-                      onChange={value => setPitchSemitones(Math.round(value))}
+                      onChange={value => {
+                        const rounded = Math.round(value);
+                        setPitchSemitones(Object.is(rounded, -0) ? 0 : rounded);
+                      }}
                     />
                   </div>
                   <div className="w-36 mt-2.5 flex items-center justify-between font-mono text-[10px] text-zinc-500 tabular-nums">
@@ -327,7 +341,7 @@ export function AudioPitchSpeedPanel({
                   <span className="font-mono text-[10px] tracking-wider uppercase text-zinc-400">
                     CH 02 · Tempo
                   </span>
-                  <span className="font-mono text-xs font-bold text-white tabular-nums">{speedRatio.toFixed(2)}×</span>
+                  <span className="font-mono text-xs font-bold text-white tabular-nums min-w-[3.4rem]">{speedRatio.toFixed(2)}×</span>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">

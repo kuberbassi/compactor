@@ -37,7 +37,8 @@ export type PdfObjectType =
   | 'highlight'
   | 'redact'
   | 'stamp'
-  | 'signature';
+  | 'signature'
+  | 'group';
 
 export interface PdfCanvasObjectSummary {
   id: string;
@@ -88,6 +89,22 @@ export interface PdfStyleDefaults {
   signatureColor?: string;
 }
 
+export interface VectorTextExportSpec {
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  fontSize: number;
+  fontFamily: string;
+  isBold: boolean;
+  isItalic: boolean;
+  textColor: string;
+  backgroundColor: string;
+  opacity: number;
+  lineHeight: number;
+  angle: number;
+}
+
 export interface FabricPdfLayerHandle {
   hasObjects: () => boolean;
   getObjectCount: () => number;
@@ -105,12 +122,21 @@ export interface FabricPdfLayerHandle {
   toggleVisibility: (id: string) => void;
   moveLayer: (id: string, direction: 'up' | 'down') => void;
   deleteById: (id?: string) => void;
+  groupSelected: () => boolean;
+  ungroupSelected: () => boolean;
+  selectAll: () => void;
+  deselectAll: () => boolean;
+  duplicateSelected: () => Promise<void>;
+  copySelected: () => Promise<boolean>;
+  pasteCopied: () => Promise<boolean>;
+  nudgeSelected: (dx: number, dy: number) => void;
   clearAll: () => void;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
   canUndo: () => boolean;
   canRedo: () => boolean;
-  exportToCanvas: (multiplier: number) => HTMLCanvasElement | null;
+  getVectorTextObjects: () => VectorTextExportSpec[];
+  exportToCanvas: (multiplier: number, excludeText?: boolean) => HTMLCanvasElement | null;
   exportState: () => FabricSerializedState | null;
   loadState: (state: FabricSerializedState | null) => Promise<void>;
 }
@@ -119,6 +145,7 @@ interface FabricPdfLayerProps {
   pageIndex: number;
   width: number;
   height: number;
+  zoomScale?: number;
   activeTool: PdfCanvasTool;
   defaults: PdfStyleDefaults;
   initialState?: FabricSerializedState | null;
@@ -142,6 +169,8 @@ const CUSTOM_SERIALIZED_PROPS = [
   'compactorName',
   'compactorRedactStyle',
 ];
+
+let copiedObjectsClipboard: FabricObject[] = [];
 
 const HANDLE_DEFAULTS = {
   cornerColor: '#ffffff',
@@ -239,6 +268,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       pageIndex,
       width,
       height,
+      zoomScale = 1,
       activeTool,
       defaults,
       initialState,
@@ -259,6 +289,8 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
 
     const activeToolRef = useRef(activeTool);
     activeToolRef.current = activeTool;
+    const zoomScaleRef = useRef(zoomScale);
+    zoomScaleRef.current = zoomScale;
     const defaultsRef = useRef(defaults);
     defaultsRef.current = defaults;
     const callbacksRef = useRef({
@@ -320,18 +352,24 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       configureFabricHandleDefaults();
       let canvas: FabricCanvas | null = null;
       try {
+        const initialZoom = Math.max(0.1, zoomScaleRef.current);
         canvas = new FabricCanvas(el, {
-          width,
-          height,
+          width: Math.max(1, Math.round(width * initialZoom)),
+          height: Math.max(1, Math.round(height * initialZoom)),
           preserveObjectStacking: true,
           selection: true,
           stopContextMenu: true,
           enableRetinaScaling: true,
         });
+        if (initialZoom !== 1) {
+          canvas.setZoom(initialZoom);
+        }
         fabricRef.current = canvas;
         if (initialState?.json) {
           isRestoringRef.current = true;
           void canvas.loadFromJSON(initialState.json).then(() => {
+            const z = Math.max(0.1, zoomScaleRef.current);
+            if (canvas && canvas.getZoom() !== z) canvas.setZoom(z);
             canvas?.requestRenderAll();
             isRestoringRef.current = false;
             emitObjects();
@@ -354,6 +392,10 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
 
       const syncSelection = () => {
         const active = canvas?.getActiveObject() as TaggedFabricObject | undefined;
+        if (active instanceof ActiveSelection) {
+          callbacksRef.current.onSelectionChanged(pageIndex, '__multi__');
+          return;
+        }
         callbacksRef.current.onSelectionChanged(pageIndex, active?.compactorId ?? null);
       };
 
@@ -384,11 +426,10 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         // edit/move that element cleanly instead of spawning duplicate elements on top.
         const currentActive = canvas.getActiveObject() as (FabricObject & { isEditing?: boolean }) | undefined;
         if (opt.target || currentActive?.isEditing) {
-          if (opt.target) {
+          if (opt.target && !e.shiftKey && !(currentActive instanceof ActiveSelection)) {
             canvas.setActiveObject(opt.target);
             canvas.requestRenderAll();
           }
-          callbacksRef.current.onToolComplete();
           return;
         }
 
@@ -602,7 +643,6 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
             canvas.remove(draftObj);
             draftObj = null;
             canvas.requestRenderAll();
-            callbacksRef.current.onToolComplete();
             return;
           }
           if (draftObj instanceof Ellipse) {
@@ -697,6 +737,21 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       // Re-create canvas only when underlying PDF dimensions change
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pageIndex, width, height]);
+
+    // Synchronize Fabric native viewport zoom & hit-testing dimensions without CSS transform drift
+    useEffect(() => {
+      const canvas = fabricRef.current;
+      if (!canvas || width <= 0 || height <= 0) return;
+      const safeZoom = Math.max(0.1, zoomScale);
+      const targetW = Math.max(1, Math.round(width * safeZoom));
+      const targetH = Math.max(1, Math.round(height * safeZoom));
+      canvas.setDimensions({ width: targetW, height: targetH });
+      canvas.setZoom(safeZoom);
+      canvas.calcOffset();
+      canvas.forEachObject(obj => obj.setCoords());
+      canvas.getActiveObject()?.setCoords();
+      canvas.requestRenderAll();
+    }, [zoomScale, width, height]);
 
     // Toggle Fabric canvas selection interaction based on current tool mode
     useEffect(() => {
@@ -1073,15 +1128,16 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
 
       updateById: (id, updates) => {
         const canvas = fabricRef.current;
-        if (!canvas) {
-          fallbackItemsRef.current = fallbackItemsRef.current.map(item =>
-            item.id === id ? { ...item, ...updates } : item,
-          );
-          emitObjects();
+        const obj = canvas ? findObjById(id) : null;
+        if (!canvas || !obj) {
+          if (fallbackItemsRef.current.some(item => item.id === id)) {
+            fallbackItemsRef.current = fallbackItemsRef.current.map(item =>
+              item.id === id ? { ...item, ...updates } : item,
+            );
+            emitObjects();
+          }
           return;
         }
-        const obj = findObjById(id);
-        if (!obj) return;
 
         if (updates.opacity !== undefined) obj.set('opacity', updates.opacity);
         if (updates.rotation !== undefined) obj.set('angle', updates.rotation);
@@ -1197,7 +1253,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       },
 
       deleteById: (id) => {
-        if (id) {
+        if (id && id !== '__multi__') {
           fallbackItemsRef.current = fallbackItemsRef.current.filter(item => item.id !== id);
         }
         const canvas = fabricRef.current;
@@ -1206,7 +1262,7 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           callbacksRef.current.onSelectionChanged(pageIndex, null);
           return;
         }
-        const active = id ? findObjById(id) : canvas.getActiveObject();
+        const active = id && id !== '__multi__' ? findObjById(id) : canvas.getActiveObject();
         if (active) {
           if (active instanceof ActiveSelection) {
             active.getObjects().forEach(o => canvas.remove(o));
@@ -1219,6 +1275,179 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         }
         emitObjects();
         callbacksRef.current.onSelectionChanged(pageIndex, null);
+      },
+
+      groupSelected: () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return false;
+        const active = canvas.getActiveObject();
+        if (!(active instanceof ActiveSelection)) return false;
+        const items = active.removeAll();
+        if (items.length < 2) return false;
+        canvas.discardActiveObject();
+        const group = new Group(items);
+        const id = tagObject(group, 'group', 'Group');
+        canvas.add(group);
+        canvas.setActiveObject(group);
+        canvas.requestRenderAll();
+        emitObjects();
+        pushHistorySnapshot();
+        callbacksRef.current.onSelectionChanged(pageIndex, id);
+        return true;
+      },
+
+      ungroupSelected: () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return false;
+        const active = canvas.getActiveObject();
+        if (
+          !(active instanceof Group) ||
+          active instanceof ActiveSelection ||
+          (active as TaggedFabricObject).compactorType !== 'group'
+        ) {
+          return false;
+        }
+        const items = active.removeAll();
+        canvas.remove(active);
+        items.forEach(item => {
+          Object.assign(item, HANDLE_DEFAULTS);
+          canvas.add(item);
+        });
+        if (items.length > 1) {
+          const sel = new ActiveSelection(items, { canvas });
+          Object.assign(sel, HANDLE_DEFAULTS);
+          canvas.setActiveObject(sel);
+          callbacksRef.current.onSelectionChanged(pageIndex, '__multi__');
+        } else if (items[0]) {
+          canvas.setActiveObject(items[0]);
+          callbacksRef.current.onSelectionChanged(pageIndex, (items[0] as TaggedFabricObject).compactorId ?? null);
+        }
+        canvas.requestRenderAll();
+        emitObjects();
+        pushHistorySnapshot();
+        return true;
+      },
+
+      selectAll: () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return;
+        const objects = canvas.getObjects().filter(o => o.selectable !== false);
+        if (objects.length === 0) return;
+        canvas.discardActiveObject();
+        if (objects.length === 1) {
+          canvas.setActiveObject(objects[0]);
+          callbacksRef.current.onSelectionChanged(pageIndex, (objects[0] as TaggedFabricObject).compactorId ?? null);
+        } else {
+          const sel = new ActiveSelection(objects, { canvas });
+          Object.assign(sel, HANDLE_DEFAULTS);
+          canvas.setActiveObject(sel);
+          callbacksRef.current.onSelectionChanged(pageIndex, '__multi__');
+        }
+        canvas.requestRenderAll();
+      },
+
+      deselectAll: () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return false;
+        const active = canvas.getActiveObject() as (FabricObject & { isEditing?: boolean; exitEditing?: () => void }) | undefined;
+        if (!active) return false;
+        if (active.isEditing) {
+          active.exitEditing?.();
+        }
+        canvas.discardActiveObject();
+        canvas.requestRenderAll();
+        callbacksRef.current.onSelectionChanged(pageIndex, null);
+        return true;
+      },
+
+      duplicateSelected: async () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return;
+        const active = canvas.getActiveObject();
+        if (!active) return;
+        const sources = active instanceof ActiveSelection ? active.getObjects() : [active];
+        const cloned: FabricObject[] = [];
+        for (const src of sources) {
+          const copy = await src.clone(CUSTOM_SERIALIZED_PROPS);
+          const tagged = copy as TaggedFabricObject;
+          const objType = tagged.compactorType || 'rectangle';
+          tagged.compactorId = nextObjectId(objType);
+          copy.set({ left: (src.left ?? 0) + 16, top: (src.top ?? 0) + 16 });
+          Object.assign(copy, HANDLE_DEFAULTS);
+          canvas.add(copy);
+          cloned.push(copy);
+        }
+        if (cloned.length === 1) {
+          canvas.setActiveObject(cloned[0]);
+          callbacksRef.current.onSelectionChanged(pageIndex, (cloned[0] as TaggedFabricObject).compactorId ?? null);
+        } else if (cloned.length > 1) {
+          const sel = new ActiveSelection(cloned, { canvas });
+          Object.assign(sel, HANDLE_DEFAULTS);
+          canvas.setActiveObject(sel);
+          callbacksRef.current.onSelectionChanged(pageIndex, '__multi__');
+        }
+        canvas.requestRenderAll();
+        emitObjects();
+        pushHistorySnapshot();
+      },
+
+      copySelected: async () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return false;
+        const active = canvas.getActiveObject() as (FabricObject & { isEditing?: boolean }) | undefined;
+        if (!active || active.isEditing) return false;
+        const sources = active instanceof ActiveSelection ? active.getObjects() : [active];
+        const clones: FabricObject[] = [];
+        for (const src of sources) {
+          clones.push(await src.clone(CUSTOM_SERIALIZED_PROPS));
+        }
+        copiedObjectsClipboard = clones;
+        return clones.length > 0;
+      },
+
+      pasteCopied: async () => {
+        const canvas = fabricRef.current;
+        if (!canvas || copiedObjectsClipboard.length === 0) return false;
+        const pasted: FabricObject[] = [];
+        for (const src of copiedObjectsClipboard) {
+          const copy = await src.clone(CUSTOM_SERIALIZED_PROPS);
+          const tagged = copy as TaggedFabricObject;
+          const objType = tagged.compactorType || 'rectangle';
+          tagged.compactorId = nextObjectId(objType);
+          copy.set({ left: (src.left ?? 0) + 18, top: (src.top ?? 0) + 18 });
+          Object.assign(copy, HANDLE_DEFAULTS);
+          canvas.add(copy);
+          pasted.push(copy);
+        }
+        copiedObjectsClipboard = pasted;
+        if (pasted.length === 1) {
+          canvas.setActiveObject(pasted[0]);
+          callbacksRef.current.onSelectionChanged(pageIndex, (pasted[0] as TaggedFabricObject).compactorId ?? null);
+        } else if (pasted.length > 1) {
+          const sel = new ActiveSelection(pasted, { canvas });
+          Object.assign(sel, HANDLE_DEFAULTS);
+          canvas.setActiveObject(sel);
+          callbacksRef.current.onSelectionChanged(pageIndex, '__multi__');
+        }
+        canvas.requestRenderAll();
+        emitObjects();
+        pushHistorySnapshot();
+        return true;
+      },
+
+      nudgeSelected: (dx, dy) => {
+        const canvas = fabricRef.current;
+        if (!canvas) return;
+        const active = canvas.getActiveObject() as (FabricObject & { isEditing?: boolean }) | undefined;
+        if (!active || active.isEditing) return;
+        active.set({
+          left: (active.left ?? 0) + dx,
+          top: (active.top ?? 0) + dy,
+        });
+        active.setCoords();
+        canvas.requestRenderAll();
+        emitObjects();
+        pushHistorySnapshot();
       },
 
       clearAll: () => {
@@ -1244,6 +1473,9 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         isRestoringRef.current = true;
         try {
           await canvas.loadFromJSON(historyRef.current[historyIdxRef.current]);
+          const z = Math.max(0.1, zoomScaleRef.current);
+          if (canvas.getZoom() !== z) canvas.setZoom(z);
+          canvas.forEachObject(obj => obj.setCoords());
           canvas.requestRenderAll();
           emitObjects();
           callbacksRef.current.onHistoryChanged();
@@ -1259,6 +1491,9 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
         isRestoringRef.current = true;
         try {
           await canvas.loadFromJSON(historyRef.current[historyIdxRef.current]);
+          const z = Math.max(0.1, zoomScaleRef.current);
+          if (canvas.getZoom() !== z) canvas.setZoom(z);
+          canvas.forEachObject(obj => obj.setCoords());
           canvas.requestRenderAll();
           emitObjects();
           callbacksRef.current.onHistoryChanged();
@@ -1270,15 +1505,71 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
       canUndo: () => historyIdxRef.current > 0,
       canRedo: () => historyIdxRef.current < historyRef.current.length - 1,
 
-      exportToCanvas: (multiplier: number) => {
+      getVectorTextObjects: () => {
+        const canvas = fabricRef.current;
+        if (!canvas) return [];
+        const specs: VectorTextExportSpec[] = [];
+        for (const obj of canvas.getObjects()) {
+          if (obj.visible === false) continue;
+          if ((obj as TaggedFabricObject).compactorType !== 'text' || !(obj instanceof Textbox)) continue;
+          specs.push({
+            text: obj.text || '',
+            left: obj.left ?? 0,
+            top: obj.top ?? 0,
+            width: (obj.width ?? 180) * (obj.scaleX ?? 1),
+            fontSize: (obj.fontSize ?? 18) * (obj.scaleY ?? 1),
+            fontFamily: obj.fontFamily || 'sans-serif',
+            isBold: obj.fontWeight === 'bold' || Number(obj.fontWeight) >= 700,
+            isItalic: obj.fontStyle === 'italic',
+            textColor: typeof obj.fill === 'string' ? obj.fill : '#111827',
+            backgroundColor: typeof obj.backgroundColor === 'string' ? obj.backgroundColor : '',
+            opacity: obj.opacity ?? 1,
+            lineHeight: obj.lineHeight ?? 1.2,
+            angle: obj.angle ?? 0,
+          });
+        }
+        return specs;
+      },
+
+      exportToCanvas: (multiplier: number, excludeText = false) => {
         const canvas = fabricRef.current;
         if (!canvas || canvas.getObjects().length === 0) return null;
+        const hiddenText: FabricObject[] = [];
+        const prevZoom = canvas.getZoom();
+        const prevWidth = canvas.getWidth();
+        const prevHeight = canvas.getHeight();
         try {
+          if (prevZoom !== 1 || prevWidth !== width || prevHeight !== height) {
+            canvas.setDimensions({ width, height });
+            canvas.setZoom(1);
+          }
           canvas.discardActiveObject();
+          if (excludeText) {
+            for (const obj of canvas.getObjects()) {
+              if (obj.visible !== false && (obj as TaggedFabricObject).compactorType === 'text' && obj instanceof Textbox) {
+                obj.visible = false;
+                hiddenText.push(obj);
+              }
+            }
+          }
+          const hasAnyVisible = canvas.getObjects().some(obj => obj.visible !== false);
+          if (!hasAnyVisible) return null;
           canvas.requestRenderAll();
           return canvas.toCanvasElement(multiplier);
         } catch {
           return null;
+        } finally {
+          if (hiddenText.length > 0) {
+            hiddenText.forEach(obj => { obj.visible = true; });
+          }
+          if (prevZoom !== 1 || prevWidth !== width || prevHeight !== height) {
+            canvas.setDimensions({ width: prevWidth, height: prevHeight });
+            canvas.setZoom(prevZoom);
+            canvas.calcOffset();
+          }
+          if (hiddenText.length > 0 || prevZoom !== 1) {
+            canvas.requestRenderAll();
+          }
         }
       },
 
@@ -1303,6 +1594,9 @@ export const FabricPdfLayer = forwardRef<FabricPdfLayerHandle, FabricPdfLayerPro
           if (state?.json) {
             await canvas.loadFromJSON(state.json);
           }
+          const z = Math.max(0.1, zoomScaleRef.current);
+          if (canvas.getZoom() !== z) canvas.setZoom(z);
+          canvas.forEachObject(obj => obj.setCoords());
           canvas.requestRenderAll();
           const snap = JSON.stringify((canvas as unknown as { toObject: (props: string[]) => unknown }).toObject(CUSTOM_SERIALIZED_PROPS));
           historyRef.current = [snap];

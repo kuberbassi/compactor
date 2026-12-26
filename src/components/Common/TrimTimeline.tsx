@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Play as PlayIcon,
   Pause as PauseIcon,
@@ -6,9 +14,9 @@ import {
   Scissors,
   ChevronLeft,
   ChevronRight,
-  GripVertical,
   Trash2,
-  Layers
+  Layers,
+  PanelRight,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import HoldButton from '../HoldButton';
@@ -22,6 +30,43 @@ export interface TrimSegment {
   fadeOut?: boolean;
 }
 
+export interface TrimTimelineSnapshot {
+  editorMode: 'range' | 'multi';
+  rangeStart: number;
+  rangeEnd: number;
+  fadeIn: boolean;
+  fadeOut: boolean;
+  segments: TrimSegment[];
+  compileMode: 'keep-selected' | 'cut-selected';
+  selectedLength: number;
+  selectedPct: number;
+}
+
+export interface TrimTimelineHandle {
+  setEditorMode: (mode: 'range' | 'multi') => void;
+  adjustStart: (delta: number) => void;
+  adjustEnd: (delta: number) => void;
+  markInAtPlayhead: () => void;
+  markOutAtPlayhead: () => void;
+  toggleFadeIn: () => void;
+  toggleFadeOut: () => void;
+  splitAtPlayhead: () => void;
+  toggleCompileMode: () => void;
+  toggleSegmentMode: (index: number) => void;
+  mergeWithNext: (index: number) => void;
+  resetAll: () => void;
+}
+
+export function formatTrimTime(secs: number): string {
+  if (!Number.isFinite(secs) || secs < 0) return '00:00.0';
+  const totalTenths = Math.round(secs * 10);
+  const mins = Math.floor(totalTenths / 600);
+  const remTenths = totalTenths % 600;
+  const wholeSecs = Math.floor(remTenths / 10);
+  const frac = remTenths % 10;
+  return `${mins.toString().padStart(2, '0')}:${wholeSecs.toString().padStart(2, '0')}.${frac}`;
+}
+
 interface TrimTimelineProps {
   duration: number;
   currentTime: number;
@@ -29,20 +74,28 @@ interface TrimTimelineProps {
   onTogglePlay?: () => void;
   onSeek: (time: number) => void;
   onChange: (segments: TrimSegment[], mode: 'keep-selected' | 'cut-selected') => void;
+  onSnapshotChange?: (snapshot: TrimTimelineSnapshot) => void;
   className?: string;
   showFadeControls?: boolean;
+  inspectorPlacement?: 'inline' | 'external';
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
 }
 
-export const TrimTimeline: React.FC<TrimTimelineProps> = ({
+export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
   duration,
   currentTime,
   isPlaying = false,
   onTogglePlay,
   onSeek,
   onChange,
+  onSnapshotChange,
   className = '',
   showFadeControls = true,
-}) => {
+  inspectorPlacement = 'inline',
+  inspectorOpen = false,
+  onToggleInspector,
+}, ref) => {
   const [editorMode, setEditorMode] = useState<'range' | 'multi'>('range');
   
   // Single Range Mode State
@@ -56,23 +109,27 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
   const [compileMode, setCompileMode] = useState<'keep-selected' | 'cut-selected'>('keep-selected');
 
   // Drag States
-  const [activeDrag, setActiveDrag] = useState<'start' | 'end' | 'pan' | { type: 'boundary'; index: number } | null>(null);
+  const [activeDrag, setActiveDrag] = useState<'start' | 'end' | 'pan' | 'playhead' | { type: 'boundary'; index: number } | null>(null);
   const [dragStartX, setDragStartX] = useState(0);
   const [initialRange, setInitialRange] = useState<{ start: number; end: number }>({ start: 0, end: duration });
 
   const trackRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onSnapshotChangeRef = useRef(onSnapshotChange);
+  onSnapshotChangeRef.current = onSnapshotChange;
   const onSeekRef = useRef(onSeek);
   onSeekRef.current = onSeek;
+  const onTogglePlayRef = useRef(onTogglePlay);
+  onTogglePlayRef.current = onTogglePlay;
 
-  // Generate pseudo-waveform bars for the background track
+  // Generate high-density waveform bars for Premiere-style timeline track
   const waveformBars = useMemo(() => {
     const bars: number[] = [];
-    const count = 54;
+    const count = 96;
     for (let i = 0; i < count; i++) {
-      const freq = Math.sin(i * 0.35) * 0.3 + Math.cos(i * 0.7) * 0.25 + 0.45;
-      bars.push(Math.max(18, Math.min(95, Math.round(freq * 100))));
+      const freq = Math.sin(i * 0.28) * 0.32 + Math.cos(i * 0.63) * 0.24 + Math.sin(i * 1.15) * 0.12 + 0.44;
+      bars.push(Math.max(14, Math.min(94, Math.round(freq * 100))));
     }
     return bars;
   }, []);
@@ -92,6 +149,34 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
       ]);
     }
   }, [duration]);
+
+  // Enforce single-cut limit: stop playback cleanly when head crosses rangeEnd
+  const stoppedAtEndRef = useRef(false);
+  useEffect(() => {
+    if (duration <= 0 || editorMode !== 'range' || !isPlaying) {
+      stoppedAtEndRef.current = false;
+      return;
+    }
+    if (currentTime >= rangeEnd - 0.02) {
+      if (!stoppedAtEndRef.current) {
+        stoppedAtEndRef.current = true;
+        onSeekRef.current(rangeEnd);
+        onTogglePlayRef.current?.();
+      }
+    } else {
+      stoppedAtEndRef.current = false;
+    }
+  }, [currentTime, duration, editorMode, isPlaying, rangeEnd]);
+
+  const handlePlayButtonClick = useCallback(() => {
+    if (!onTogglePlayRef.current) return;
+    if (!isPlaying && editorMode === 'range') {
+      if (currentTime < rangeStart - 0.02 || currentTime >= rangeEnd - 0.05) {
+        onSeekRef.current(rangeStart);
+      }
+    }
+    onTogglePlayRef.current();
+  }, [currentTime, editorMode, isPlaying, rangeEnd, rangeStart]);
 
   // Sync up to parent (using onChangeRef to completely prevent infinite loops)
   useEffect(() => {
@@ -113,13 +198,7 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
     }
   }, [editorMode, rangeStart, rangeEnd, fadeIn, fadeOut, segments, compileMode, duration, showFadeControls]);
 
-  const formatTime = useCallback((secs: number) => {
-    if (!Number.isFinite(secs) || secs < 0) return '00:00.0';
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    const ms = Math.floor((secs % 1) * 10);
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms}`;
-  }, []);
+  const formatTime = formatTrimTime;
 
   const getTimeFromClientX = useCallback((clientX: number) => {
     if (!trackRef.current || duration <= 0) return 0;
@@ -136,7 +215,9 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
       if (duration <= 0 || !trackRef.current) return;
       const targetTime = getTimeFromClientX(clientX);
 
-      if (activeDrag === 'start') {
+      if (activeDrag === 'playhead') {
+        onSeekRef.current(targetTime);
+      } else if (activeDrag === 'start') {
         const clamped = Math.max(0, Math.min(targetTime, rangeEnd - 0.2));
         setRangeStart(clamped);
         onSeekRef.current(clamped);
@@ -213,13 +294,28 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
     };
   }, [activeDrag, dragStartX, duration, getTimeFromClientX, initialRange, rangeEnd, rangeStart]);
 
-  const handleStartDrag = (e: React.MouseEvent | React.TouchEvent, type: 'start' | 'end' | 'pan' | { type: 'boundary'; index: number }) => {
+  const handleStartDrag = (e: React.MouseEvent | React.TouchEvent | React.PointerEvent, type: 'start' | 'end' | 'pan' | 'playhead' | { type: 'boundary'; index: number }) => {
     e.stopPropagation();
     setActiveDrag(type);
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     setDragStartX(clientX);
     setInitialRange({ start: rangeStart, end: rangeEnd });
+    if (type === 'playhead') {
+      onSeekRef.current(getTimeFromClientX(clientX));
+    }
   };
+
+  const handleMarkInAtPlayhead = useCallback(() => {
+    if (duration <= 0) return;
+    const clamped = Math.max(0, Math.min(currentTime, rangeEnd - 0.2));
+    setRangeStart(parseFloat(clamped.toFixed(2)));
+  }, [currentTime, duration, rangeEnd]);
+
+  const handleMarkOutAtPlayhead = useCallback(() => {
+    if (duration <= 0) return;
+    const clamped = Math.min(duration, Math.max(currentTime, rangeStart + 0.2));
+    setRangeEnd(parseFloat(clamped.toFixed(2)));
+  }, [currentTime, duration, rangeStart]);
 
   const handleTrackClick = (e: React.MouseEvent) => {
     if (activeDrag || !trackRef.current || duration <= 0) return;
@@ -281,19 +377,19 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
     setSegments(newSegments);
   };
 
-  const adjustStart = (delta: number) => {
+  const adjustStart = useCallback((delta: number) => {
     const next = Math.max(0, Math.min(rangeEnd - 0.2, parseFloat((rangeStart + delta).toFixed(2))));
     setRangeStart(next);
     onSeekRef.current(next);
-  };
+  }, [rangeEnd, rangeStart]);
 
-  const adjustEnd = (delta: number) => {
+  const adjustEnd = useCallback((delta: number) => {
     const next = Math.min(duration, Math.max(rangeStart + 0.2, parseFloat((rangeEnd + delta).toFixed(2))));
     setRangeEnd(next);
     onSeekRef.current(next);
-  };
+  }, [duration, rangeEnd, rangeStart]);
 
-  const resetAll = () => {
+  const resetAll = useCallback(() => {
     setRangeStart(0);
     setRangeEnd(duration);
     setFadeIn(false);
@@ -307,7 +403,7 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
       }
     ]);
     onSeekRef.current(0);
-  };
+  }, [duration]);
 
   const selectedLength = editorMode === 'range'
     ? Math.max(0, rangeEnd - rangeStart)
@@ -316,50 +412,135 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
         .reduce((acc, curr) => acc + (curr.end - curr.start), 0);
 
   const selectedPct = duration > 0 ? Math.round((selectedLength / duration) * 100) : 100;
+
+  useEffect(() => {
+    onSnapshotChangeRef.current?.({
+      editorMode,
+      rangeStart,
+      rangeEnd,
+      fadeIn,
+      fadeOut,
+      segments,
+      compileMode,
+      selectedLength,
+      selectedPct,
+    });
+  }, [editorMode, rangeStart, rangeEnd, fadeIn, fadeOut, segments, compileMode, selectedLength, selectedPct]);
+
+  useImperativeHandle(ref, () => ({
+    setEditorMode,
+    adjustStart,
+    adjustEnd,
+    markInAtPlayhead: handleMarkInAtPlayhead,
+    markOutAtPlayhead: handleMarkOutAtPlayhead,
+    toggleFadeIn: () => setFadeIn(prev => !prev),
+    toggleFadeOut: () => setFadeOut(prev => !prev),
+    splitAtPlayhead: handleSplitAtPlayhead,
+    toggleCompileMode: () => setCompileMode(prev => (prev === 'keep-selected' ? 'cut-selected' : 'keep-selected')),
+    toggleSegmentMode,
+    mergeWithNext,
+    resetAll,
+  }));
+
   const startPct = duration > 0 ? (rangeStart / duration) * 100 : 0;
   const endPct = duration > 0 ? (rangeEnd / duration) * 100 : 100;
   const widthPct = Math.max(0, endPct - startPct);
   const playheadPct = duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
 
   return (
-    <div className={`trim-gallery-container trim-timeline-editor w-full rounded-2xl bg-[#18191e] border border-white/10 p-4 space-y-4 shadow-xl select-none ${className}`}>
+    <div
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (duration <= 0) return;
+        const k = e.key.toLowerCase();
+        if (k === 'i' && editorMode === 'range') {
+          e.preventDefault();
+          handleMarkInAtPlayhead();
+        } else if (k === 'o' && editorMode === 'range') {
+          e.preventDefault();
+          handleMarkOutAtPlayhead();
+        } else if (k === 'c' && editorMode === 'multi') {
+          e.preventDefault();
+          handleSplitAtPlayhead();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const step = e.shiftKey ? 1 : 0.1;
+          const minBound = editorMode === 'range' ? rangeStart : 0;
+          const maxBound = editorMode === 'range' ? rangeEnd : duration;
+          const next = Math.max(minBound, Math.min(maxBound, currentTime + (e.key === 'ArrowRight' ? step : -step)));
+          onSeekRef.current(parseFloat(next.toFixed(2)));
+        }
+      }}
+      className={`trim-gallery-container trim-timeline-editor w-full rounded-none bg-[#141514] border-t border-[var(--hw-border)] px-3 py-2 space-y-1.5 select-none focus:outline-none ${className}`}
+    >
 
-      {/* Header: Mode Selector & Transport */}
-      <div className="trim-timeline-toolbar flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+      {/* Header: Mode Selector & Compact Transport */}
+      <div className="trim-timeline-toolbar flex flex-wrap items-center justify-between gap-2 text-xs">
 
-        {/* Left: Mode Toggle Pills */}
-        <div className="trim-timeline-modes flex items-center gap-1 bg-zinc-950/60 border border-white/10 p-1 rounded-xl shadow-inner">
+        {/* Left: Sharp Hardware Mode Tabs */}
+        <div className="trim-timeline-modes inline-flex items-center bg-[#181918] border border-[var(--hw-border)] p-0.5 rounded-none">
           <button
             type="button"
             onClick={() => setEditorMode('range')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
               editorMode === 'range'
-                ? 'bg-white text-zinc-950 shadow-md'
+                ? 'bg-[#ececed] text-[#151615]'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
-            <Scissors className="w-3.5 h-3.5" />
+            <Scissors className="w-3 h-3" />
             <span>Range Trimmer</span>
           </button>
 
           <button
             type="button"
             onClick={() => setEditorMode('multi')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
               editorMode === 'multi'
-                ? 'bg-white text-zinc-950 shadow-md'
+                ? 'bg-[#ececed] text-[#151615]'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
+            <Layers className="w-3 h-3" />
             <span>Multi-Cut Splitter</span>
           </button>
         </div>
 
-        {/* Right: Duration Pill, Play, Reset */}
-        <div className="trim-timeline-transport flex items-center gap-2 self-end sm:self-center">
-          <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-white/10 border border-white/10 text-white shadow-sm">
-            ✂ {selectedLength.toFixed(1)}s ({selectedPct}%)
+        {/* Right: Mark In/Out, Split, Duration Readout, Play, Reset */}
+        <div className="trim-timeline-transport flex items-center flex-wrap gap-1.5 ml-auto">
+          {editorMode === 'range' ? (
+            <>
+              <button
+                type="button"
+                onClick={handleMarkInAtPlayhead}
+                className="h-7 px-2 bg-[#181918] border border-[var(--hw-border)] hover:border-white/30 text-zinc-300 hover:text-white font-mono text-[11px] font-semibold cursor-pointer transition-colors"
+                title="Set In point at playhead (I)"
+              >
+                [ In
+              </button>
+              <button
+                type="button"
+                onClick={handleMarkOutAtPlayhead}
+                className="h-7 px-2 bg-[#181918] border border-[var(--hw-border)] hover:border-white/30 text-zinc-300 hover:text-white font-mono text-[11px] font-semibold cursor-pointer transition-colors"
+                title="Set Out point at playhead (O)"
+              >
+                Out ]
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSplitAtPlayhead}
+              aria-label={`Split at playhead (${formatTime(currentTime)})`}
+              className="h-7 px-2.5 bg-[#ececed] hover:bg-white text-[#151615] font-mono text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors tabular-nums"
+              title="Split segment at playhead (C)"
+            >
+              <Scissors className="w-3 h-3 stroke-[2.25]" aria-hidden="true" />
+              <span>Split · {formatTime(currentTime)}</span>
+            </button>
+          )}
+          <span className="h-7 inline-flex items-center text-[11px] font-mono font-bold px-2.5 bg-[#181918] border border-[var(--hw-border)] text-white tabular-nums min-w-[6.5rem] justify-center">
+            {selectedLength.toFixed(1)}s ({selectedPct}%)
           </span>
 
           {onTogglePlay && (
@@ -367,18 +548,18 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={onTogglePlay}
-              className="h-8 px-3 bg-zinc-800 border-white/10 text-white hover:bg-zinc-700 text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer shadow-sm"
+              onClick={handlePlayButtonClick}
+              className="h-7 px-2.5 bg-[#181918] border-[var(--hw-border)] text-white hover:bg-[#232523] text-[11px] font-mono font-semibold rounded-none flex items-center gap-1.5 cursor-pointer"
               title={isPlaying ? "Pause playback" : "Play trimmed segment"}
             >
               {isPlaying ? (
                 <>
-                  <PauseIcon className="w-3.5 h-3.5 text-white fill-current" />
+                  <PauseIcon className="w-3 h-3 text-white fill-current" />
                   <span>Pause</span>
                 </>
               ) : (
                 <>
-                  <PlayIcon className="w-3.5 h-3.5 text-white fill-current" />
+                  <PlayIcon className="w-3 h-3 text-white fill-current" />
                   <span>Play</span>
                 </>
               )}
@@ -390,130 +571,186 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
             variant="ghost"
             size="sm"
             onClick={resetAll}
-            className="h-8 px-2.5 text-zinc-400 hover:text-white text-xs font-semibold cursor-pointer rounded-lg hover:bg-white/5"
+            className="h-7 px-2 text-zinc-400 hover:text-white text-[11px] font-mono font-semibold cursor-pointer rounded-none border border-transparent hover:border-[var(--hw-border)] hover:bg-[#181918]"
             title="Reset full timeline"
           >
-            <RotateCcw className="w-3.5 h-3.5 mr-1" />
+            <RotateCcw className="w-3 h-3 mr-1" />
             <span>Reset</span>
           </Button>
+
+          {onToggleInspector && (
+            <button
+              type="button"
+              onClick={onToggleInspector}
+              aria-pressed={inspectorOpen}
+              aria-label="Toggle trimmer inspector"
+              title={inspectorOpen ? 'Hide trimmer panel' : 'Show trimmer panel'}
+              className={`h-7 px-2 border font-mono text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                inspectorOpen
+                  ? 'bg-[#ececed] border-[#ececed] text-[#151615]'
+                  : 'bg-[#181918] border-[var(--hw-border)] text-zinc-300 hover:text-white'
+              }`}
+            >
+              <PanelRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Inspector</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Main Interactive Studio Timeline Track */}
-      <div className="trim-timeline-lane relative pt-6 pb-2 px-1">
-        <div className="trim-timeline-ruler" aria-hidden="true">
-          {[0, 25, 50, 75, 100].map(percent => (
-            <span key={percent} style={{ left: `${percent}%` }}>
-              {formatTime((duration * percent) / 100)}
-            </span>
-          ))}
+      {/* Minimal Full-Width Timeline Track & Two-Band Timecode Ruler */}
+      <div className="trim-timeline-lane relative">
+        {/* Top Two-Band Ruler: Clean non-clipped timestamps above crisp tick hairlines */}
+        <div
+          onMouseDown={(e) => handleStartDrag(e, 'playhead')}
+          onTouchStart={(e) => handleStartDrag(e, 'playhead')}
+          className="trim-timeline-ruler relative h-6 bg-[#111211] border-t border-x border-[var(--hw-border)] cursor-ew-resize select-none overflow-hidden"
+          style={{ pointerEvents: 'auto', touchAction: 'none' }}
+          title="Click or drag ruler to scrub playhead"
+        >
+          {Array.from({ length: 21 }).map((_, tickIdx) => {
+            const pct = tickIdx * 5;
+            const isMajor = tickIdx % 5 === 0;
+            const isFirst = tickIdx === 0;
+            const isLast = tickIdx === 20;
+            return (
+              <div
+                key={tickIdx}
+                className="trim-timeline-tick absolute inset-y-0 pointer-events-none"
+                style={{ left: `${pct}%` }}
+              >
+                {isMajor && (
+                  <div
+                    className={`absolute top-1 text-[10px] font-mono text-zinc-400 leading-none whitespace-nowrap tabular-nums ${
+                      isFirst ? 'left-1.5' : isLast ? 'right-1.5 -translate-x-full' : '-translate-x-1/2'
+                    }`}
+                  >
+                    {formatTime((duration * pct) / 100)}
+                  </div>
+                )}
+                <div
+                  className={`absolute bottom-0 w-px ${isMajor ? 'h-2 bg-zinc-400/80' : 'h-1 bg-zinc-700/75'}`}
+                  style={{ left: isLast ? '-1px' : '0px' }}
+                />
+              </div>
+            );
+          })}
+          {duration > 0 && (
+            <div
+              className="absolute bottom-0 w-2 h-2 -ml-[4px] bg-[#ff4d2e] pointer-events-none z-50"
+              style={{
+                left: `${playheadPct}%`,
+                clipPath: 'polygon(0 0, 100% 0, 50% 100%)',
+              }}
+            />
+          )}
         </div>
         <div
           ref={trackRef}
           onClick={handleTrackClick}
-          className="trim-timeline-track relative h-16 w-full rounded-xl bg-zinc-900/90 border border-zinc-800/90 overflow-hidden cursor-pointer shadow-inner"
+          className="trim-timeline-track relative h-11 w-full bg-[#121312] border border-[var(--hw-border)] overflow-visible cursor-pointer"
         >
-          {/* Embedded Audio Waveform Graphic in Background */}
-          <div className="absolute inset-0 flex items-center justify-between px-3 opacity-25 pointer-events-none">
+          {/* Quiet Single-Layer Background Waveform Bars */}
+          <div className="absolute inset-0 flex items-center justify-between px-1.5 opacity-[0.18] pointer-events-none">
             {waveformBars.map((height, i) => (
               <div
                 key={i}
-                className="w-1 bg-white rounded-full transition-all"
-                style={{ height: `${height}%` }}
+                className="w-[1.5px] bg-zinc-300"
+                style={{ height: `${Math.round(height * 0.72)}%` }}
               />
             ))}
           </div>
 
-          {/* Mode 1: Single Range Trimmer */}
+          {/* Mode 1: Minimal Clean Single Range Trimmer */}
           {editorMode === 'range' ? (
             <>
-              {/* Left Excluded Region */}
+              {/* Left Cut Region */}
               <div
-                className="absolute left-0 top-0 bottom-0 bg-black/80 backdrop-blur-[1.5px] border-r border-zinc-800 z-10 pointer-events-none"
-                style={{ width: `${startPct}%` }}
+                className="absolute left-0 top-0 bottom-0 z-10 pointer-events-none"
+                style={{
+                  width: `${startPct}%`,
+                  backgroundColor: 'rgba(10, 11, 10, 0.76)',
+                  backgroundImage: 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.035) 0 3px, transparent 3px 6px)',
+                }}
               />
 
-              {/* Active Keep Zone (Draggable for Range Pan) */}
+              {/* Active Keep Window (Clean Highlight + Sleek Edge Brackets) */}
               <div
                 onMouseDown={(e) => handleStartDrag(e, 'pan')}
                 onTouchStart={(e) => handleStartDrag(e, 'pan')}
-                className={`absolute top-0 bottom-0 z-20 cursor-grab active:cursor-grabbing border-y-2 transition-colors ${
+                className={`absolute top-0 bottom-0 z-20 cursor-grab active:cursor-grabbing border-y transition-colors ${
                   activeDrag === 'pan'
-                    ? 'border-white bg-white/20 shadow-[0_0_20px_rgba(255,255,255,0.15)]'
-                    : 'border-white/90 bg-white/10 hover:bg-white/15'
+                    ? 'border-[#2ce583] bg-[#2ce583]/12'
+                    : 'border-[#ececed]/70 bg-white/[0.06] hover:bg-white/[0.09]'
                 }`}
                 style={{
                   left: `${startPct}%`,
                   width: `${widthPct}%`,
                   touchAction: 'none'
                 }}
-                title="Drag center to slide trimmed window"
+                title="Drag selection window to shift trimmed range"
               >
-                {/* Fade In visual indicator */}
+                {/* Minimal Fade Visual Edge Gradients */}
                 {showFadeControls && fadeIn && (
-                  <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-emerald-500/40 to-transparent pointer-events-none border-l-2 border-emerald-400" />
+                  <div className="absolute left-0 top-0 bottom-0 w-7 bg-gradient-to-r from-emerald-500/30 to-transparent pointer-events-none" />
                 )}
-
-                {/* Fade Out visual indicator */}
                 {showFadeControls && fadeOut && (
-                  <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-emerald-500/40 to-transparent pointer-events-none border-r-2 border-emerald-400" />
+                  <div className="absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-emerald-500/30 to-transparent pointer-events-none" />
                 )}
 
-                {/* Center Drag Grip */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-40">
-                  <div className="flex gap-1">
-                    <div className="w-1 h-3.5 bg-white rounded-full" />
-                    <div className="w-1 h-3.5 bg-white rounded-full" />
-                  </div>
-                </div>
-
-                {/* Left Bracket Handle [ */}
+                {/* Minimal Sleek Left In Handle */}
                 <div
                   onMouseDown={(e) => handleStartDrag(e, 'start')}
                   onTouchStart={(e) => handleStartDrag(e, 'start')}
-                  className={`absolute left-0 top-0 bottom-0 w-6 -ml-3 flex items-center justify-center cursor-ew-resize z-30 touch-none group ${
-                    activeDrag === 'start' ? 'scale-110' : ''
-                  }`}
+                  className="absolute left-0 top-0 bottom-0 w-4 -ml-2 flex items-center justify-center cursor-ew-resize z-30 touch-none group"
                   style={{ touchAction: 'none' }}
-                  title="Drag to change Start Time"
+                  title="Drag In handle (Start Time)"
                 >
-                  <div className="w-4 h-full rounded-l-lg bg-white text-zinc-950 flex items-center justify-center shadow-2xl border border-white hover:brightness-110">
-                    <GripVertical className="w-3.5 h-3.5 stroke-[2.5]" />
-                  </div>
-                  {/* Floating Start Tooltip */}
-                  <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-white text-zinc-950 font-mono font-bold text-[10px] whitespace-nowrap shadow-xl pointer-events-none">
-                    {formatTime(rangeStart)}
-                  </div>
+                  <div
+                    className={`w-[3px] h-full transition-colors ${
+                      activeDrag === 'start' ? 'bg-[#2ce583]' : 'bg-[#ececed] group-hover:bg-white'
+                    }`}
+                  />
+                  {activeDrag === 'start' && (
+                    <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 bg-[#2ce583] text-[#151615] font-mono font-bold text-[10px] whitespace-nowrap shadow-xl pointer-events-none tabular-nums">
+                      {formatTime(rangeStart)}
+                    </div>
+                  )}
                 </div>
 
-                {/* Right Bracket Handle ] */}
+                {/* Minimal Sleek Right Out Handle */}
                 <div
                   onMouseDown={(e) => handleStartDrag(e, 'end')}
                   onTouchStart={(e) => handleStartDrag(e, 'end')}
-                  className={`absolute right-0 top-0 bottom-0 w-6 -mr-3 flex items-center justify-center cursor-ew-resize z-30 touch-none group ${
-                    activeDrag === 'end' ? 'scale-110' : ''
-                  }`}
+                  className="absolute right-0 top-0 bottom-0 w-4 -mr-2 flex items-center justify-center cursor-ew-resize z-30 touch-none group"
                   style={{ touchAction: 'none' }}
-                  title="Drag to change End Time"
+                  title="Drag Out handle (End Time)"
                 >
-                  <div className="w-4 h-full rounded-r-lg bg-white text-zinc-950 flex items-center justify-center shadow-2xl border border-white hover:brightness-110">
-                    <GripVertical className="w-3.5 h-3.5 stroke-[2.5]" />
-                  </div>
-                  {/* Floating End Tooltip */}
-                  <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-white text-zinc-950 font-mono font-bold text-[10px] whitespace-nowrap shadow-xl pointer-events-none">
-                    {formatTime(rangeEnd)}
-                  </div>
+                  <div
+                    className={`w-[3px] h-full transition-colors ${
+                      activeDrag === 'end' ? 'bg-[#2ce583]' : 'bg-[#ececed] group-hover:bg-white'
+                    }`}
+                  />
+                  {activeDrag === 'end' && (
+                    <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 bg-[#2ce583] text-[#151615] font-mono font-bold text-[10px] whitespace-nowrap shadow-xl pointer-events-none tabular-nums">
+                      {formatTime(rangeEnd)}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Right Excluded Region */}
+              {/* Right Cut Region */}
               <div
-                className="absolute right-0 top-0 bottom-0 bg-black/80 backdrop-blur-[1.5px] border-l border-zinc-800 z-10 pointer-events-none"
-                style={{ width: `${100 - endPct}%` }}
+                className="absolute right-0 top-0 bottom-0 z-10 pointer-events-none"
+                style={{
+                  width: `${100 - endPct}%`,
+                  backgroundColor: 'rgba(10, 11, 10, 0.76)',
+                  backgroundImage: 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.035) 0 3px, transparent 3px 6px)',
+                }}
               />
             </>
           ) : (
-            /* Mode 2: Multi-Cut Splitter Blocks */
+            /* Mode 2: Minimal Clean Multi-Cut Segment Slices */
             segments.map((seg, idx) => {
               const segStartPct = duration > 0 ? (seg.start / duration) * 100 : 0;
               const segEndPct = duration > 0 ? (seg.end / duration) * 100 : 100;
@@ -528,10 +765,10 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
                     e.stopPropagation();
                     toggleSegmentMode(idx);
                   }}
-                  className={`absolute top-0 bottom-0 flex items-center justify-center transition-all cursor-pointer border-y-2 select-none group ${
+                  className={`absolute top-0 bottom-0 flex items-center justify-center transition-colors cursor-pointer border-y select-none group ${
                     isActive
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.15)]'
-                      : 'bg-black/80 border-rose-500/50 text-rose-400 opacity-60'
+                      ? 'bg-[#2ce583]/[0.14] border-[#2ce583]/75 text-emerald-200'
+                      : 'bg-black/75 border-rose-500/40 text-rose-400/80'
                   }`}
                   style={{
                     left: `${segStartPct}%`,
@@ -539,25 +776,22 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
                   }}
                   title={`Click to toggle Keep/Cut: Segment ${idx + 1} (${formatTime(seg.start)} - ${formatTime(seg.end)})`}
                 >
-                  {/* Segment Label Badge */}
-                  <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-950/80 border border-zinc-700/80 text-[10px] font-bold shadow-sm pointer-events-none">
-                    <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                    <span>{isActive ? 'Keep' : 'Cut'}</span>
-                    <span className="font-mono text-zinc-400">({(seg.end - seg.start).toFixed(1)}s)</span>
-                  </div>
+                  {segWidthPct >= 10 && (
+                    <span className="font-mono text-[10px] font-semibold tracking-tight px-1.5 py-0.5 bg-[#121312]/80 border border-white/10 text-zinc-200 pointer-events-none whitespace-nowrap">
+                      #{idx + 1} · {isActive ? 'Keep' : 'Cut'}
+                    </span>
+                  )}
 
-                  {/* Boundary Splitter Handle (between segments) */}
+                  {/* Minimal Boundary Razor Divider */}
                   {idx < segments.length - 1 && (
                     <div
                       onMouseDown={(e) => handleStartDrag(e, { type: 'boundary', index: idx })}
                       onTouchStart={(e) => handleStartDrag(e, { type: 'boundary', index: idx })}
-                      className="absolute right-0 top-0 bottom-0 w-6 -mr-3 flex items-center justify-center cursor-ew-resize z-40 touch-none group-hover:scale-110"
+                      className="absolute right-0 top-0 bottom-0 w-4 -mr-2 flex items-center justify-center cursor-ew-resize z-40 touch-none group"
                       style={{ touchAction: 'none' }}
-                      title="Drag partition cut point"
+                      title="Drag cut boundary"
                     >
-                      <div className="w-3.5 h-full rounded bg-white text-zinc-950 flex items-center justify-center shadow-lg border border-white">
-                        <GripVertical className="w-2.5 h-2.5 stroke-[3]" />
-                      </div>
+                      <div className="w-[2px] h-full bg-white/90 group-hover:bg-[#2ce583] transition-colors" />
                     </div>
                   )}
                 </div>
@@ -565,79 +799,83 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
             })
           )}
 
-          {/* Current Playhead Scrubber Line */}
+          {/* Crisp Single Playhead Hairline */}
           {duration > 0 && (
             <div
-              className="absolute top-0 bottom-0 w-0.5 bg-white z-40 pointer-events-none shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+              className="absolute top-0 bottom-0 w-[1.5px] bg-[#ff4d2e] z-40 pointer-events-none"
               style={{ left: `${playheadPct}%` }}
             >
-              <div className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-zinc-950 shadow-lg" />
+              {activeDrag === 'playhead' && (
+                <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 bg-[#ff4d2e] text-white font-mono font-bold text-[10px] whitespace-nowrap shadow-lg tabular-nums">
+                  {formatTime(currentTime)}
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Mode Controls & Polish Features */}
-      {editorMode === 'range' ? (
-        <div className="trim-timeline-properties space-y-3 pt-2 border-t border-white/10">
-          {/* Start & End Precision Steppers */}
-          <div className="trim-timeline-time-fields grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      {/* Inline Inspector Bar (shown only when inspectorPlacement === 'inline', e.g., Audio / Standalone) */}
+      {inspectorPlacement === 'inline' && (editorMode === 'range' ? (
+        <div className="trim-timeline-properties flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--hw-border)]">
+          {/* Compact Start & End Steppers */}
+          <div className="trim-timeline-time-fields flex flex-wrap items-center gap-2 text-xs flex-1">
             {/* Start Stepper */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-950/60 border border-white/10">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Start Time</span>
-              <div className="flex items-center gap-2">
+            <div className="h-8 px-2.5 bg-[#181918] border border-[var(--hw-border)] flex items-center justify-between gap-2 flex-1 min-w-[12.5rem]">
+              <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider whitespace-nowrap">Start Time</span>
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => adjustStart(-0.1)}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer font-bold transition-colors"
+                  className="w-6 h-6 bg-[#141514] hover:bg-[#232523] border border-[var(--hw-border)] text-zinc-200 flex items-center justify-center cursor-pointer transition-colors"
                   title="Step back 0.1s"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-3 h-3" />
                 </button>
-                <span className="font-mono font-bold text-white text-xs px-1.5 min-w-[4rem] text-center">
+                <span className="font-mono font-bold text-white text-xs px-1 min-w-[3.9rem] text-center tabular-nums">
                   {formatTime(rangeStart)}
                 </span>
                 <button
                   type="button"
                   onClick={() => adjustStart(0.1)}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer font-bold transition-colors"
+                  className="w-6 h-6 bg-[#141514] hover:bg-[#232523] border border-[var(--hw-border)] text-zinc-200 flex items-center justify-center cursor-pointer transition-colors"
                   title="Step forward 0.1s"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
 
             {/* End Stepper */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-950/60 border border-white/10">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">End Time</span>
-              <div className="flex items-center gap-2">
+            <div className="h-8 px-2.5 bg-[#181918] border border-[var(--hw-border)] flex items-center justify-between gap-2 flex-1 min-w-[12.5rem]">
+              <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider whitespace-nowrap">End Time</span>
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => adjustEnd(-0.1)}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer font-bold transition-colors"
+                  className="w-6 h-6 bg-[#141514] hover:bg-[#232523] border border-[var(--hw-border)] text-zinc-200 flex items-center justify-center cursor-pointer transition-colors"
                   title="Step back 0.1s"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-3 h-3" />
                 </button>
-                <span className="font-mono font-bold text-white text-xs px-1.5 min-w-[4rem] text-center">
+                <span className="font-mono font-bold text-white text-xs px-1 min-w-[3.9rem] text-center tabular-nums">
                   {formatTime(rangeEnd)}
                 </span>
                 <button
                   type="button"
                   onClick={() => adjustEnd(0.1)}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center cursor-pointer font-bold transition-colors"
+                  className="w-6 h-6 bg-[#141514] hover:bg-[#232523] border border-[var(--hw-border)] text-zinc-200 flex items-center justify-center cursor-pointer transition-colors"
                   title="Step forward 0.1s"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
           </div>
 
-          {showFadeControls && <div className="trim-timeline-fades" aria-label="Audio fades">
+          {showFadeControls && <div className="trim-timeline-fades !min-w-0 !h-8 !px-2.5 !py-0 !rounded-none bg-[#181918] border border-[var(--hw-border)]" aria-label="Audio fades">
             <span className="trim-timeline-fades__label">Fade</span>
-            <div className="trim-timeline-fades__actions flex items-center gap-2" role="group" aria-label="Audio fade controls">
+            <div className="trim-timeline-fades__actions flex items-center gap-1" role="group" aria-label="Audio fade controls">
               <button
                 type="button"
                 onClick={() => setFadeIn(prev => !prev)}
@@ -662,96 +900,75 @@ export const TrimTimeline: React.FC<TrimTimelineProps> = ({
           </div>}
         </div>
       ) : (
-        /* Multi-Cut Splitter Controls */
-        <div className="trim-timeline-properties trim-timeline-properties--multi space-y-3 pt-2 border-t border-white/10">
-          {/* Split at Playhead Action Row */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-xl bg-zinc-950/60 border border-white/10 text-xs">
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                onClick={handleSplitAtPlayhead}
-                className="h-9 px-4 bg-white hover:bg-zinc-200 text-zinc-950 font-bold text-xs rounded-xl flex items-center gap-2 cursor-pointer shadow-md"
-              >
-                <Scissors className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Split at Playhead ({formatTime(currentTime)})</span>
-              </Button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCompileMode(prev => prev === 'keep-selected' ? 'cut-selected' : 'keep-selected')}
-                className="text-xs font-bold text-zinc-300 hover:text-white cursor-pointer bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 transition-colors"
-              >
-                Mode: {compileMode === 'keep-selected' ? 'Stitch Keep Zones' : 'Stitch Cut Regions'}
-              </button>
-            </div>
-          </div>
-
-          {/* Segment Chips List */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[140px] overflow-y-auto pr-1">
+        /* Multi-Cut Splitter: Single Compact Strip (Mode + Inline Segment Chips) */
+        <div className="trim-timeline-properties trim-timeline-properties--multi flex items-center justify-between gap-2 pt-2 border-t border-[var(--hw-border)]">
+          <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 py-0.5 flex-1">
             {segments.map((seg, idx) => {
               const isKeep = seg.mode === 'keep';
               const isActive = (compileMode === 'keep-selected' && isKeep) || (compileMode === 'cut-selected' && !isKeep);
               return (
                 <div
                   key={seg.id}
-                  className={`flex items-center justify-between p-2 rounded-xl border text-xs transition-colors ${
+                  className={`inline-flex items-center gap-1.5 h-7 px-2 border text-[11px] font-mono shrink-0 transition-colors ${
                     isActive
-                      ? 'bg-zinc-900 border-emerald-500/40 text-white'
-                      : 'bg-zinc-950/80 border-zinc-800/80 text-zinc-400 opacity-60'
+                      ? 'bg-[#181918] border-emerald-500/45 text-white'
+                      : 'bg-[#141514] border-[var(--hw-border)] text-zinc-400 opacity-75'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-emerald-400' : 'bg-rose-500'}`} />
-                    <span className="font-bold text-white text-[11px] truncate">Seg {idx + 1}:</span>
-                    <span className="font-mono text-zinc-300 text-[11px]">
-                      {formatTime(seg.start)} - {formatTime(seg.end)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => toggleSegmentMode(idx)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                        isKeep
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                      }`}
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-emerald-400' : 'bg-rose-500'}`} />
+                  <span className="font-bold text-zinc-200">#{idx + 1}</span>
+                  <span className="text-zinc-300 tabular-nums">
+                    {formatTime(seg.start)}–{formatTime(seg.end)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleSegmentMode(idx)}
+                    className={`px-1.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                      isKeep
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                    }`}
+                  >
+                    {isKeep ? 'Keep' : 'Cut'}
+                  </button>
+                  {idx < segments.length - 1 && (
+                    <HoldButton
+                      size="sm"
+                      radius={4}
+                      holdTime={400}
+                      resetAfter={250}
+                      backgroundColor="#1b1c1b"
+                      fillColor="#ff4d4d"
+                      textColor="#a1a1aa"
+                      fillTextColor="#ffffff"
+                      icon={<Trash2 className="w-3 h-3" />}
+                      doneIcon={<Trash2 className="w-3 h-3" />}
+                      doneLabel={null}
+                      onHold={() => mergeWithNext(idx)}
+                      title="Hold to merge with next segment"
+                      aria-label="Merge with next segment"
+                      className="!h-5 !w-5 !px-0"
                     >
-                      {isKeep ? 'Keep' : 'Cut'}
-                    </button>
-
-                    {idx < segments.length - 1 && (
-                      <HoldButton
-                        size="sm"
-                        radius={4}
-                        holdTime={400}
-                        resetAfter={250}
-                        backgroundColor="#1b1c1b"
-                        fillColor="#ff4d4d"
-                        textColor="#a1a1aa"
-                        fillTextColor="#ffffff"
-                        icon={<Trash2 className="w-3 h-3" />}
-                        doneIcon={<Trash2 className="w-3 h-3" />}
-                        doneLabel={null}
-                        onHold={() => mergeWithNext(idx)}
-                        title="Hold to merge with next segment"
-                        aria-label="Merge with next segment"
-                        className="!h-6 !w-6 !px-0"
-                      >
-                        {null}
-                      </HoldButton>
-                    )}
-                  </div>
+                      {null}
+                    </HoldButton>
+                  )}
                 </div>
               );
             })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setCompileMode(prev => prev === 'keep-selected' ? 'cut-selected' : 'keep-selected')}
+            className="h-7 shrink-0 text-[11px] font-mono font-bold text-zinc-200 hover:text-white cursor-pointer bg-[#181918] hover:bg-[#232523] px-2.5 border border-[var(--hw-border)] transition-colors whitespace-nowrap"
+          >
+            Mode: {compileMode === 'keep-selected' ? 'Stitch Keep Zones' : 'Stitch Cut Regions'}
+          </button>
         </div>
-      )}
+      ))}
 
     </div>
   );
-};
+});
+
+TrimTimeline.displayName = 'TrimTimeline';

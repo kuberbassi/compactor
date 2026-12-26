@@ -2,8 +2,8 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Bold, Italic, Underline, Strikethrough, Code, Heading1, Heading2, Heading3, Heading4,
   List, ListOrdered, CheckSquare, Quote, Terminal, Table as TableIcon,
-  Link as LinkIcon, Image as ImageIcon, Minus, Eraser, FileText, Download,
-  Eye, Columns2, Edit3, Copy, Check, RefreshCw, Upload, Hash, ArrowLeftRight,
+  Link as LinkIcon, Image as ImageIcon, Minus, Eraser, FileText,
+  Eye, Columns2, Edit3, Copy, Check, Upload, Hash, ArrowLeftRight,
   WrapText, MessageSquareQuote
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -13,11 +13,13 @@ import { MarkdownCodeEditor, type MarkdownCodeEditorHandle } from './components/
 import '../../styles/markdown.css';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
+import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Workspace/WorkspaceShell';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import WarmTooltip, { WarmTooltipGroup } from '../../components/WarmTooltip';
 import GlideSelect from '../../components/GlideSelect';
+import SlideCommit from '../../components/SlideCommit';
 
 interface MarkdownEditorProps {
   initialContent?: string;
@@ -326,6 +328,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    notifyExportSuccess(`Saved ${a.download}`, 'Markdown file saved locally on this device.');
   }, [documentTitle, markdown, selectedTemplateName]);
 
   const handleExportPdf = useCallback(async () => {
@@ -346,6 +349,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportedFileName(a.download);
+      notifyExportSuccess(`Saved ${a.download}`, 'PDF exported locally on this device.');
       if (onExportSuccess) onExportSuccess();
     } catch (err) {
       console.error('Failed exporting MD to PDF:', err);
@@ -751,26 +755,18 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               <span>Markdown</span>
             </button>
 
-            <button
-              type="button"
-              aria-label="Download PDF"
-              onClick={handleExportPdf}
+            <SlideCommit
+              label="Slide to Export PDF"
+              doneLabel="Building PDF..."
+              processing={isExporting}
               disabled={isExporting || !ready}
-              className="h-8 px-4 bg-[#ececed] hover:bg-white text-[#151615] font-mono text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
-              title="Download PDF (Ctrl+P)"
-            >
-              {isExporting ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                  <span>Building PDF...</span>
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Download PDF</span>
-                </>
-              )}
-            </button>
+              onConfirm={() => handleExportPdf()}
+              trackColor="#151615"
+              handleColor="#ececed"
+              successColor="#2ce583"
+              radius={0}
+              className="font-mono text-xs"
+            />
           </div>
         </footer>
       </WorkspaceShell>

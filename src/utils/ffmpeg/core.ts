@@ -76,10 +76,36 @@ export const getFFmpeg = async (
     }
   });
 
-  await ffmpeg.load({
-    coreURL,
-    wasmURL,
-  });
+  const canUseMtCore =
+    typeof self !== 'undefined' &&
+    Boolean((self as { crossOriginIsolated?: boolean }).crossOriginIsolated) &&
+    typeof SharedArrayBuffer !== 'undefined';
+
+  let loadedMt = false;
+  if (canUseMtCore) {
+    try {
+      const [{ default: mtCoreURL }, { default: mtWasmURL }, { default: mtWorkerURL }] = await Promise.all([
+        import('@ffmpeg/core-mt?url'),
+        import('@ffmpeg/core-mt/wasm?url'),
+        import('@ffmpeg/core-mt/worker?url'),
+      ]);
+      await ffmpeg.load({
+        coreURL: mtCoreURL,
+        wasmURL: mtWasmURL,
+        workerURL: mtWorkerURL,
+      });
+      loadedMt = true;
+    } catch {
+      loadedMt = false;
+    }
+  }
+
+  if (!loadedMt) {
+    await ffmpeg.load({
+      coreURL,
+      wasmURL,
+    });
+  }
 
   ffmpegInstance = ffmpeg;
   isLoaded = true;

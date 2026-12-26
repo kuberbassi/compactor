@@ -162,7 +162,7 @@ export function WorkspaceShell({
       {/* ── Level 3: Active Ribbon Shelf / Tool Group Controls ── */}
       {activeContent && (
         <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Ribbon controls">
-          <AnimatedContent key={currentTab} distance={8} direction="horizontal" duration={0.18} ease="power2.out" trigger="mount" animateOpacity>
+          <AnimatedContent key={currentTab} distance={0} duration={0.14} ease="power2.out" trigger="mount" animateOpacity>
             {activeContent}
           </AnimatedContent>
         </div>

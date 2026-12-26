@@ -88,7 +88,7 @@ export function detectFaceRegionsFromRgba(
     const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
     luma[i] = y;
 
-    if (y > 55 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173) {
+    if (y > 38 && cb >= 75 && cb <= 132 && cr >= 131 && cr <= 176) {
       mask[i] = 1;
     }
   }
@@ -104,7 +104,7 @@ export function detectFaceRegionsFromRgba(
     score: number;
   }> = [];
 
-  const minArea = Math.max(18, Math.floor(totalPixels * 0.004));
+  const minArea = Math.max(14, Math.floor(totalPixels * 0.0008));
   const maxArea = Math.floor(totalPixels * 0.45);
 
   for (let start = 0; start < totalPixels; start += 1) {
@@ -177,11 +177,11 @@ export function detectFaceRegionsFromRgba(
     if (aspect < 0.55 || aspect > 1.55) continue;
 
     const fillRatio = area / (boxW * boxH);
-    if (fillRatio < 0.35) continue;
+    if (fillRatio < 0.30) continue;
 
     const meanLuma = lumaSum / area;
     const variance = lumaSqSum / area - meanLuma * meanLuma;
-    if (variance < 65) continue;
+    if (variance < 45) continue;
 
     candidates.push({
       minX,
@@ -247,7 +247,7 @@ export async function detectFacesInImage(
     }
   }
 
-  const maxSide = 240;
+  const maxSide = 420;
   const scale = Math.min(1, maxSide / Math.max(imgW, imgH));
   const analysisW = Math.max(16, Math.round(imgW * scale));
   const analysisH = Math.max(16, Math.round(imgH * scale));

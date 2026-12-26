@@ -229,5 +229,47 @@ describe('Audio editor panels', () => {
       Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: origRevoke });
     }
   });
+
+  it('stops playback head cleanly at single-cut Out limit', () => {
+    const onSeek = vi.fn();
+    const onTogglePlay = vi.fn();
+    const { rerender } = render(
+      <TrimTimeline
+        duration={30}
+        currentTime={10}
+        isPlaying={false}
+        onTogglePlay={onTogglePlay}
+        onSeek={onSeek}
+        onChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Out ]' }));
+
+    rerender(
+      <TrimTimeline
+        duration={30}
+        currentTime={5}
+        isPlaying={true}
+        onTogglePlay={onTogglePlay}
+        onSeek={onSeek}
+        onChange={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <TrimTimeline
+        duration={30}
+        currentTime={10.1}
+        isPlaying={true}
+        onTogglePlay={onTogglePlay}
+        onSeek={onSeek}
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(onSeek).toHaveBeenCalledWith(10);
+    expect(onTogglePlay).toHaveBeenCalledOnce();
+  });
 });
 

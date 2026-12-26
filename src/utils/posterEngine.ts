@@ -38,6 +38,7 @@ export interface PosterPlanConfig {
   flipV?: boolean;
   dotSize?: number;
   invertHalftone?: boolean;
+  cropRect?: { x: number; y: number; width: number; height: number };
   maxSheetsCap?: number;
 }
 
@@ -250,10 +251,23 @@ export async function generatePosterPdfBlob(
     ? transformedCanvas.naturalHeight
     : transformedCanvas.height;
 
+  let exportCanvas: HTMLImageElement | ImageBitmap | HTMLCanvasElement = transformedCanvas;
+  if (config.cropRect) {
+    const crop = config.cropRect;
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = Math.max(1, Math.round(effWidth * crop.width));
+    cropCanvas.height = Math.max(1, Math.round(effHeight * crop.height));
+    const cropContext = cropCanvas.getContext('2d');
+    if (!cropContext) throw new Error('Could not prepare poster crop.');
+    cropContext.drawImage(transformedCanvas, Math.round(effWidth * crop.x), Math.round(effHeight * crop.y), cropCanvas.width, cropCanvas.height, 0, 0, cropCanvas.width, cropCanvas.height);
+    exportCanvas = cropCanvas;
+  }
+  const exportWidth = 'naturalWidth' in exportCanvas ? exportCanvas.naturalWidth : exportCanvas.width;
+  const exportHeight = 'naturalHeight' in exportCanvas ? exportCanvas.naturalHeight : exportCanvas.height;
   const planConfig: PosterPlanConfig = {
     ...config,
-    imageWidth: effWidth,
-    imageHeight: effHeight,
+    imageWidth: exportWidth,
+    imageHeight: exportHeight,
   };
 
   const plan = calculatePosterPlan(planConfig);
@@ -289,8 +303,8 @@ export async function generatePosterPdfBlob(
 
       const srcX = Math.max(0, rawSrcX);
       const srcY = Math.max(0, rawSrcY);
-      const srcRight = Math.min(effWidth, rawSrcX + rawSrcW);
-      const srcBottom = Math.min(effHeight, rawSrcY + rawSrcH);
+      const srcRight = Math.min(exportWidth, rawSrcX + rawSrcW);
+      const srcBottom = Math.min(exportHeight, rawSrcY + rawSrcH);
 
       const srcW = Math.max(0, srcRight - srcX);
       const srcH = Math.max(0, srcBottom - srcY);
@@ -301,7 +315,7 @@ export async function generatePosterPdfBlob(
         const dstW = srcW / plan.scaleX;
         const dstH = srcH / plan.scaleY;
 
-        tCtx.drawImage(transformedCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
+        tCtx.drawImage(exportCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
       }
 
       if (config.styleMode === 'bw') {

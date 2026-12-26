@@ -236,6 +236,29 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
                 <span>Add PDFs</span>
               </label>
             </div>
+            {multipleFiles.length > 0 && (
+              <div className="ribbon-group ml-auto">
+                <HoldButton
+                  size="sm"
+                  radius={0}
+                  holdTime={400}
+                  resetAfter={240}
+                  backgroundColor="#151615"
+                  fillColor="#ff4d4d"
+                  textColor="#a1a1aa"
+                  fillTextColor="#ffffff"
+                  icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                  doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                  doneLabel="Cleared"
+                  onHold={onClearAll}
+                  aria-label="Clear all queued PDFs"
+                  title="Hold to clear all"
+                  className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                >
+                  Clear all
+                </HoldButton>
+              </div>
+            )}
           </div>
         </div>
       </div>

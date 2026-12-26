@@ -142,10 +142,10 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
 }) => {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [isRightPanelCollapsed, setIsRightPanelCollapsed] = useState(false);
-  const [zoom, setZoom] = useState(50);
+  const [zoom, setZoom] = useState(85);
 
   useEffect(() => {
-    setZoom(50);
+    setZoom(85);
   }, [singleFile.file]);
 
   useEffect(() => {

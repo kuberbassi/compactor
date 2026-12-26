@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Download, Eye, Archive, Share2, Check, ArrowRight, X } from 'lucide-react';
 import { formatBytes } from '../../../utils/image';
 import type { ImageProcessResult } from '../../../utils/image';
 import { downloadAll, shareResult, downloadAsZip } from '../../../utils/batch';
 import { ResultDownloadButton } from '../../../components/Common/ResultDownloadButton';
-import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import CallChip from '../../../components/CallChip';
 import HoldButton from '../../../components/HoldButton';
 import AnimatedContent from '../../../components/AnimatedContent';
@@ -36,15 +35,6 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
   const totalNew = results.reduce((acc, r) => acc + r.newSize, 0);
   const savedSize = Math.max(0, totalOrig - totalNew);
   const savedPercent = totalOrig > 0 ? Math.round((savedSize / totalOrig) * 100) : 0;
-
-  useEffect(() => {
-    if (results.length > 0) {
-      notifyExportSuccess(
-        results.length === 1 ? 'Image exported' : `${results.length} images exported`,
-        savedSize > 0 ? `Saved ${formatBytes(savedSize)} (${savedPercent}% smaller)` : 'Ready to download'
-      );
-    }
-  }, [results.length, savedPercent, savedSize]);
   const remainingPercent = Math.max(4, Math.min(100, 100 - savedPercent));
   const rankBadge =
     savedPercent >= 70
@@ -89,7 +79,7 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
               />
             </div>
             <div className="flex items-baseline gap-3 flex-wrap">
-              <span className="result-hero-deck__metric">-{savedPercent}%</span>
+              <span className="result-hero-deck__metric">{savedPercent}%</span>
               <h2 className="text-lg font-semibold text-white tracking-tight">
                 Saved {formatBytes(savedSize)} ({savedPercent}% reduction)
               </h2>
@@ -190,7 +180,7 @@ export const ImageBatchResults: React.FC<ImageBatchResultsProps> = ({
                       </p>
                       {savings > 0 && (
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold">
-                          -{savings}%
+                          {savings}% saved
                         </span>
                       )}
                     </div>

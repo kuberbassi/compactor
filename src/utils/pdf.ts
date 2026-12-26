@@ -1,16 +1,19 @@
 import { PDFDocument, rgb, StandardFonts, PDFPage, degrees as pdfLibDegrees } from 'pdf-lib';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF } from '@pdfsmaller/pdf-decrypt';
-import { extractRealPdfMarkdown, renderPdfPagesToImages } from './pdfRenderer';
+import { extractRealPdfMarkdown, renderPdfPagesToCanvases, renderPdfPagesToImages } from './pdfRenderer';
 import {
   compressPdfStructuralWithRust,
   cropPdfMarginsWithRust,
   extractPdfPagesWithRust,
   mergePdfsWithRust,
   pdfPageCountWithRust,
+  processImageBytesWithRust,
   reorganizePdfWithRust,
   rotateAllPdfPagesWithRust,
 } from './rustCore';
+import { isTauriDesktop, processImageBatchWithDesktop } from './desktopBridge';
+import { parseEncodedImageDimensions } from './image';
 import { getOptimalConcurrency, runParallelPool } from './parallelPool';
 
 const isPdfEncryptionError = (error: unknown): boolean => {
@@ -269,59 +272,162 @@ export const imagesToPdf = async (
   const marginMap = { none: 0, small: 20, big: 45 };
   const margin = marginMap[marginOpt] || 0;
 
-  const preparedImages = await runParallelPool(
-    imageFiles,
-    (file, index) => new Promise<{ buffer: ArrayBuffer; width: number; height: number; isPng: boolean }>((resolve) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const sourceWidth = img.naturalWidth || img.width || 800;
-        const sourceHeight = img.naturalHeight || img.height || 600;
-        const rotation = ((options?.rotations?.[index] || 0) % 360 + 360) % 360;
-        const isQuarterTurn = rotation === 90 || rotation === 270;
-        const width = isQuarterTurn ? sourceHeight : sourceWidth;
-        const height = isQuarterTurn ? sourceWidth : sourceHeight;
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.save();
-          ctx.translate(width / 2, height / 2);
-          ctx.rotate((rotation * Math.PI) / 180);
-          ctx.drawImage(img, -sourceWidth / 2, -sourceHeight / 2);
-          ctx.restore();
+  type PreparedPdfImage = { buffer: ArrayBuffer; width: number; height: number; isPng: boolean };
+  const preparedSlots = new Array<PreparedPdfImage | null>(imageFiles.length).fill(null);
 
-          if (filterOpt !== 'original') {
-            applyDocumentScanFilter(ctx, width, height, filterOpt);
-          }
+  const isRustBatchable = (file: File): boolean => {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const mime = file.type.toLowerCase();
+    if (ext === 'heic' || ext === 'heif' || ext === 'svg' || mime.includes('heic') || mime.includes('heif') || mime.includes('svg')) {
+      return false;
+    }
+    return ['jpg', 'jpeg', 'png', 'webp'].includes(ext) || mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp';
+  };
+
+  if (isTauriDesktop()) {
+    const batchableIndices = imageFiles
+      .map((f, idx) => (isRustBatchable(f) ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    const MAX_BATCH_BYTES = 40 * 1024 * 1024;
+    let cursor = 0;
+    while (cursor < batchableIndices.length) {
+      const groupIndices: number[] = [];
+      let groupBytes = 0;
+      while (cursor < batchableIndices.length) {
+        const idx = batchableIndices[cursor];
+        const candidateSize = imageFiles[idx].size;
+        if (groupIndices.length > 0 && groupBytes + candidateSize > MAX_BATCH_BYTES) break;
+        groupIndices.push(idx);
+        groupBytes += candidateSize;
+        cursor += 1;
+      }
+
+      try {
+        const payload = await Promise.all(
+          groupIndices.map(async (idx) => {
+            const rotation = ((options?.rotations?.[idx] || 0) % 360 + 360) % 360;
+            return {
+              bytes: new Uint8Array(await imageFiles[idx].arrayBuffer()),
+              options: {
+                quality: 92,
+                rotation,
+                format: 'image/jpeg',
+                scanFilter: filterOpt,
+              },
+            };
+          }),
+        );
+        const batchOut = await processImageBatchWithDesktop(payload);
+        if (batchOut && batchOut.length === groupIndices.length) {
+          groupIndices.forEach((idx, gIdx) => {
+            const item = batchOut[gIdx];
+            if (item && item.bytes.byteLength > 0 && item.width > 0 && item.height > 0) {
+              const copy = new Uint8Array(item.bytes);
+              preparedSlots[idx] = {
+                buffer: copy.buffer,
+                width: item.width,
+                height: item.height,
+                isPng: item.mime === 'image/png',
+              };
+            }
+          });
         }
-        canvas.toBlob(async (blob) => {
-          canvas.width = 0;
-          canvas.height = 0;
-          if (blob) {
-            const buf = await blob.arrayBuffer();
-            resolve({ buffer: buf, width, height, isPng: false });
-          } else {
-            const buf = await file.arrayBuffer();
-            resolve({ buffer: buf, width, height, isPng: file.type.includes('png') });
+      } catch {
+        // Fallback smoothly to per-item WASM / Canvas below
+      }
+    }
+  }
+
+  const remainingIndices = imageFiles
+    .map((_, idx) => (preparedSlots[idx] === null ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  await runParallelPool(
+    remainingIndices,
+    async (index) => {
+      const file = imageFiles[index];
+      const rotation = ((options?.rotations?.[index] || 0) % 360 + 360) % 360;
+
+      if (isRustBatchable(file)) {
+        try {
+          const rawBytes = new Uint8Array(await file.arrayBuffer());
+          const rustBytes = await processImageBytesWithRust(rawBytes, {
+            quality: 92,
+            rotation,
+            formatMime: 'image/jpeg',
+            scanFilter: filterOpt,
+          });
+          if (rustBytes && rustBytes.byteLength > 0) {
+            const dims = parseEncodedImageDimensions(rustBytes);
+            if (dims && dims.width > 0 && dims.height > 0) {
+              const copy = new Uint8Array(rustBytes);
+              preparedSlots[index] = {
+                buffer: copy.buffer,
+                width: dims.width,
+                height: dims.height,
+                isPng: false,
+              };
+              return preparedSlots[index]!;
+            }
           }
-        }, 'image/jpeg', 0.95);
-      };
-      img.onerror = async () => {
-        URL.revokeObjectURL(url);
-        const buf = await file.arrayBuffer();
-        resolve({ buffer: buf, width: 800, height: 600, isPng: file.type.includes('png') });
-      };
-      img.src = url;
-    }),
+        } catch {
+          // Fall back cleanly to canvas rendering below
+        }
+      }
+
+      const fallbackImg = await new Promise<PreparedPdfImage>((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const sourceWidth = img.naturalWidth || img.width || 800;
+          const sourceHeight = img.naturalHeight || img.height || 600;
+          const isQuarterTurn = rotation === 90 || rotation === 270;
+          const width = isQuarterTurn ? sourceHeight : sourceWidth;
+          const height = isQuarterTurn ? sourceWidth : sourceHeight;
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.save();
+            ctx.translate(width / 2, height / 2);
+            ctx.rotate((rotation * Math.PI) / 180);
+            ctx.drawImage(img, -sourceWidth / 2, -sourceHeight / 2);
+            ctx.restore();
+
+            if (filterOpt !== 'original') {
+              applyDocumentScanFilter(ctx, width, height, filterOpt);
+            }
+          }
+          canvas.toBlob(async (blob) => {
+            canvas.width = 0;
+            canvas.height = 0;
+            if (blob) {
+              const buf = await blob.arrayBuffer();
+              resolve({ buffer: buf, width, height, isPng: false });
+            } else {
+              const buf = await file.arrayBuffer();
+              resolve({ buffer: buf, width, height, isPng: file.type.includes('png') });
+            }
+          }, 'image/jpeg', 0.95);
+        };
+        img.onerror = async () => {
+          URL.revokeObjectURL(url);
+          const buf = await file.arrayBuffer();
+          resolve({ buffer: buf, width: 800, height: 600, isPng: file.type.includes('png') });
+        };
+        img.src = url;
+      });
+      preparedSlots[index] = fallbackImg;
+      return fallbackImg;
+    },
     { concurrency: getOptimalConcurrency(16, true) },
   );
 
-  for (const entry of preparedImages) {
-    if (entry.status !== 'fulfilled') continue;
-    const imgData = entry.value;
+  for (const imgData of preparedSlots) {
+    if (!imgData) continue;
 
     const image = imgData.isPng 
       ? await pdf.embedPng(imgData.buffer) 
@@ -411,38 +517,102 @@ export interface PdfCompressOptions {
   removeMetadata?: boolean;
 }
 
-const buildRasterCompressedPdf = async (
+const finalizePdfDocument = async (
+  output: PDFDocument,
+  baseTitle: string,
+  removeMetadata?: boolean
+): Promise<Blob> => {
+  if (removeMetadata) {
+    output.setTitle('');
+    output.setAuthor('');
+    output.setSubject('');
+    output.setKeywords([]);
+  } else {
+    output.setTitle(baseTitle);
+  }
+  output.setCreator('Compactor');
+  output.setProducer('Compactor');
+  const bytes = await output.save({ useObjectStreams: true });
+  return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+};
+
+const encodeCanvasesToPdfBlob = async (
+  renderedCanvases: Array<{ pageNumber: number; canvas: HTMLCanvasElement }>,
+  pageSizes: Array<{ width: number; height: number }>,
+  baseTitle: string,
+  jpegQuality: number,
+  removeMetadata?: boolean
+): Promise<Blob> => {
+  const clampedQ = Math.max(0.1, Math.min(1, jpegQuality));
+  const encodedBuffers = await runParallelPool(
+    renderedCanvases,
+    ({ pageNumber, canvas }) =>
+      new Promise<ArrayBuffer>((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error(`Failed to encode PDF page ${pageNumber}`));
+              return;
+            }
+            void blob.arrayBuffer().then(resolve, reject);
+          },
+          'image/jpeg',
+          clampedQ,
+        );
+      }),
+    { concurrency: getOptimalConcurrency(8, true) },
+  );
+
+  const output = await PDFDocument.create();
+  for (let index = 0; index < encodedBuffers.length; index += 1) {
+    const item = encodedBuffers[index];
+    if (item.status !== 'fulfilled') {
+      throw item.reason;
+    }
+    const { width, height } = pageSizes[index];
+    const image = await output.embedJpg(item.value);
+    const page = output.addPage([width, height]);
+    page.drawImage(image, { x: 0, y: 0, width, height });
+  }
+
+  return finalizePdfDocument(output, baseTitle, removeMetadata);
+};
+
+const releaseRenderedCanvases = (canvases: Array<{ canvas: HTMLCanvasElement }>) => {
+  for (const { canvas } of canvases) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
+const renderAndCompressPdfForDpi = async (
   file: File,
-  sourceBuffer: ArrayBuffer,
+  sourcePageSizes: Array<{ width: number; height: number }>,
   dpi: number,
   jpegQuality: number,
   removeMetadata?: boolean
 ): Promise<Blob> => {
-  const renderedPages = await renderPdfPagesToImages(file, 'jpg', dpi / 72, jpegQuality);
-  const source = await PDFDocument.load(sourceBuffer, { ignoreEncryption: true });
-  const output = await PDFDocument.create();
+  const baseTitle = file.name.replace(/\.pdf$/i, '');
+  if (typeof renderPdfPagesToCanvases === 'function') {
+    const canvases = await renderPdfPagesToCanvases(file, dpi / 72);
+    try {
+      return await encodeCanvasesToPdfBlob(canvases, sourcePageSizes, baseTitle, jpegQuality, removeMetadata);
+    } finally {
+      releaseRenderedCanvases(canvases);
+    }
+  }
 
+  const renderedPages = await renderPdfPagesToImages(file, 'jpg', dpi / 72, jpegQuality);
+  const output = await PDFDocument.create();
   try {
     for (let index = 0; index < renderedPages.length; index += 1) {
       const rendered = renderedPages[index];
-      const sourcePage = source.getPage(index);
-      const { width, height } = sourcePage.getSize();
+      const { width, height } = sourcePageSizes[index];
       const image = await output.embedJpg(await rendered.blob.arrayBuffer());
       const page = output.addPage([width, height]);
       page.drawImage(image, { x: 0, y: 0, width, height });
     }
-    if (removeMetadata) {
-      output.setTitle('');
-      output.setAuthor('');
-      output.setSubject('');
-      output.setKeywords([]);
-    } else {
-      output.setTitle(file.name.replace(/\.pdf$/i, ''));
-    }
-    output.setCreator('Compactor');
-    output.setProducer('Compactor');
-    const bytes = await output.save({ useObjectStreams: true });
-    return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+    return finalizePdfDocument(output, baseTitle, removeMetadata);
   } finally {
     renderedPages.forEach(page => URL.revokeObjectURL(page.url));
   }
@@ -486,11 +656,14 @@ export const compressPdf = async (
     return runStructural();
   }
 
+  const sourceDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+  const sourcePageSizes = sourceDoc.getPages().map((page) => page.getSize());
+
   if (mode === 'dpi') {
     const dpi = Math.max(50, Math.min(300, Math.round(options.dpi ?? 150)));
     const defaultQ = options.preset === 'light' ? 0.88 : options.preset === 'maximum' ? 0.65 : 0.78;
     const jpegQuality = options.jpegQuality ?? defaultQ;
-    const rasterized = await buildRasterCompressedPdf(file, arrayBuffer, dpi, jpegQuality, options.removeMetadata);
+    const rasterized = await renderAndCompressPdfForDpi(file, sourcePageSizes, dpi, jpegQuality, options.removeMetadata);
     return rasterized.size < file.size
       ? rasterized
       : runStructural();
@@ -506,39 +679,61 @@ export const compressPdf = async (
     return structural;
   }
 
-  // Efficiency-first DPI + quality search: keep DPI sharp, lower JPEG quality before dropping DPI
+  // Render pages ONCE per DPI step and binary-search JPEG quality against the cached canvases
+  const baseTitle = file.name.replace(/\.pdf$/i, '');
   const dpiSteps = [150, 120, 96, 72, 56, 48, 36];
   let bestBlob: Blob | null = null;
 
-  for (const dpi of dpiSteps) {
-    const floorQ = dpi <= 48 ? 0.35 : 0.5;
-    const floorBlob = await buildRasterCompressedPdf(file, arrayBuffer, dpi, floorQ, options.removeMetadata);
+  const findBestQuality = async (
+    floorQ: number,
+    encodeAtQuality: (quality: number) => Promise<Blob>,
+  ): Promise<{ withinTarget: boolean; blob: Blob }> => {
+    const floorBlob = await encodeAtQuality(floorQ);
     if (floorBlob.size > targetBytes) {
-      if (!bestBlob || floorBlob.size < bestBlob.size) {
-        bestBlob = floorBlob;
-      }
-      continue;
+      return { withinTarget: false, blob: floorBlob };
     }
 
-    // This DPI fits at floorQ — binary search higher quality for maximum text sharpness
     let lowQ = floorQ;
     let highQ = 0.88;
-    bestBlob = floorBlob;
+    let matched = floorBlob;
     for (let iter = 0; iter < 4; iter += 1) {
       const midQ = (lowQ + highQ) / 2;
-      const candidate = await buildRasterCompressedPdf(file, arrayBuffer, dpi, midQ, options.removeMetadata);
+      const candidate = await encodeAtQuality(midQ);
       if (candidate.size <= targetBytes) {
-        bestBlob = candidate;
+        matched = candidate;
         lowQ = midQ;
       } else {
         highQ = midQ;
       }
     }
-    return bestBlob;
+    return { withinTarget: true, blob: matched };
+  };
+
+  for (const dpi of dpiSteps) {
+    const floorQ = dpi <= 48 ? 0.35 : 0.5;
+    let outcome: { withinTarget: boolean; blob: Blob };
+    if (typeof renderPdfPagesToCanvases === 'function') {
+      const canvases = await renderPdfPagesToCanvases(file, dpi / 72);
+      try {
+        outcome = await findBestQuality(floorQ, (q) =>
+          encodeCanvasesToPdfBlob(canvases, sourcePageSizes, baseTitle, q, options.removeMetadata),
+        );
+      } finally {
+        releaseRenderedCanvases(canvases);
+      }
+    } else {
+      outcome = await findBestQuality(floorQ, (q) =>
+        renderAndCompressPdfForDpi(file, sourcePageSizes, dpi, q, options.removeMetadata),
+      );
+    }
+    if (outcome.withinTarget) return outcome.blob;
+    if (!bestBlob || outcome.blob.size < bestBlob.size) {
+      bestBlob = outcome.blob;
+    }
   }
 
   // Final fallback at lowest DPI & aggressive quality
-  const minBlob = await buildRasterCompressedPdf(file, arrayBuffer, 36, 0.22, options.removeMetadata);
+  const minBlob = await renderAndCompressPdfForDpi(file, sourcePageSizes, 36, 0.22, options.removeMetadata);
   const smallest = bestBlob && bestBlob.size < minBlob.size ? bestBlob : minBlob;
   if (smallest.size <= targetBytes || smallest.size < file.size) {
     return smallest;
