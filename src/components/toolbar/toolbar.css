@@ -419,13 +419,81 @@
   line-height: 1.4;
 }
 
-@media (max-width: 900px) {
+.ctb-row-host {
+  container-type: inline-size;
+  container-name: ctb-row;
+  width: 100%;
+  min-width: 0;
+}
+
+.ctb-section {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ctb-overflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ctb-overflow-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ctb-overflow-section + .ctb-overflow-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--hw-border);
+}
+
+.ctb-overflow-section__label {
+  font-family: var(--font-mono);
+  font-size: 0.59rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--hw-muted);
+}
+
+.ctb-overflow-section__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctb-overflow-trigger__count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: rgba(236, 236, 237, 0.14);
+  color: #ececed;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctb-btn.is-active .ctb-overflow-trigger__count,
+.ctb-btn[aria-expanded='true'] .ctb-overflow-trigger__count {
+  background: rgba(21, 22, 21, 0.18);
+  color: #151615;
+}
+
+@container ctb-row (max-width: 860px) {
   .ctb-group__label {
     display: none;
   }
 }
 
-@media (max-width: 640px) {
+@container ctb-row (max-width: 620px) {
   .ctb-row {
     gap: 0.25rem;
   }

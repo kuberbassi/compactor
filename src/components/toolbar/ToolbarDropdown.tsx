@@ -229,6 +229,7 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
 export interface ToolbarOverflowProps {
   title?: string;
   label?: string;
+  badgeCount?: number;
   className?: string;
   children: React.ReactNode;
 }
@@ -236,18 +237,35 @@ export interface ToolbarOverflowProps {
 export const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
   title = 'More tools',
   label,
+  badgeCount,
   className,
   children,
-}) => (
-  <ToolbarPopover
-    title={title}
-    triggerLabel={label}
-    triggerIcon={<MoreHorizontal className="w-4 h-4" aria-hidden="true" />}
-    triggerAriaLabel={label ?? title}
-    triggerTooltip={title}
-    triggerClassName={className}
-    width={260}
-  >
-    {children}
-  </ToolbarPopover>
-);
+}) => {
+  const triggerAria =
+    badgeCount && badgeCount > 0
+      ? `${label ?? title} (${badgeCount} hidden ${badgeCount === 1 ? 'group' : 'groups'})`
+      : label ?? title;
+
+  return (
+    <ToolbarPopover
+      title={title}
+      triggerLabel={label}
+      triggerIcon={
+        <span className="inline-flex items-center gap-1">
+          <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+          {badgeCount && badgeCount > 0 ? (
+            <span className="ctb-overflow-trigger__count" aria-hidden="true">
+              {badgeCount}
+            </span>
+          ) : null}
+        </span>
+      }
+      triggerAriaLabel={triggerAria}
+      triggerTooltip={triggerAria}
+      triggerClassName={className}
+      width={308}
+    >
+      {children}
+    </ToolbarPopover>
+  );
+};

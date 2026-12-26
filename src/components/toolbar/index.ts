@@ -33,4 +33,15 @@ export {
   type ToolbarDropdownProps,
   type ToolbarOverflowProps,
 } from './ToolbarDropdown';
+export {
+  AdaptiveToolbarRow,
+  type AdaptiveToolbarRowProps,
+  type AdaptiveToolbarSection,
+} from './AdaptiveToolbar';
+export {
+  computeOverflowGroups,
+  type AdaptiveToolbarItemSpec,
+  type AdaptiveToolbarOptions,
+  type AdaptiveToolbarResolution,
+} from './overflowSolver';
 export { ToolbarColorPicker } from './ToolbarColorPicker';

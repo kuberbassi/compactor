@@ -20,11 +20,9 @@ import { PdfSinglePageStage } from './PdfSinglePageStage';
 import { getDefaultPageZoom } from '../pdfPageDisplay';
 import GlideSelect from '../../../components/GlideSelect';
 import {
+  AdaptiveToolbarRow,
   ToolbarButton,
-  ToolbarGroup,
   ToolbarIconButton,
-  ToolbarRow,
-  ToolbarSeparator,
 } from '../../../components/toolbar';
 
 export interface PageItem {
@@ -117,120 +115,145 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
     >
       {/* Unified Single Organize Ribbon Shelf */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Page organizer ribbon">
-        <ToolbarRow>
-          <ToolbarGroup label="Rotate All">
-            <ToolbarIconButton
-              icon={<RotateCcw />}
-              label="Rotate all left 90°"
-              tooltip="Rotate every page left 90°"
-              onClick={() => onRotateAll(-90)}
-            />
-            <ToolbarIconButton
-              icon={<RotateCw />}
-              label="Rotate all right 90°"
-              tooltip="Rotate every page right 90°"
-              onClick={() => onRotateAll(90)}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Cleanup">
-            <ToolbarButton
-              active={visibleBlankStatus === 'ready' && blankPageCount > 0}
-              onClick={onRemoveBlankPages}
-              disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
-              tooltip={
-                visibleBlankStatus === 'scanning'
-                  ? 'Checking pages while previews load'
-                  : visibleBlankStatus === 'ready'
-                    ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}`
-                    : visibleBlankStatus === 'error'
-                      ? 'Blank-page check could not be completed'
-                      : 'No blank pages detected'
-              }
-              icon={
-                visibleBlankStatus === 'scanning' ? (
-                  <LoaderCircle className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : visibleBlankStatus === 'none' ? (
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )
-              }
-            >
-              <span>
-                {visibleBlankStatus === 'scanning'
-                  ? 'Scanning…'
-                  : visibleBlankStatus === 'ready'
-                    ? `Remove Blanks (${blankPageCount})`
-                    : visibleBlankStatus === 'error'
-                      ? 'Check Unavailable'
-                      : 'No Blank Pages'}
-              </span>
-            </ToolbarButton>
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Crop Margins">
-            <ToolbarButton
-              active={cropEnabled}
-              onClick={() => onCropEnabledChange(!cropEnabled)}
-              tooltip="Crop margins when exporting"
-              icon={cropEnabled ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Crop className="w-3.5 h-3.5" aria-hidden="true" />}
-            >
-              <span>Enable Crop</span>
-            </ToolbarButton>
-            {cropEnabled && (
-              <label className="pdf-organizer__inline-option">
-                <input
-                  type="number"
-                  min="0"
-                  max="20"
-                  value={cropMarginsPct}
-                  onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))}
-                  aria-label="Crop margin percent"
-                />
-                <span>%</span>
-              </label>
-            )}
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Page Numbers">
-            <ToolbarButton
-              active={addPageNumbers}
-              onClick={() => onAddPageNumbersChange(!addPageNumbers)}
-              tooltip="Add page numbers when exporting"
-              icon={addPageNumbers ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Hash className="w-3.5 h-3.5" aria-hidden="true" />}
-            >
-              <span>Number Pages</span>
-            </ToolbarButton>
-            {addPageNumbers && (
-              <GlideSelect
-                value={pageNumberPosition}
-                ariaLabel="Page number position"
-                onChange={value => {
-                  if (value === 'top' || value === 'bottom') onPageNumberPositionChange(value);
-                }}
-                options={[
-                  { value: 'bottom', label: 'Bottom' },
-                  { value: 'top', label: 'Top' },
-                ]}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                menuWidth={112}
-                className="font-mono text-xs"
-              />
-            )}
-          </ToolbarGroup>
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          overflowTitle="More page tools"
+          sections={[
+            {
+              id: 'rotate-all',
+              label: 'Rotate All',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 145,
+              content: (
+                <>
+                  <ToolbarIconButton
+                    icon={<RotateCcw />}
+                    label="Rotate all left 90°"
+                    tooltip="Rotate every page left 90°"
+                    onClick={() => onRotateAll(-90)}
+                  />
+                  <ToolbarIconButton
+                    icon={<RotateCw />}
+                    label="Rotate all right 90°"
+                    tooltip="Rotate every page right 90°"
+                    onClick={() => onRotateAll(90)}
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'cleanup',
+              label: 'Cleanup',
+              priority: 80,
+              minWidth: 205,
+              content: (
+                <ToolbarButton
+                  active={visibleBlankStatus === 'ready' && blankPageCount > 0}
+                  onClick={onRemoveBlankPages}
+                  disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
+                  tooltip={
+                    visibleBlankStatus === 'scanning'
+                      ? 'Checking pages while previews load'
+                      : visibleBlankStatus === 'ready'
+                        ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}`
+                        : visibleBlankStatus === 'error'
+                          ? 'Blank-page check could not be completed'
+                          : 'No blank pages detected'
+                  }
+                  icon={
+                    visibleBlankStatus === 'scanning' ? (
+                      <LoaderCircle className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : visibleBlankStatus === 'none' ? (
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    )
+                  }
+                >
+                  <span>
+                    {visibleBlankStatus === 'scanning'
+                      ? 'Scanning…'
+                      : visibleBlankStatus === 'ready'
+                        ? `Remove Blanks (${blankPageCount})`
+                        : visibleBlankStatus === 'error'
+                          ? 'Check Unavailable'
+                          : 'No Blank Pages'}
+                  </span>
+                </ToolbarButton>
+              ),
+            },
+            {
+              id: 'crop',
+              label: 'Crop Margins',
+              priority: 65,
+              minWidth: cropEnabled ? 255 : 195,
+              content: (
+                <>
+                  <ToolbarButton
+                    active={cropEnabled}
+                    onClick={() => onCropEnabledChange(!cropEnabled)}
+                    tooltip="Crop margins when exporting"
+                    icon={cropEnabled ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Crop className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    <span>Enable Crop</span>
+                  </ToolbarButton>
+                  {cropEnabled && (
+                    <label className="pdf-organizer__inline-option">
+                      <input
+                        type="number"
+                        min="0"
+                        max="20"
+                        value={cropMarginsPct}
+                        onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))}
+                        aria-label="Crop margin percent"
+                      />
+                      <span>%</span>
+                    </label>
+                  )}
+                </>
+              ),
+            },
+            {
+              id: 'numbers',
+              label: 'Page Numbers',
+              priority: 55,
+              minWidth: addPageNumbers ? 315 : 210,
+              content: (
+                <>
+                  <ToolbarButton
+                    active={addPageNumbers}
+                    onClick={() => onAddPageNumbersChange(!addPageNumbers)}
+                    tooltip="Add page numbers when exporting"
+                    icon={addPageNumbers ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Hash className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    <span>Number Pages</span>
+                  </ToolbarButton>
+                  {addPageNumbers && (
+                    <GlideSelect
+                      value={pageNumberPosition}
+                      ariaLabel="Page number position"
+                      onChange={value => {
+                        if (value === 'top' || value === 'bottom') onPageNumberPositionChange(value);
+                      }}
+                      options={[
+                        { value: 'bottom', label: 'Bottom' },
+                        { value: 'top', label: 'Top' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      menuWidth={112}
+                      className="font-mono text-xs"
+                    />
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
 
       {/* Main Single-Page Stage (Left) + Square Ordering Panel (Right) */}

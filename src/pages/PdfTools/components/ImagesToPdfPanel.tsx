@@ -20,10 +20,9 @@ import SlideCommit from '../../../components/SlideCommit';
 import HoldButton from '../../../components/HoldButton';
 import GlideSelect from '../../../components/GlideSelect';
 import {
+  AdaptiveToolbarRow,
   ToolbarButton,
-  ToolbarGroup,
-  ToolbarRow,
-  ToolbarSeparator,
+  type AdaptiveToolbarSection,
 } from '../../../components/toolbar';
 import { useViewportPan } from '../../../hooks/useViewportPan';
 
@@ -231,140 +230,174 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
     >
       {/* Top Ribbon Strip (No Left Config Panel) */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Images to PDF ribbon">
-        <ToolbarRow>
-          {onSwitchToExport && (
-            <>
-              <ToolbarGroup label="Convert">
-                <ToolbarButton onClick={onSwitchToExport} icon={<FileText className="w-3.5 h-3.5" aria-hidden="true" />}>
-                  <span>Export PDF</span>
-                </ToolbarButton>
-                <ToolbarButton active icon={<Images className="w-3.5 h-3.5" aria-hidden="true" />}>
-                  <span>Img → PDF</span>
-                </ToolbarButton>
-              </ToolbarGroup>
-              <ToolbarSeparator />
-            </>
-          )}
-
-          <ToolbarGroup label="Filter">
-            <GlideSelect
-              value={imgFilter === 'camscanner' ? 'smart-scan' : imgFilter}
-              ariaLabel="Document filter"
-              onChange={value => value && setImgFilter(value as typeof imgFilter)}
-              options={[
-                { value: 'smart-scan', label: 'High contrast' },
-                { value: 'whiteboard', label: 'Whiteboard clean' },
-                { value: 'bw', label: 'Black & white' },
-                { value: 'vibrant', label: 'Vibrant' },
-                { value: 'original', label: 'Original' },
-              ]}
-              surfaceColor="#151615"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="sm"
-              radius={0}
-              menuWidth={156}
-              className="font-mono text-xs"
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Layout">
-            <GlideSelect
-              value={imgOrientation}
-              ariaLabel="Orientation"
-              onChange={value => value && setImgOrientation(value as typeof imgOrientation)}
-              options={[
-                { value: 'auto', label: 'Auto' },
-                { value: 'portrait', label: 'Portrait' },
-                { value: 'landscape', label: 'Landscape' },
-              ]}
-              surfaceColor="#151615"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="sm"
-              radius={0}
-              menuWidth={126}
-              className="font-mono text-xs"
-            />
-            <GlideSelect
-              value={imgPageSize}
-              ariaLabel="Page size"
-              onChange={value => value && setImgPageSize(value as typeof imgPageSize)}
-              options={[
-                { value: 'fit', label: 'Fit Image' },
-                { value: 'a4', label: 'A4' },
-                { value: 'letter', label: 'US Letter' },
-              ]}
-              surfaceColor="#151615"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="sm"
-              radius={0}
-              menuWidth={124}
-              className="font-mono text-xs"
-            />
-            <GlideSelect
-              value={imgMargin}
-              ariaLabel="Page margin"
-              onChange={value => value && setImgMargin(value as typeof imgMargin)}
-              options={[
-                { value: 'none', label: 'No Margin' },
-                { value: 'small', label: 'Small' },
-                { value: 'big', label: 'Large' },
-              ]}
-              surfaceColor="#151615"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="sm"
-              radius={0}
-              menuWidth={124}
-              className="font-mono text-xs"
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <label className="ctb-btn cursor-pointer">
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              multiple
-              className="sr-only"
-              onChange={event => addInputFiles(event.currentTarget)}
-            />
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Add images</span>
-          </label>
-          {multipleFiles.length > 0 && (
-            <ToolbarGroup alignEnd>
-              <HoldButton
-                size="sm"
-                radius={0}
-                holdTime={400}
-                resetAfter={240}
-                backgroundColor="#151615"
-                fillColor="#ff4d4d"
-                textColor="#a1a1aa"
-                fillTextColor="#ffffff"
-                icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                doneLabel="Cleared"
-                onHold={onClearAll}
-                aria-label="Clear all queued images"
-                title="Hold to clear all"
-                className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
-              >
-                Clear all
-              </HoldButton>
-            </ToolbarGroup>
-          )}
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          overflowTitle="More page options"
+          sections={[
+            ...(onSwitchToExport
+              ? [
+                  {
+                    id: 'convert',
+                    label: 'Convert',
+                    priority: 100,
+                    overflowEligible: false,
+                    minWidth: 250,
+                    content: (
+                      <>
+                        <ToolbarButton onClick={onSwitchToExport} icon={<FileText className="w-3.5 h-3.5" aria-hidden="true" />}>
+                          <span>Export PDF</span>
+                        </ToolbarButton>
+                        <ToolbarButton active icon={<Images className="w-3.5 h-3.5" aria-hidden="true" />}>
+                          <span>Img → PDF</span>
+                        </ToolbarButton>
+                      </>
+                    ),
+                  } satisfies AdaptiveToolbarSection,
+                ]
+              : []),
+            {
+              id: 'filter',
+              label: 'Filter',
+              priority: 85,
+              minWidth: 205,
+              content: (
+                <GlideSelect
+                  value={imgFilter === 'camscanner' ? 'smart-scan' : imgFilter}
+                  ariaLabel="Document filter"
+                  onChange={value => value && setImgFilter(value as typeof imgFilter)}
+                  options={[
+                    { value: 'smart-scan', label: 'High contrast' },
+                    { value: 'whiteboard', label: 'Whiteboard clean' },
+                    { value: 'bw', label: 'Black & white' },
+                    { value: 'vibrant', label: 'Vibrant' },
+                    { value: 'original', label: 'Original' },
+                  ]}
+                  surfaceColor="#151615"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  menuWidth={156}
+                  className="font-mono text-xs"
+                />
+              ),
+            },
+            {
+              id: 'layout',
+              label: 'Layout',
+              priority: 65,
+              minWidth: 380,
+              content: (
+                <>
+                  <GlideSelect
+                    value={imgOrientation}
+                    ariaLabel="Orientation"
+                    onChange={value => value && setImgOrientation(value as typeof imgOrientation)}
+                    options={[
+                      { value: 'auto', label: 'Auto' },
+                      { value: 'portrait', label: 'Portrait' },
+                      { value: 'landscape', label: 'Landscape' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={126}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={imgPageSize}
+                    ariaLabel="Page size"
+                    onChange={value => value && setImgPageSize(value as typeof imgPageSize)}
+                    options={[
+                      { value: 'fit', label: 'Fit Image' },
+                      { value: 'a4', label: 'A4' },
+                      { value: 'letter', label: 'US Letter' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={124}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={imgMargin}
+                    ariaLabel="Page margin"
+                    onChange={value => value && setImgMargin(value as typeof imgMargin)}
+                    options={[
+                      { value: 'none', label: 'No Margin' },
+                      { value: 'small', label: 'Small' },
+                      { value: 'big', label: 'Large' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={124}
+                    className="font-mono text-xs"
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'add',
+              priority: 90,
+              minWidth: 120,
+              content: (
+                <label className="ctb-btn cursor-pointer">
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="sr-only"
+                    onChange={event => addInputFiles(event.currentTarget)}
+                  />
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add images</span>
+                </label>
+              ),
+            },
+            ...(multipleFiles.length > 0
+              ? [
+                  {
+                    id: 'clear',
+                    priority: 95,
+                    overflowEligible: false,
+                    alignEnd: true,
+                    minWidth: 96,
+                    content: (
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={400}
+                        resetAfter={240}
+                        backgroundColor="#151615"
+                        fillColor="#ff4d4d"
+                        textColor="#a1a1aa"
+                        fillTextColor="#ffffff"
+                        icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                        doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                        doneLabel="Cleared"
+                        onHold={onClearAll}
+                        aria-label="Clear all queued images"
+                        title="Hold to clear all"
+                        className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+                      >
+                        Clear all
+                      </HoldButton>
+                    ),
+                  } satisfies AdaptiveToolbarSection,
+                ]
+              : []),
+          ]}
+        />
       </div>
 
       {/* Main Single-Image Preview Stage (Left) + Right Square Sequence Panel (Right) */}

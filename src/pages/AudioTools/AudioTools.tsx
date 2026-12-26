@@ -30,10 +30,8 @@ import {
 import { Button } from '../../components/ui/button';
 import GlideSelect from '../../components/GlideSelect';
 import {
-  ToolbarGroup,
+  AdaptiveToolbarRow,
   ToolbarPopover,
-  ToolbarRow,
-  ToolbarSeparator,
   ToolbarToggle,
 } from '../../components/toolbar';
 import { AudioEditorFrame } from './components/AudioEditorFrame';
@@ -770,108 +768,41 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                 />
               ) : null}
               controls={
-                <ToolbarRow ariaLabel="Audio compression controls">
-                  <ToolbarGroup label="Preset">
-                    <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
-                  </ToolbarGroup>
-
-                  <ToolbarSeparator />
-
-                  <ToolbarGroup label="Output">
-                    <div className="w-32">
-                      <GlideSelect
-                        value={format}
-                        ariaLabel="Output audio format"
-                        onChange={(val) => val && setFormat(val)}
-                        options={[
-                          { value: 'mp3', label: 'MP3 Audio' },
-                          { value: 'aac', label: 'AAC Audio' },
-                          { value: 'wav', label: 'WAV Lossless' },
-                          { value: 'ogg', label: 'OGG Vorbis' },
-                          { value: 'flac', label: 'FLAC Lossless' },
-                          { value: 'm4a', label: 'M4A Audio' },
-                        ]}
-                        surfaceColor="#181918"
-                        highlightColor="#242624"
-                        accentColor="#ececed"
-                        textColor="#ececed"
-                        size="sm"
-                        radius={0}
-                        className="w-full font-mono text-xs"
-                      />
-                    </div>
-                    <div className="w-28">
-                      <GlideSelect
-                        value={bitrate}
-                        ariaLabel="Audio bitrate"
-                        onChange={(val) => val && setBitrate(val)}
-                        options={[
-                          { value: '64k', label: '64 kbps', tag: 'Low' },
-                          { value: '96k', label: '96 kbps', tag: 'Med' },
-                          { value: '128k', label: '128 kbps', tag: 'Std' },
-                          { value: '192k', label: '192 kbps', tag: 'HQ' },
-                          { value: '320k', label: '320 kbps', tag: 'Max' },
-                        ]}
-                        surfaceColor="#181918"
-                        highlightColor="#242624"
-                        accentColor="#ececed"
-                        textColor="#ececed"
-                        size="sm"
-                        radius={0}
-                        className="w-full font-mono text-xs"
-                      />
-                    </div>
-                    <div className="w-24">
-                      <GlideSelect
-                        value={audioChannels}
-                        ariaLabel="Audio channels"
-                        onChange={(v) => v && setAudioChannels(v as 'original' | 'mono' | 'stereo')}
-                        options={[
-                          { value: 'original', label: 'Original' },
-                          { value: 'stereo', label: 'Stereo' },
-                          { value: 'mono', label: 'Mono' },
-                        ]}
-                        surfaceColor="#181918"
-                        highlightColor="#242624"
-                        accentColor="#ececed"
-                        textColor="#ececed"
-                        size="sm"
-                        radius={0}
-                        className="w-full font-mono text-xs"
-                      />
-                    </div>
-                  </ToolbarGroup>
-
-                  <ToolbarSeparator />
-
-                  <ToolbarGroup label="Options">
-                    <ToolbarPopover
-                      title="Audio Transitions"
-                      triggerLabel={
-                        fadeInDuration > 0 || fadeOutDuration > 0
-                          ? `Fades (${fadeInDuration}/${fadeOutDuration}s)`
-                          : 'Fades'
-                      }
-                      triggerAriaLabel="Audio fade controls"
-                      width={256}
-                    >
-                      <div className="ctb-popover-section">
-                        <div className="ctb-popover-row">
-                          <span className="ctb-popover-row__label">Fade In</span>
-                          <div className="w-28">
+                <AdaptiveToolbarRow
+                  ariaLabel="Audio compression controls"
+                  overflowTitle="More audio options"
+                  sections={[
+                    {
+                      id: 'preset',
+                      label: 'Preset',
+                      priority: 100,
+                      overflowEligible: false,
+                      minWidth: 215,
+                      content: (
+                        <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
+                      ),
+                    },
+                    {
+                      id: 'output',
+                      label: 'Output',
+                      priority: 90,
+                      minWidth: 365,
+                      content: (
+                        <>
+                          <div className="w-32">
                             <GlideSelect
-                              value={String(fadeInDuration)}
-                              ariaLabel="Fade in duration"
-                              onChange={(v) => v && setFadeInDuration(Number(v))}
+                              value={format}
+                              ariaLabel="Output audio format"
+                              onChange={(val) => val && setFormat(val)}
                               options={[
-                                { value: '0', label: 'None' },
-                                { value: '0.5', label: '0.5s' },
-                                { value: '1', label: '1s' },
-                                { value: '2', label: '2s' },
-                                { value: '3', label: '3s' },
-                                { value: '5', label: '5s' },
+                                { value: 'mp3', label: 'MP3 Audio' },
+                                { value: 'aac', label: 'AAC Audio' },
+                                { value: 'wav', label: 'WAV Lossless' },
+                                { value: 'ogg', label: 'OGG Vorbis' },
+                                { value: 'flac', label: 'FLAC Lossless' },
+                                { value: 'm4a', label: 'M4A Audio' },
                               ]}
-                              surfaceColor="#151615"
+                              surfaceColor="#181918"
                               highlightColor="#242624"
                               accentColor="#ececed"
                               textColor="#ececed"
@@ -880,23 +811,19 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                               className="w-full font-mono text-xs"
                             />
                           </div>
-                        </div>
-                        <div className="ctb-popover-row">
-                          <span className="ctb-popover-row__label">Fade Out</span>
                           <div className="w-28">
                             <GlideSelect
-                              value={String(fadeOutDuration)}
-                              ariaLabel="Fade out duration"
-                              onChange={(v) => v && setFadeOutDuration(Number(v))}
+                              value={bitrate}
+                              ariaLabel="Audio bitrate"
+                              onChange={(val) => val && setBitrate(val)}
                               options={[
-                                { value: '0', label: 'None' },
-                                { value: '0.5', label: '0.5s' },
-                                { value: '1', label: '1s' },
-                                { value: '2', label: '2s' },
-                                { value: '3', label: '3s' },
-                                { value: '5', label: '5s' },
+                                { value: '64k', label: '64 kbps', tag: 'Low' },
+                                { value: '96k', label: '96 kbps', tag: 'Med' },
+                                { value: '128k', label: '128 kbps', tag: 'Std' },
+                                { value: '192k', label: '192 kbps', tag: 'HQ' },
+                                { value: '320k', label: '320 kbps', tag: 'Max' },
                               ]}
-                              surfaceColor="#151615"
+                              surfaceColor="#181918"
                               highlightColor="#242624"
                               accentColor="#ececed"
                               textColor="#ececed"
@@ -905,59 +832,154 @@ export const AudioTools: React.FC<AudioToolsProps> = ({ mode = 'audio-optimizer'
                               className="w-full font-mono text-xs"
                             />
                           </div>
-                        </div>
-                      </div>
-                    </ToolbarPopover>
-
-                    <ToolbarPopover
-                      title="Audio Enhancements"
-                      triggerLabel={(() => {
-                        const count = [removeMetadata, normalizeAudio, removeSilence, noiseReduction, bassBoost].filter(Boolean).length;
-                        return count > 0 ? `Effects (${count})` : 'Effects';
-                      })()}
-                      triggerAriaLabel="Audio processing effects"
-                      triggerIcon={<Sliders className="w-3.5 h-3.5" aria-hidden="true" />}
-                      width={268}
-                    >
-                      <div className="ctb-popover-section">
-                        <ToolbarToggle checked={removeMetadata} onChange={setRemoveMetadata} label="Strip Tags" ariaLabel="Strip Tags" />
-                        <ToolbarToggle checked={normalizeAudio} onChange={setNormalizeAudio} label="Normalize Loudness" ariaLabel="Normalize" />
-                        <ToolbarToggle checked={removeSilence} onChange={setRemoveSilence} label="Trim Silence" ariaLabel="Trim Silence" />
-                        <ToolbarToggle checked={noiseReduction} onChange={setNoiseReduction} label="Denoise Hiss & Rumble" ariaLabel="Denoise" />
-                        <ToolbarToggle checked={bassBoost} onChange={setBassBoost} label="Bass Boost" ariaLabel="Bass Boost" />
-                        {bassBoost && (
-                          <div className="ctb-popover-row pl-2">
-                            <span className="ctb-popover-row__label">Boost Gain</span>
-                            <label className="font-mono text-xs text-zinc-200 inline-flex items-center gap-1">
-                              <input
-                                aria-label="Bass boost amount in dB"
-                                type="number"
-                                min="0"
-                                max="12"
-                                step="1"
-                                value={bassBoostDb}
-                                onChange={event => setBassBoostDb(Math.max(0, Math.min(12, Number(event.target.value))))}
-                                className="h-7 w-14 bg-[#151615] border border-[var(--hw-border)] px-2 text-white rounded-[2px]"
-                              />
-                              dB
-                            </label>
+                          <div className="w-24">
+                            <GlideSelect
+                              value={audioChannels}
+                              ariaLabel="Audio channels"
+                              onChange={(v) => v && setAudioChannels(v as 'original' | 'mono' | 'stereo')}
+                              options={[
+                                { value: 'original', label: 'Original' },
+                                { value: 'stereo', label: 'Stereo' },
+                                { value: 'mono', label: 'Mono' },
+                              ]}
+                              surfaceColor="#181918"
+                              highlightColor="#242624"
+                              accentColor="#ececed"
+                              textColor="#ececed"
+                              size="sm"
+                              radius={0}
+                              className="w-full font-mono text-xs"
+                            />
                           </div>
-                        )}
-                      </div>
-                    </ToolbarPopover>
-                  </ToolbarGroup>
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'options',
+                      label: 'Options',
+                      priority: 60,
+                      minWidth: 235,
+                      content: (
+                        <>
+                          <ToolbarPopover
+                            title="Audio Transitions"
+                            triggerLabel={
+                              fadeInDuration > 0 || fadeOutDuration > 0
+                                ? `Fades (${fadeInDuration}/${fadeOutDuration}s)`
+                                : 'Fades'
+                            }
+                            triggerAriaLabel="Audio fade controls"
+                            width={256}
+                          >
+                            <div className="ctb-popover-section">
+                              <div className="ctb-popover-row">
+                                <span className="ctb-popover-row__label">Fade In</span>
+                                <div className="w-28">
+                                  <GlideSelect
+                                    value={String(fadeInDuration)}
+                                    ariaLabel="Fade in duration"
+                                    onChange={(v) => v && setFadeInDuration(Number(v))}
+                                    options={[
+                                      { value: '0', label: 'None' },
+                                      { value: '0.5', label: '0.5s' },
+                                      { value: '1', label: '1s' },
+                                      { value: '2', label: '2s' },
+                                      { value: '3', label: '3s' },
+                                      { value: '5', label: '5s' },
+                                    ]}
+                                    surfaceColor="#151615"
+                                    highlightColor="#242624"
+                                    accentColor="#ececed"
+                                    textColor="#ececed"
+                                    size="sm"
+                                    radius={0}
+                                    className="w-full font-mono text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div className="ctb-popover-row">
+                                <span className="ctb-popover-row__label">Fade Out</span>
+                                <div className="w-28">
+                                  <GlideSelect
+                                    value={String(fadeOutDuration)}
+                                    ariaLabel="Fade out duration"
+                                    onChange={(v) => v && setFadeOutDuration(Number(v))}
+                                    options={[
+                                      { value: '0', label: 'None' },
+                                      { value: '0.5', label: '0.5s' },
+                                      { value: '1', label: '1s' },
+                                      { value: '2', label: '2s' },
+                                      { value: '3', label: '3s' },
+                                      { value: '5', label: '5s' },
+                                    ]}
+                                    surfaceColor="#151615"
+                                    highlightColor="#242624"
+                                    accentColor="#ececed"
+                                    textColor="#ececed"
+                                    size="sm"
+                                    radius={0}
+                                    className="w-full font-mono text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </ToolbarPopover>
 
-                  <ToolbarSeparator />
-
-                  <ToolbarGroup label="Trim">
-                    <ToolbarToggle
-                      checked={enableTrim}
-                      onChange={setEnableTrim}
-                      label="Trim Timeline"
-                      ariaLabel="Trim Timeline"
-                    />
-                  </ToolbarGroup>
-                </ToolbarRow>
+                          <ToolbarPopover
+                            title="Audio Enhancements"
+                            triggerLabel={(() => {
+                              const count = [removeMetadata, normalizeAudio, removeSilence, noiseReduction, bassBoost].filter(Boolean).length;
+                              return count > 0 ? `Effects (${count})` : 'Effects';
+                            })()}
+                            triggerAriaLabel="Audio processing effects"
+                            triggerIcon={<Sliders className="w-3.5 h-3.5" aria-hidden="true" />}
+                            width={268}
+                          >
+                            <div className="ctb-popover-section">
+                              <ToolbarToggle checked={removeMetadata} onChange={setRemoveMetadata} label="Strip Tags" ariaLabel="Strip Tags" />
+                              <ToolbarToggle checked={normalizeAudio} onChange={setNormalizeAudio} label="Normalize Loudness" ariaLabel="Normalize" />
+                              <ToolbarToggle checked={removeSilence} onChange={setRemoveSilence} label="Trim Silence" ariaLabel="Trim Silence" />
+                              <ToolbarToggle checked={noiseReduction} onChange={setNoiseReduction} label="Denoise Hiss & Rumble" ariaLabel="Denoise" />
+                              <ToolbarToggle checked={bassBoost} onChange={setBassBoost} label="Bass Boost" ariaLabel="Bass Boost" />
+                              {bassBoost && (
+                                <div className="ctb-popover-row pl-2">
+                                  <span className="ctb-popover-row__label">Boost Gain</span>
+                                  <label className="font-mono text-xs text-zinc-200 inline-flex items-center gap-1">
+                                    <input
+                                      aria-label="Bass boost amount in dB"
+                                      type="number"
+                                      min="0"
+                                      max="12"
+                                      step="1"
+                                      value={bassBoostDb}
+                                      onChange={event => setBassBoostDb(Math.max(0, Math.min(12, Number(event.target.value))))}
+                                      className="h-7 w-14 bg-[#151615] border border-[var(--hw-border)] px-2 text-white rounded-[2px]"
+                                    />
+                                    dB
+                                  </label>
+                                </div>
+                              )}
+                            </div>
+                          </ToolbarPopover>
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'trim',
+                      label: 'Trim',
+                      priority: 45,
+                      minWidth: 165,
+                      content: (
+                        <ToolbarToggle
+                          checked={enableTrim}
+                          onChange={setEnableTrim}
+                          label="Trim Timeline"
+                          ariaLabel="Trim Timeline"
+                        />
+                      ),
+                    },
+                  ]}
+                />
               }
               action={{
                 label: 'Process audio',

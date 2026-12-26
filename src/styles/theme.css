@@ -2749,12 +2749,14 @@
   gap: 0.45rem 0.75rem !important;
 }
 
-.pdf-editor-shell .workspace-shell__ribbon-shelf {
-  min-height: 44px !important;
+.workspace-shell__ribbon-shelf > div {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 100%;
 }
 
-.pdf-editor-shell .workspace-shell__ribbon-shelf > div {
-  width: 100%;
+.pdf-editor-shell .workspace-shell__ribbon-shelf {
+  min-height: 44px !important;
 }
 
 /* Crisp inline layout for ResultDownloadButton across all cards */

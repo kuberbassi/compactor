@@ -9,14 +9,13 @@ import {
 import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
 import GlideSelect from '../../../components/GlideSelect';
 import {
+  AdaptiveToolbarRow,
   ToolbarButton,
-  ToolbarGroup,
   ToolbarIconButton,
   ToolbarNumberInput,
-  ToolbarRow,
   ToolbarSegmented,
-  ToolbarSeparator,
   ToolbarToggle,
+  type AdaptiveToolbarSection,
 } from '../../../components/toolbar';
 
 export type PosterTabId = 'grid' | 'style';
@@ -100,180 +99,226 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
     <>
       {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
       {activeTab === 'grid' && (
-        <ToolbarRow ariaLabel="Poster page setup controls">
-          <ToolbarGroup label="Page Size">
-            <div className="w-44">
-              <GlideSelect
-                value={pageSize}
-                onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
-                options={Object.keys(PAGE_SIZES).map((key) => ({
-                  value: key,
-                  label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
-                }))}
-                surfaceColor="#181918"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                className="w-full font-mono text-xs"
-              />
-            </div>
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Orientation">
-            <ToolbarSegmented
-              ariaLabel="Orientation"
-              value={orientation}
-              onChange={onOrientationChange}
-              options={[
-                { value: 'Portrait', label: 'Portrait' },
-                { value: 'Landscape', label: 'Landscape' },
-              ]}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Grid">
-            <ToolbarNumberInput
-              label="Cols"
-              value={columns}
-              min={1}
-              max={25}
-              step={1}
-              onChange={(v) => onColumnsChange(Math.round(v))}
-              className="w-28"
-            />
-            <div className={lockAspect ? 'w-28 opacity-50 pointer-events-none' : 'w-28'}>
-              <ToolbarNumberInput
-                label="Rows"
-                value={rows}
-                min={1}
-                max={25}
-                step={1}
-                onChange={(v) => onRowsChange(Math.round(v))}
-                className="w-full"
-              />
-            </div>
-            <ToolbarIconButton
-              icon={<ArrowLeftRight />}
-              label="Swap grid"
-              tooltip="Swap Columns & Rows"
-              onClick={onSwapGrid}
-            />
-            <ToolbarToggle
-              checked={lockAspect}
-              onChange={setLockAspect}
-              label="Auto Ratio"
-              ariaLabel="Auto Ratio"
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Print Guides">
-            <ToolbarToggle
-              checked={showCropMarks}
-              onChange={setShowCropMarks}
-              label="Crop Marks"
-              ariaLabel="Crop Marks"
-            />
-            <ToolbarToggle
-              checked={showSheetNumbers}
-              onChange={setShowSheetNumbers}
-              label="Sheet Numbers"
-              ariaLabel="Sheet Numbers"
-            />
-          </ToolbarGroup>
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          ariaLabel="Poster page setup controls"
+          overflowTitle="More page setup options"
+          sections={[
+            {
+              id: 'page-size',
+              label: 'Page Size',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 235,
+              content: (
+                <div className="w-44">
+                  <GlideSelect
+                    value={pageSize}
+                    onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
+                    options={Object.keys(PAGE_SIZES).map((key) => ({
+                      value: key,
+                      label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
+                    }))}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+              ),
+            },
+            {
+              id: 'orientation',
+              label: 'Orientation',
+              priority: 90,
+              minWidth: 225,
+              content: (
+                <ToolbarSegmented
+                  ariaLabel="Orientation"
+                  value={orientation}
+                  onChange={onOrientationChange}
+                  options={[
+                    { value: 'Portrait', label: 'Portrait' },
+                    { value: 'Landscape', label: 'Landscape' },
+                  ]}
+                />
+              ),
+            },
+            {
+              id: 'grid',
+              label: 'Grid',
+              priority: 80,
+              minWidth: 410,
+              content: (
+                <>
+                  <ToolbarNumberInput
+                    label="Cols"
+                    value={columns}
+                    min={1}
+                    max={25}
+                    step={1}
+                    onChange={(v) => onColumnsChange(Math.round(v))}
+                    className="w-28"
+                  />
+                  <div className={lockAspect ? 'w-28 opacity-50 pointer-events-none' : 'w-28'}>
+                    <ToolbarNumberInput
+                      label="Rows"
+                      value={rows}
+                      min={1}
+                      max={25}
+                      step={1}
+                      onChange={(v) => onRowsChange(Math.round(v))}
+                      className="w-full"
+                    />
+                  </div>
+                  <ToolbarIconButton
+                    icon={<ArrowLeftRight />}
+                    label="Swap grid"
+                    tooltip="Swap Columns & Rows"
+                    onClick={onSwapGrid}
+                  />
+                  <ToolbarToggle
+                    checked={lockAspect}
+                    onChange={setLockAspect}
+                    label="Auto Ratio"
+                    ariaLabel="Auto Ratio"
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'guides',
+              label: 'Print Guides',
+              priority: 45,
+              minWidth: 300,
+              content: (
+                <>
+                  <ToolbarToggle
+                    checked={showCropMarks}
+                    onChange={setShowCropMarks}
+                    label="Crop Marks"
+                    ariaLabel="Crop Marks"
+                  />
+                  <ToolbarToggle
+                    checked={showSheetNumbers}
+                    onChange={setShowSheetNumbers}
+                    label="Sheet Numbers"
+                    ariaLabel="Sheet Numbers"
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* ═══ 2. STYLE & ROTATE TAB ════════════════════════════════════════════ */}
       {activeTab === 'style' && (
-        <ToolbarRow ariaLabel="Poster style and transform controls">
-          <ToolbarGroup label="Raster Style">
-            <div className="w-48">
-              <GlideSelect
-                value={styleMode}
-                onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
-                options={[
-                  { value: 'color', label: 'Full Color Photo', tag: 'Original' },
-                  { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
-                  { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
-                ]}
-                surfaceColor="#181918"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                className="w-full font-mono text-xs"
-              />
-            </div>
-          </ToolbarGroup>
-
-          {styleMode === 'halftone' && (
-            <>
-              <ToolbarSeparator />
-              <ToolbarGroup label="Halftone">
-                <ToolbarNumberInput
-                  label="Dot Size"
-                  suffix="px"
-                  value={dotSize}
-                  min={6}
-                  max={32}
-                  step={2}
-                  onChange={setDotSize}
-                />
-                <ToolbarToggle
-                  checked={invertHalftone}
-                  onChange={setInvertHalftone}
-                  label="Invert Dots"
-                  ariaLabel="Invert Dots"
-                />
-              </ToolbarGroup>
-            </>
-          )}
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Transform">
-            <ToolbarIconButton
-              icon={<RotateCcw />}
-              label="Rotate left"
-              tooltip="Rotate 90° left"
-              onClick={onRotateCCW}
-            />
-            <ToolbarIconButton
-              icon={<RotateCw />}
-              label="Rotate right"
-              tooltip="Rotate 90° right"
-              onClick={onRotateCW}
-            />
-            <ToolbarIconButton
-              icon={<FlipHorizontal />}
-              label="Flip horizontally"
-              tooltip="Flip horizontally"
-              active={flipH}
-              onClick={onToggleFlipH}
-            />
-            <ToolbarIconButton
-              icon={<FlipVertical />}
-              label="Flip vertically"
-              tooltip="Flip vertically"
-              active={flipV}
-              onClick={onToggleFlipV}
-            />
-            {(rotation !== 0 || flipH || flipV) && (
-              <ToolbarButton onClick={onResetTransforms}>
-                {rotation ? `Reset (${rotation}°)` : 'Reset'}
-              </ToolbarButton>
-            )}
-          </ToolbarGroup>
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          ariaLabel="Poster style and transform controls"
+          overflowTitle="More style options"
+          sections={[
+            {
+              id: 'raster-style',
+              label: 'Raster Style',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 265,
+              content: (
+                <div className="w-48">
+                  <GlideSelect
+                    value={styleMode}
+                    onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
+                    options={[
+                      { value: 'color', label: 'Full Color Photo', tag: 'Original' },
+                      { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
+                      { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
+                    ]}
+                    surfaceColor="#181918"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="w-full font-mono text-xs"
+                  />
+                </div>
+              ),
+            },
+            ...(styleMode === 'halftone'
+              ? [
+                  {
+                    id: 'halftone',
+                    label: 'Halftone',
+                    priority: 70,
+                    minWidth: 245,
+                    content: (
+                      <>
+                        <ToolbarNumberInput
+                          label="Dot Size"
+                          suffix="px"
+                          value={dotSize}
+                          min={6}
+                          max={32}
+                          step={2}
+                          onChange={setDotSize}
+                        />
+                        <ToolbarToggle
+                          checked={invertHalftone}
+                          onChange={setInvertHalftone}
+                          label="Invert Dots"
+                          ariaLabel="Invert Dots"
+                        />
+                      </>
+                    ),
+                  } satisfies AdaptiveToolbarSection,
+                ]
+              : []),
+            {
+              id: 'transform',
+              label: 'Transform',
+              priority: 85,
+              minWidth: 215,
+              content: (
+                <>
+                  <ToolbarIconButton
+                    icon={<RotateCcw />}
+                    label="Rotate left"
+                    tooltip="Rotate 90° left"
+                    onClick={onRotateCCW}
+                  />
+                  <ToolbarIconButton
+                    icon={<RotateCw />}
+                    label="Rotate right"
+                    tooltip="Rotate 90° right"
+                    onClick={onRotateCW}
+                  />
+                  <ToolbarIconButton
+                    icon={<FlipHorizontal />}
+                    label="Flip horizontally"
+                    tooltip="Flip horizontally"
+                    active={flipH}
+                    onClick={onToggleFlipH}
+                  />
+                  <ToolbarIconButton
+                    icon={<FlipVertical />}
+                    label="Flip vertically"
+                    tooltip="Flip vertically"
+                    active={flipV}
+                    onClick={onToggleFlipV}
+                  />
+                  {(rotation !== 0 || flipH || flipV) && (
+                    <ToolbarButton onClick={onResetTransforms}>
+                      {rotation ? `Reset (${rotation}°)` : 'Reset'}
+                    </ToolbarButton>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       )}
     </>
   );

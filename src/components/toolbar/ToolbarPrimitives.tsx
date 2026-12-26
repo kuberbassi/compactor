@@ -14,8 +14,10 @@ export interface ToolbarRowProps {
 
 export const ToolbarRow: React.FC<ToolbarRowProps> = ({ children, className, ariaLabel }) => (
   <WarmTooltipGroup delay={140} warmWindow={400}>
-    <div className={cn('ctb-row', className)} aria-label={ariaLabel}>
-      {children}
+    <div className="ctb-row-host">
+      <div className={cn('ctb-row', className)} aria-label={ariaLabel}>
+        {children}
+      </div>
     </div>
   </WarmTooltipGroup>
 );

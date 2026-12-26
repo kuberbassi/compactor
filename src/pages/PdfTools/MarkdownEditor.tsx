@@ -18,13 +18,11 @@ import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Worksp
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import {
+  AdaptiveToolbarRow,
   ToolbarButton,
   ToolbarDropdown,
-  ToolbarGroup,
   ToolbarIconButton,
   ToolbarPopover,
-  ToolbarRow,
-  ToolbarSeparator,
 } from '../../components/toolbar';
 import GlideSelect from '../../components/GlideSelect';
 import SlideCommit from '../../components/SlideCommit';
@@ -372,203 +370,259 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       id: 'format',
       label: 'Format & Insert',
       content: (
-        <ToolbarRow ariaLabel="Markdown formatting toolbar">
-          <ToolbarGroup label="Text">
-            <ToolbarIconButton preserveSelection label="Bold" shortcut="Ctrl+B" icon={<Bold className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('**', '**', 'bold text')} />
-            <ToolbarIconButton preserveSelection label="Italic" shortcut="Ctrl+I" icon={<Italic className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('*', '*', 'italic text')} />
-            <ToolbarIconButton preserveSelection label="Underline" shortcut="Ctrl+U" icon={<Underline className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('<u>', '</u>', 'underlined text')} />
-            <ToolbarIconButton preserveSelection label="Strikethrough" shortcut="Ctrl+Shift+S" icon={<Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('~~', '~~', 'strikethrough')} />
-            <ToolbarIconButton preserveSelection label="Inline code" shortcut="`" icon={<Code className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('`', '`', 'code')} />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Headings">
-            <ToolbarDropdown
-              label="Heading"
-              ariaLabel="Insert heading"
-              icon={<Heading1 className="w-3.5 h-3.5" aria-hidden="true" />}
-              preserveSelection
-              items={[
-                { id: 'h1', label: 'Heading 1', icon: <Heading1 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '# ', onSelect: () => insertLinePrefix('# ') },
-                { id: 'h2', label: 'Heading 2', icon: <Heading2 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '## ', onSelect: () => insertLinePrefix('## ') },
-                { id: 'h3', label: 'Heading 3', icon: <Heading3 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '### ', onSelect: () => insertLinePrefix('### ') },
-                { id: 'h4', label: 'Heading 4', icon: <Heading4 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '#### ', onSelect: () => insertLinePrefix('#### ') },
-              ]}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Lists">
-            <ToolbarDropdown
-              label="List"
-              ariaLabel="Insert list"
-              icon={<List className="w-3.5 h-3.5" aria-hidden="true" />}
-              preserveSelection
-              items={[
-                { id: 'bullet', label: 'Bulleted list', icon: <List className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '- ', onSelect: () => insertLinePrefix('- ') },
-                { id: 'ordered', label: 'Numbered list', icon: <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '1. ', onSelect: () => insertLinePrefix('1. ') },
-                { id: 'task', label: 'Task checklist', icon: <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '- [ ] ', onSelect: () => insertLinePrefix('- [ ] ') },
-              ]}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Blocks">
-            <ToolbarIconButton preserveSelection label="Blockquote" shortcut="> " icon={<Quote className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertLinePrefix('> ')} />
-            <ToolbarIconButton preserveSelection label="Code block" shortcut="```" icon={<Terminal className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('\n```typescript\n', '\n```\n', '// code here')} />
-            <ToolbarDropdown
-              label="Callout"
-              ariaLabel="Insert callout"
-              icon={<MessageSquareQuote className="w-3.5 h-3.5" aria-hidden="true" />}
-              preserveSelection
-              items={[
-                { id: 'note', label: 'Note', onSelect: () => insertFormatting('\n> **Note:** ', '\n', 'Important highlight') },
-                { id: 'tip', label: 'Tip', onSelect: () => insertFormatting('\n> **Tip:** ', '\n', 'Helpful guidance') },
-                { id: 'warning', label: 'Warning', onSelect: () => insertFormatting('\n> **Warning:** ', '\n', 'Caution details') },
-              ]}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Insert">
-            <ToolbarIconButton preserveSelection label="Table" icon={<TableIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={insertTable} />
-            <ToolbarIconButton preserveSelection label="Link" shortcut="Ctrl+K" icon={<LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('[', '](https://example.com)', 'link text')} />
-            <ToolbarIconButton preserveSelection label="Image" icon={<ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('![', '](https://example.com/image.png)', 'alt text')} />
-            <ToolbarIconButton preserveSelection label="Horizontal rule" shortcut="---" icon={<Minus className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('\n---\n')} />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Template">
-            <GlideSelect
-              value={selectedTemplateName}
-              ariaLabel="Markdown starter template"
-              onChange={(tName) => {
-                if (!tName) return;
-                setSelectedTemplateName(tName);
-                const found = TEMPLATES.find(t => t.name === tName);
-                if (found) {
-                  setDocumentTitle(`${tName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`);
-                  commitMarkdown(found.content);
-                }
-              }}
-              options={TEMPLATES.map(t => ({ value: t.name, label: t.name }))}
-              surfaceColor="#151615"
-              highlightColor="#242624"
-              accentColor="#ececed"
-              textColor="#ececed"
-              size="sm"
-              radius={0}
-              className="font-mono text-xs"
-            />
-            <ToolbarIconButton
-              label="Clear Markdown"
-              icon={<Eraser className="w-3.5 h-3.5" aria-hidden="true" />}
-              danger
-              onClick={() => commitMarkdown('')}
-            />
-          </ToolbarGroup>
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          ariaLabel="Markdown formatting toolbar"
+          overflowTitle="More formatting"
+          sections={[
+            {
+              id: 'text',
+              label: 'Text',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 210,
+              content: (
+                <>
+                  <ToolbarIconButton preserveSelection label="Bold" shortcut="Ctrl+B" icon={<Bold className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('**', '**', 'bold text')} />
+                  <ToolbarIconButton preserveSelection label="Italic" shortcut="Ctrl+I" icon={<Italic className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('*', '*', 'italic text')} />
+                  <ToolbarIconButton preserveSelection label="Underline" shortcut="Ctrl+U" icon={<Underline className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('<u>', '</u>', 'underlined text')} />
+                  <ToolbarIconButton preserveSelection label="Strikethrough" shortcut="Ctrl+Shift+S" icon={<Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('~~', '~~', 'strikethrough')} />
+                  <ToolbarIconButton preserveSelection label="Inline code" shortcut="`" icon={<Code className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('`', '`', 'code')} />
+                </>
+              ),
+            },
+            {
+              id: 'headings',
+              label: 'Headings',
+              priority: 90,
+              minWidth: 145,
+              content: (
+                <ToolbarDropdown
+                  label="Heading"
+                  ariaLabel="Insert heading"
+                  icon={<Heading1 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  preserveSelection
+                  items={[
+                    { id: 'h1', label: 'Heading 1', icon: <Heading1 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '# ', onSelect: () => insertLinePrefix('# ') },
+                    { id: 'h2', label: 'Heading 2', icon: <Heading2 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '## ', onSelect: () => insertLinePrefix('## ') },
+                    { id: 'h3', label: 'Heading 3', icon: <Heading3 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '### ', onSelect: () => insertLinePrefix('### ') },
+                    { id: 'h4', label: 'Heading 4', icon: <Heading4 className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '#### ', onSelect: () => insertLinePrefix('#### ') },
+                  ]}
+                />
+              ),
+            },
+            {
+              id: 'lists',
+              label: 'Lists',
+              priority: 85,
+              minWidth: 120,
+              content: (
+                <ToolbarDropdown
+                  label="List"
+                  ariaLabel="Insert list"
+                  icon={<List className="w-3.5 h-3.5" aria-hidden="true" />}
+                  preserveSelection
+                  items={[
+                    { id: 'bullet', label: 'Bulleted list', icon: <List className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '- ', onSelect: () => insertLinePrefix('- ') },
+                    { id: 'ordered', label: 'Numbered list', icon: <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '1. ', onSelect: () => insertLinePrefix('1. ') },
+                    { id: 'task', label: 'Task checklist', icon: <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />, shortcut: '- [ ] ', onSelect: () => insertLinePrefix('- [ ] ') },
+                  ]}
+                />
+              ),
+            },
+            {
+              id: 'blocks',
+              label: 'Blocks',
+              priority: 65,
+              minWidth: 210,
+              content: (
+                <>
+                  <ToolbarIconButton preserveSelection label="Blockquote" shortcut="> " icon={<Quote className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertLinePrefix('> ')} />
+                  <ToolbarIconButton preserveSelection label="Code block" shortcut="```" icon={<Terminal className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('\n```typescript\n', '\n```\n', '// code here')} />
+                  <ToolbarDropdown
+                    label="Callout"
+                    ariaLabel="Insert callout"
+                    icon={<MessageSquareQuote className="w-3.5 h-3.5" aria-hidden="true" />}
+                    preserveSelection
+                    items={[
+                      { id: 'note', label: 'Note', onSelect: () => insertFormatting('\n> **Note:** ', '\n', 'Important highlight') },
+                      { id: 'tip', label: 'Tip', onSelect: () => insertFormatting('\n> **Tip:** ', '\n', 'Helpful guidance') },
+                      { id: 'warning', label: 'Warning', onSelect: () => insertFormatting('\n> **Warning:** ', '\n', 'Caution details') },
+                    ]}
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'insert',
+              label: 'Insert',
+              priority: 75,
+              minWidth: 185,
+              content: (
+                <>
+                  <ToolbarIconButton preserveSelection label="Table" icon={<TableIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={insertTable} />
+                  <ToolbarIconButton preserveSelection label="Link" shortcut="Ctrl+K" icon={<LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('[', '](https://example.com)', 'link text')} />
+                  <ToolbarIconButton preserveSelection label="Image" icon={<ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('![', '](https://example.com/image.png)', 'alt text')} />
+                  <ToolbarIconButton preserveSelection label="Horizontal rule" shortcut="---" icon={<Minus className="w-3.5 h-3.5" aria-hidden="true" />} onClick={() => insertFormatting('\n---\n')} />
+                </>
+              ),
+            },
+            {
+              id: 'template',
+              label: 'Template',
+              priority: 30,
+              minWidth: 235,
+              content: (
+                <>
+                  <GlideSelect
+                    value={selectedTemplateName}
+                    ariaLabel="Markdown starter template"
+                    onChange={(tName) => {
+                      if (!tName) return;
+                      setSelectedTemplateName(tName);
+                      const found = TEMPLATES.find(t => t.name === tName);
+                      if (found) {
+                        setDocumentTitle(`${tName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`);
+                        commitMarkdown(found.content);
+                      }
+                    }}
+                    options={TEMPLATES.map(t => ({ value: t.name, label: t.name }))}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    className="font-mono text-xs"
+                  />
+                  <ToolbarIconButton
+                    label="Clear Markdown"
+                    icon={<Eraser className="w-3.5 h-3.5" aria-hidden="true" />}
+                    danger
+                    onClick={() => commitMarkdown('')}
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
       ),
     },
     {
       id: 'view',
       label: 'Document & View',
       content: (
-        <ToolbarRow ariaLabel="Document and view controls">
-          <ToolbarGroup label="Editor">
-            <ToolbarButton
-              active={showLineNumbers}
-              tooltip="Show or hide gutter line numbers"
-              icon={<Hash className="w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => setShowLineNumbers(prev => !prev)}
-            >
-              <span>Line Numbers</span>
-            </ToolbarButton>
-            <ToolbarButton
-              active={syncScrollEnabled}
-              tooltip="Lock scrolling between editor and PDF preview"
-              icon={<Columns2 className="w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => setSyncScrollEnabled(prev => !prev)}
-            >
-              <span>Sync Scroll</span>
-            </ToolbarButton>
-            <ToolbarButton
-              active={wordWrapEnabled}
-              tooltip="Wrap long lines cleanly inside editor pane"
-              icon={<WrapText className="w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => setWordWrapEnabled(prev => !prev)}
-            >
-              <span>Word Wrap</span>
-            </ToolbarButton>
-            {viewMode === 'split' && (
-              <ToolbarButton
-                active={swapPanes}
-                tooltip="Swap write and preview pane sides"
-                icon={<ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />}
-                onClick={() => setSwapPanes(prev => !prev)}
-              >
-                <span>Swap Panes</span>
-              </ToolbarButton>
-            )}
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="File">
-            <ToolbarButton
-              tooltip="Import an existing Markdown file"
-              icon={<Upload className="w-3.5 h-3.5" aria-hidden="true" />}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <span>Open .MD</span>
-            </ToolbarButton>
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Zoom">
-            <ToolbarDropdown
-              label={`${previewZoom}%`}
-              ariaLabel="Preview zoom level"
-              icon={<ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />}
-              items={[75, 100, 125, 150, 200].map(pct => ({
-                id: `zoom-${pct}`,
-                label: `${pct}%`,
-                active: previewZoom === pct,
-                onSelect: () => setPreviewZoom(pct),
-              }))}
-            />
-          </ToolbarGroup>
-
-          <ToolbarSeparator />
-
-          <ToolbarGroup label="Help">
-            <ToolbarPopover
-              title="Keyboard Shortcuts"
-              triggerLabel="Shortcuts"
-              triggerAriaLabel="Markdown keyboard shortcuts"
-              triggerTooltip="View Markdown editor keyboard shortcuts"
-              triggerIcon={<Keyboard className="w-3.5 h-3.5" aria-hidden="true" />}
-              width={320}
-            >
-              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 font-mono text-[11px] items-center">
-                <span className="text-zinc-200"><kbd className="ctb-kbd">###</kbd> <kbd className="ctb-kbd">Tab</kbd></span><span className="text-zinc-400">Expand heading</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+Space</kbd></span><span className="text-zinc-400">Helper menu</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Alt+↑/↓</kbd></span><span className="text-zinc-400">Move line</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Alt+Shift+↑/↓</kbd></span><span className="text-zinc-400">Duplicate line</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+Shift+K</kbd></span><span className="text-zinc-400">Delete line</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+/</kbd></span><span className="text-zinc-400">Toggle comment</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+B/I/U/K</kbd></span><span className="text-zinc-400">Format / link</span>
-                <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+F/H/D</kbd></span><span className="text-zinc-400">Find &amp; select</span>
-              </div>
-            </ToolbarPopover>
-          </ToolbarGroup>
-        </ToolbarRow>
+        <AdaptiveToolbarRow
+          ariaLabel="Document and view controls"
+          overflowTitle="More view options"
+          sections={[
+            {
+              id: 'editor',
+              label: 'Editor',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 360,
+              content: (
+                <>
+                  <ToolbarButton
+                    active={showLineNumbers}
+                    tooltip="Show or hide gutter line numbers"
+                    icon={<Hash className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => setShowLineNumbers(prev => !prev)}
+                  >
+                    <span>Line Numbers</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    active={syncScrollEnabled}
+                    tooltip="Lock scrolling between editor and PDF preview"
+                    icon={<Columns2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => setSyncScrollEnabled(prev => !prev)}
+                  >
+                    <span>Sync Scroll</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    active={wordWrapEnabled}
+                    tooltip="Wrap long lines cleanly inside editor pane"
+                    icon={<WrapText className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => setWordWrapEnabled(prev => !prev)}
+                  >
+                    <span>Word Wrap</span>
+                  </ToolbarButton>
+                  {viewMode === 'split' && (
+                    <ToolbarButton
+                      active={swapPanes}
+                      tooltip="Swap write and preview pane sides"
+                      icon={<ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />}
+                      onClick={() => setSwapPanes(prev => !prev)}
+                    >
+                      <span>Swap Panes</span>
+                    </ToolbarButton>
+                  )}
+                </>
+              ),
+            },
+            {
+              id: 'file',
+              label: 'File',
+              priority: 75,
+              minWidth: 130,
+              content: (
+                <ToolbarButton
+                  tooltip="Import an existing Markdown file"
+                  icon={<Upload className="w-3.5 h-3.5" aria-hidden="true" />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <span>Open .MD</span>
+                </ToolbarButton>
+              ),
+            },
+            {
+              id: 'zoom',
+              label: 'Zoom',
+              priority: 60,
+              minWidth: 120,
+              content: (
+                <ToolbarDropdown
+                  label={`${previewZoom}%`}
+                  ariaLabel="Preview zoom level"
+                  icon={<ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />}
+                  items={[75, 100, 125, 150, 200].map(pct => ({
+                    id: `zoom-${pct}`,
+                    label: `${pct}%`,
+                    active: previewZoom === pct,
+                    onSelect: () => setPreviewZoom(pct),
+                  }))}
+                />
+              ),
+            },
+            {
+              id: 'help',
+              label: 'Help',
+              priority: 30,
+              minWidth: 145,
+              content: (
+                <ToolbarPopover
+                  title="Keyboard Shortcuts"
+                  triggerLabel="Shortcuts"
+                  triggerAriaLabel="Markdown keyboard shortcuts"
+                  triggerTooltip="View Markdown editor keyboard shortcuts"
+                  triggerIcon={<Keyboard className="w-3.5 h-3.5" aria-hidden="true" />}
+                  width={320}
+                >
+                  <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 font-mono text-[11px] items-center">
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">###</kbd> <kbd className="ctb-kbd">Tab</kbd></span><span className="text-zinc-400">Expand heading</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+Space</kbd></span><span className="text-zinc-400">Helper menu</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Alt+↑/↓</kbd></span><span className="text-zinc-400">Move line</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Alt+Shift+↑/↓</kbd></span><span className="text-zinc-400">Duplicate line</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+Shift+K</kbd></span><span className="text-zinc-400">Delete line</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+/</kbd></span><span className="text-zinc-400">Toggle comment</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+B/I/U/K</kbd></span><span className="text-zinc-400">Format / link</span>
+                    <span className="text-zinc-200"><kbd className="ctb-kbd">Ctrl+F/H/D</kbd></span><span className="text-zinc-400">Find &amp; select</span>
+                  </div>
+                </ToolbarPopover>
+              ),
+            },
+          ]}
+        />
       ),
     },
   ];

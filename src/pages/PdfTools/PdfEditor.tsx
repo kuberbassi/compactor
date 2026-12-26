@@ -54,16 +54,17 @@ import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Workspace/WorkspaceShell';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
 import {
+  AdaptiveToolbarRow,
   ToolbarButton,
   ToolbarColorPicker,
   ToolbarDropdown,
-  ToolbarGroup,
   ToolbarIconButton,
   ToolbarNumberInput,
   ToolbarPopover,
   ToolbarRow,
   ToolbarSeparator,
   ToolbarSliderPopover,
+  type AdaptiveToolbarSection,
 } from '../../components/toolbar';
 import GlideSelect from '../../components/GlideSelect';
 import { WarmTooltip, WarmTooltipGroup } from '../../components/WarmTooltip';
@@ -1609,181 +1610,236 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       id: 'edit',
       label: 'Edit & Format',
       content: (
-        <WarmTooltipGroup delay={200} warmWindow={400}>
-          <ToolbarRow ariaLabel="Edit and format controls">
-            <ToolbarGroup label="Mode">
-              <ToolbarIconButton
-                icon={<MousePointer />}
-                label="Select"
-                tooltip="Select, drag, resize & edit annotations"
-                active={activeTool === 'select'}
-                onClick={() => setActiveTool('select')}
-              />
-              <ToolbarIconButton
-                icon={<MousePointerClick />}
-                label="Copy Text"
-                tooltip="Drag over PDF text to highlight and copy directly"
-                active={activeTool === 'copy-text'}
-                onClick={() => setActiveTool('copy-text')}
-              />
-              {activeTool === 'copy-text' && selectedPdfText && (
-                <ToolbarButton
-                  icon={copiedNotice ? <Check /> : <Copy />}
-                  active={copiedNotice}
-                  preserveSelection
-                  onClick={copySelectedPdfText}
-                >
-                  {copiedNotice ? 'Copied' : 'Copy'}
-                </ToolbarButton>
-              )}
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup label="Insert">
-              <ToolbarIconButton
-                icon={<Type />}
-                label="Add text"
-                tooltip="Click to place text box (double-click to insert immediately)"
-                active={activeTool === 'text'}
-                onClick={() => setActiveTool('text')}
-                onDoubleClick={insertTextboxNow}
-              />
-              <ToolbarIconButton
-                icon={<ImagePlus />}
-                label="Insert image"
-                tooltip="Place an image anywhere on this page"
-                onClick={() => imageUploadRef.current?.click()}
-              />
-              <ToolbarIconButton
-                icon={<Highlighter />}
-                label="Highlight tool"
-                tooltip="Draw highlight strip"
-                active={activeTool === 'highlight'}
-                onClick={() => setActiveTool('highlight')}
-              />
-              <ToolbarDropdown
-                ariaLabel="Shapes menu"
-                tooltip="Insert vector shape (Rectangle, Circle, Line, Arrow)"
-                icon={<Shapes />}
-                iconOnly
-                active={isShapeToolActive}
-                items={[
-                  {
-                    id: 'rectangle',
-                    label: 'Rectangle',
-                    icon: <Square />,
-                    active: activeTool === 'rectangle',
-                    onSelect: () => setActiveTool('rectangle'),
-                  },
-                  {
-                    id: 'circle',
-                    label: 'Ellipse / Circle',
-                    icon: <Circle />,
-                    active: activeTool === 'circle',
-                    onSelect: () => setActiveTool('circle'),
-                  },
-                  {
-                    id: 'line',
-                    label: 'Line',
-                    icon: <Minus />,
-                    active: activeTool === 'line',
-                    onSelect: () => setActiveTool('line'),
-                  },
-                  {
-                    id: 'arrow',
-                    label: 'Arrow',
-                    icon: <ArrowRight />,
-                    active: activeTool === 'arrow',
-                    onSelect: () => setActiveTool('arrow'),
-                  },
-                ]}
-              />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup label="Sign">
-              <GlideSelect
-                placeholder="Stamp"
-                ariaLabel="Stamp preset"
-                options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
-                onChange={val => {
-                  const found = STAMP_PRESETS.find(item => item.label === val);
-                  if (found) addStampToTargets(found);
-                }}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                menuWidth={172}
-                className="font-mono text-xs"
-              />
-              <ToolbarButton
-                ref={signatureTriggerRef}
-                icon={<Signature />}
-                dropdown
-                active={signatureMenuOpen}
-                tooltip="Configure & place digital signature"
-                aria-haspopup="dialog"
-                aria-expanded={signatureMenuOpen}
-                aria-label="Signature"
-                onClick={() => setSignatureMenuOpen(prev => !prev)}
-              >
-                <span>Signature</span>
-              </ToolbarButton>
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            {/* Contextual formatting — shows exact relevant controls inline, secondary controls in popovers */}
-            {isTextContext ? (
-              <ToolbarGroup label="Text">
-                {fontAndStyleControls}
-                {paragraphPopover}
-                {objectStylePopover}
-              </ToolbarGroup>
-            ) : isShapeContext ? (
-              <ToolbarGroup label="Shape">
-                <ToolbarColorPicker
-                  label="Stroke"
-                  value={effectiveStroke}
-                  allowTransparent
-                  ariaLabel="Stroke color"
-                  onChange={color => applyPropertyChange({ strokeColor: color })}
-                />
-                <ToolbarNumberInput
-                  label="Width"
-                  suffix="px"
-                  value={effectiveStrokeW}
-                  min={0}
-                  max={20}
-                  step={1}
-                  tooltip="Stroke thickness in pixels"
-                  onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
-                  className="w-24"
-                />
-                <ToolbarColorPicker
-                  label="Fill"
-                  value={effectiveFill}
-                  allowTransparent
-                  ariaLabel="Fill color"
-                  onChange={color => applyPropertyChange({ fillColor: color })}
-                />
-                <ToolbarSliderPopover
-                  label="Opacity"
-                  valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
-                  title="Object Opacity"
-                  value={Math.round(effectiveOpacity * 100)}
-                  min={10}
-                  max={100}
-                  step={5}
-                  suffix="%"
-                  onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
-                />
-                <ToolbarPopover title="Geometry" triggerLabel="More" triggerIcon={<SlidersHorizontal />} triggerAriaLabel="Shape geometry" width={236}>
+        <AdaptiveToolbarRow
+          ariaLabel="Edit and format controls"
+          overflowTitle="More editing tools"
+          sections={[
+            {
+              id: 'mode',
+              label: 'Mode',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 110,
+              content: (
+                <>
+                  <ToolbarIconButton
+                    icon={<MousePointer />}
+                    label="Select"
+                    tooltip="Select, drag, resize & edit annotations"
+                    active={activeTool === 'select'}
+                    onClick={() => setActiveTool('select')}
+                  />
+                  <ToolbarIconButton
+                    icon={<MousePointerClick />}
+                    label="Copy Text"
+                    tooltip="Drag over PDF text to highlight and copy directly"
+                    active={activeTool === 'copy-text'}
+                    onClick={() => setActiveTool('copy-text')}
+                  />
+                  {activeTool === 'copy-text' && selectedPdfText && (
+                    <ToolbarButton
+                      icon={copiedNotice ? <Check /> : <Copy />}
+                      active={copiedNotice}
+                      preserveSelection
+                      onClick={copySelectedPdfText}
+                    >
+                      {copiedNotice ? 'Copied' : 'Copy'}
+                    </ToolbarButton>
+                  )}
+                </>
+              ),
+            },
+            {
+              id: 'insert',
+              label: 'Insert',
+              priority: 90,
+              minWidth: 195,
+              content: (
+                <>
+                  <ToolbarIconButton
+                    icon={<Type />}
+                    label="Add text"
+                    tooltip="Click to place text box (double-click to insert immediately)"
+                    active={activeTool === 'text'}
+                    onClick={() => setActiveTool('text')}
+                    onDoubleClick={insertTextboxNow}
+                  />
+                  <ToolbarIconButton
+                    icon={<ImagePlus />}
+                    label="Insert image"
+                    tooltip="Place an image anywhere on this page"
+                    onClick={() => imageUploadRef.current?.click()}
+                  />
+                  <ToolbarIconButton
+                    icon={<Highlighter />}
+                    label="Highlight tool"
+                    tooltip="Draw highlight strip"
+                    active={activeTool === 'highlight'}
+                    onClick={() => setActiveTool('highlight')}
+                  />
+                  <ToolbarDropdown
+                    ariaLabel="Shapes menu"
+                    tooltip="Insert vector shape (Rectangle, Circle, Line, Arrow)"
+                    icon={<Shapes />}
+                    iconOnly
+                    active={isShapeToolActive}
+                    items={[
+                      {
+                        id: 'rectangle',
+                        label: 'Rectangle',
+                        icon: <Square />,
+                        active: activeTool === 'rectangle',
+                        onSelect: () => setActiveTool('rectangle'),
+                      },
+                      {
+                        id: 'circle',
+                        label: 'Ellipse / Circle',
+                        icon: <Circle />,
+                        active: activeTool === 'circle',
+                        onSelect: () => setActiveTool('circle'),
+                      },
+                      {
+                        id: 'line',
+                        label: 'Line',
+                        icon: <Minus />,
+                        active: activeTool === 'line',
+                        onSelect: () => setActiveTool('line'),
+                      },
+                      {
+                        id: 'arrow',
+                        label: 'Arrow',
+                        icon: <ArrowRight />,
+                        active: activeTool === 'arrow',
+                        onSelect: () => setActiveTool('arrow'),
+                      },
+                    ]}
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'sign',
+              label: 'Sign',
+              priority: 80,
+              minWidth: 225,
+              content: (
+                <>
+                  <GlideSelect
+                    placeholder="Stamp"
+                    ariaLabel="Stamp preset"
+                    options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
+                    onChange={val => {
+                      const found = STAMP_PRESETS.find(item => item.label === val);
+                      if (found) addStampToTargets(found);
+                    }}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={172}
+                    className="font-mono text-xs"
+                  />
+                  <ToolbarButton
+                    ref={signatureTriggerRef}
+                    icon={<Signature />}
+                    dropdown
+                    active={signatureMenuOpen}
+                    tooltip="Configure & place digital signature"
+                    aria-haspopup="dialog"
+                    aria-expanded={signatureMenuOpen}
+                    aria-label="Signature"
+                    onClick={() => setSignatureMenuOpen(prev => !prev)}
+                  >
+                    <span>Signature</span>
+                  </ToolbarButton>
+                </>
+              ),
+            },
+            {
+              id: 'context-format',
+              label: isTextContext ? 'Text' : isShapeContext ? 'Shape' : isMediaContext ? 'Object' : 'Format',
+              priority: 70,
+              minWidth: isTextContext ? 430 : isShapeContext ? 390 : 250,
+              content: isTextContext ? (
+                <>
+                  {fontAndStyleControls}
+                  {paragraphPopover}
+                  {objectStylePopover}
+                </>
+              ) : isShapeContext ? (
+                <>
+                  <ToolbarColorPicker
+                    label="Stroke"
+                    value={effectiveStroke}
+                    allowTransparent
+                    ariaLabel="Stroke color"
+                    onChange={color => applyPropertyChange({ strokeColor: color })}
+                  />
+                  <ToolbarNumberInput
+                    label="Width"
+                    suffix="px"
+                    value={effectiveStrokeW}
+                    min={0}
+                    max={20}
+                    step={1}
+                    tooltip="Stroke thickness in pixels"
+                    onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
+                    className="w-24"
+                  />
+                  <ToolbarColorPicker
+                    label="Fill"
+                    value={effectiveFill}
+                    allowTransparent
+                    ariaLabel="Fill color"
+                    onChange={color => applyPropertyChange({ fillColor: color })}
+                  />
+                  <ToolbarSliderPopover
+                    label="Opacity"
+                    valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
+                    title="Object Opacity"
+                    value={Math.round(effectiveOpacity * 100)}
+                    min={10}
+                    max={100}
+                    step={5}
+                    suffix="%"
+                    onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                  />
+                  <ToolbarPopover title="Geometry" triggerLabel="More" triggerIcon={<SlidersHorizontal />} triggerAriaLabel="Shape geometry" width={236}>
+                    <ToolbarNumberInput
+                      label="Angle"
+                      suffix="°"
+                      value={effectiveRotation}
+                      min={0}
+                      max={359}
+                      step={5}
+                      onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                    />
+                    <ToolbarNumberInput
+                      label="Radius"
+                      suffix="px"
+                      value={effectiveRadius}
+                      min={0}
+                      max={40}
+                      step={2}
+                      onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
+                    />
+                  </ToolbarPopover>
+                </>
+              ) : isMediaContext ? (
+                <>
+                  <ToolbarSliderPopover
+                    label="Opacity"
+                    valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
+                    title="Object Opacity"
+                    value={Math.round(effectiveOpacity * 100)}
+                    min={10}
+                    max={100}
+                    step={5}
+                    suffix="%"
+                    onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                  />
                   <ToolbarNumberInput
                     label="Angle"
                     suffix="°"
@@ -1792,63 +1848,35 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                     max={359}
                     step={5}
                     onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                    className="w-24"
                   />
-                  <ToolbarNumberInput
-                    label="Radius"
-                    suffix="px"
-                    value={effectiveRadius}
-                    min={0}
-                    max={40}
-                    step={2}
-                    onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
-                  />
-                </ToolbarPopover>
-              </ToolbarGroup>
-            ) : isMediaContext ? (
-              <ToolbarGroup label="Object">
-                <ToolbarSliderPopover
-                  label="Opacity"
-                  valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
-                  title="Object Opacity"
-                  value={Math.round(effectiveOpacity * 100)}
-                  min={10}
-                  max={100}
-                  step={5}
-                  suffix="%"
-                  onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
-                />
-                <ToolbarNumberInput
-                  label="Angle"
-                  suffix="°"
-                  value={effectiveRotation}
-                  min={0}
-                  max={359}
-                  step={5}
-                  onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
-                  className="w-24"
-                />
-              </ToolbarGroup>
-            ) : (
-              <ToolbarGroup label="Format">
-                <ToolbarPopover
-                  title="Text Style"
-                  triggerLabel="Text"
-                  triggerIcon={<Type />}
-                  triggerAriaLabel="Text formatting"
-                  triggerTooltip="Default font, size, color & emphasis"
-                  width={316}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    {fontAndStyleControls}
-                  </div>
-                </ToolbarPopover>
-                {paragraphPopover}
-                {objectStylePopover}
-              </ToolbarGroup>
-            )}
-
-            <ToolbarGroup alignEnd>
-              {selectedSummary ? (
+                </>
+              ) : (
+                <>
+                  <ToolbarPopover
+                    title="Text Style"
+                    triggerLabel="Text"
+                    triggerIcon={<Type />}
+                    triggerAriaLabel="Text formatting"
+                    triggerTooltip="Default font, size, color & emphasis"
+                    width={316}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {fontAndStyleControls}
+                    </div>
+                  </ToolbarPopover>
+                  {paragraphPopover}
+                  {objectStylePopover}
+                </>
+              ),
+            },
+            {
+              id: 'status-action',
+              priority: 95,
+              overflowEligible: false,
+              alignEnd: true,
+              minWidth: 52,
+              content: selectedSummary ? (
                 <WarmTooltip content="Hold to delete selected element" shortcut="Del" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                   <div>
                     <HoldButton
@@ -1873,256 +1901,291 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                 </WarmTooltip>
               ) : (
                 <span className="ctb-context-badge">
-                  {isTextContext ? 'Text' : isShapeContext ? 'Shape' : 'Default'}
+                  {isTextContext ? 'Text' : isShapeContext ? 'Shape' : isMediaContext ? 'Object' : 'Default'}
                 </span>
-              )}
-            </ToolbarGroup>
-          </ToolbarRow>
-        </WarmTooltipGroup>
+              ),
+            } satisfies AdaptiveToolbarSection,
+          ]}
+        />
       ),
     },
     {
       id: 'redact',
       label: 'Redact',
       content: (
-        <WarmTooltipGroup delay={200} warmWindow={400}>
-          <ToolbarRow ariaLabel="Redaction controls">
-            <ToolbarGroup label="Redact Box">
-              <ToolbarColorPicker
-                label="Redact Box"
-                value={redactStyle === 'whiteout' ? '#ffffff' : redactColor}
-                ariaLabel="Redact box color"
-                onChange={color => {
-                  setRedactColor(color);
-                  setRedactStyle(prev => {
-                    if (prev === 'custom-text') return 'custom-text';
-                    return color.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout';
-                  });
-                  setActiveTool('redact');
-                }}
-              />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup>
-              <ToolbarButton
-                icon={<Shield />}
-                active={redactStyle === 'custom-text' && activeTool === 'redact'}
-                tooltip="Stamp custom text inside the redaction bar"
-                onClick={() => {
-                  setRedactStyle(prev =>
-                    prev === 'custom-text'
-                      ? (redactColor.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout')
-                      : 'custom-text',
-                  );
-                  setActiveTool('redact');
-                }}
-              >
-                <span>Labeled</span>
-              </ToolbarButton>
-              <input
-                type="text"
-                value={redactText}
-                onChange={e => {
-                  setRedactText(e.target.value);
-                  if (redactStyle !== 'custom-text') setRedactStyle('custom-text');
-                  setActiveTool('redact');
-                }}
-                maxLength={32}
-                placeholder="[REDACTED]"
-                className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-36 focus:outline-none focus:border-zinc-400"
-                aria-label="Redaction label"
-              />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
-              Drag across document content to permanently burn redaction boxes on export.
-            </span>
-          </ToolbarRow>
-        </WarmTooltipGroup>
+        <AdaptiveToolbarRow
+          ariaLabel="Redaction controls"
+          overflowTitle="More redaction options"
+          sections={[
+            {
+              id: 'redact-box',
+              label: 'Redact Box',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 165,
+              content: (
+                <ToolbarColorPicker
+                  label="Redact Box"
+                  value={redactStyle === 'whiteout' ? '#ffffff' : redactColor}
+                  ariaLabel="Redact box color"
+                  onChange={color => {
+                    setRedactColor(color);
+                    setRedactStyle(prev => {
+                      if (prev === 'custom-text') return 'custom-text';
+                      return color.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout';
+                    });
+                    setActiveTool('redact');
+                  }}
+                />
+              ),
+            },
+            {
+              id: 'redact-label',
+              priority: 90,
+              overflowEligible: false,
+              minWidth: 245,
+              content: (
+                <>
+                  <ToolbarButton
+                    icon={<Shield />}
+                    active={redactStyle === 'custom-text' && activeTool === 'redact'}
+                    tooltip="Stamp custom text inside the redaction bar"
+                    onClick={() => {
+                      setRedactStyle(prev =>
+                        prev === 'custom-text'
+                          ? (redactColor.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout')
+                          : 'custom-text',
+                      );
+                      setActiveTool('redact');
+                    }}
+                  >
+                    <span>Labeled</span>
+                  </ToolbarButton>
+                  <input
+                    type="text"
+                    value={redactText}
+                    onChange={e => {
+                      setRedactText(e.target.value);
+                      if (redactStyle !== 'custom-text') setRedactStyle('custom-text');
+                      setActiveTool('redact');
+                    }}
+                    maxLength={32}
+                    placeholder="[REDACTED]"
+                    className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-36 focus:outline-none focus:border-zinc-400"
+                    aria-label="Redaction label"
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'redact-note',
+              priority: 20,
+              minWidth: 360,
+              content: (
+                <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                  Drag across document content to permanently burn redaction boxes on export.
+                </span>
+              ),
+            },
+          ]}
+        />
       ),
     },
     {
       id: 'watermark',
       label: 'Watermark',
       content: (
-        <WarmTooltipGroup delay={200} warmWindow={400}>
-          <ToolbarRow ariaLabel="Watermark controls">
-            <ToolbarGroup label="Apply">
-              <ToolbarButton
-                active={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
-                tooltip="Toggle large diagonal watermark across target pages"
-                onClick={toggleWatermark}
-              >
-                <span>Center Watermark</span>
-              </ToolbarButton>
-              <ToolbarButton
-                active={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
-                tooltip="Toggle repeating tiled security watermark"
-                onClick={togglePatternWatermark}
-              >
-                <span>Tiled Pattern</span>
-              </ToolbarButton>
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup label="Text">
-              <input
-                type="text"
-                value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
-                maxLength={48}
-                onChange={e => {
-                  setWatermarkText(e.target.value);
-                  setPatternWatermarkText(e.target.value);
-                }}
-                aria-label="Watermark text"
-                className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-48 focus:outline-none focus:border-zinc-400"
-              />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
-            <ToolbarGroup label="Style">
-              <ToolbarPopover
-                title="Watermark Style"
-                triggerLabel="Style"
-                triggerIcon={<SlidersHorizontal />}
-                triggerAriaLabel="Watermark style"
-                triggerTooltip="Color, opacity, angle, size & tile density"
-                width={268}
-              >
-                <div className="ctb-popover-row">
-                  <span className="ctb-popover-row__label">Color</span>
-                  <ToolbarColorPicker
-                    label="Watermark"
-                    value={watermarkColor}
-                    ariaLabel="Watermark color"
-                    onChange={c => {
-                      setWatermarkColor(c);
-                      setPatternWatermarkColor(c);
+        <AdaptiveToolbarRow
+          ariaLabel="Watermark controls"
+          overflowTitle="More watermark options"
+          sections={[
+            {
+              id: 'wm-apply',
+              label: 'Apply',
+              priority: 100,
+              overflowEligible: false,
+              minWidth: 260,
+              content: (
+                <>
+                  <ToolbarButton
+                    active={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
+                    tooltip="Toggle large diagonal watermark across target pages"
+                    onClick={toggleWatermark}
+                  >
+                    <span>Center Watermark</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    active={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
+                    tooltip="Toggle repeating tiled security watermark"
+                    onClick={togglePatternWatermark}
+                  >
+                    <span>Tiled Pattern</span>
+                  </ToolbarButton>
+                </>
+              ),
+            },
+            {
+              id: 'wm-text',
+              label: 'Text',
+              priority: 85,
+              minWidth: 225,
+              content: (
+                <input
+                  type="text"
+                  value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
+                  maxLength={48}
+                  onChange={e => {
+                    setWatermarkText(e.target.value);
+                    setPatternWatermarkText(e.target.value);
+                  }}
+                  aria-label="Watermark text"
+                  className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-48 focus:outline-none focus:border-zinc-400"
+                />
+              ),
+            },
+            {
+              id: 'wm-style',
+              label: 'Style',
+              priority: 70,
+              minWidth: 120,
+              content: (
+                <ToolbarPopover
+                  title="Watermark Style"
+                  triggerLabel="Style"
+                  triggerIcon={<SlidersHorizontal />}
+                  triggerAriaLabel="Watermark style"
+                  triggerTooltip="Color, opacity, angle, size & tile density"
+                  width={268}
+                >
+                  <div className="ctb-popover-row">
+                    <span className="ctb-popover-row__label">Color</span>
+                    <ToolbarColorPicker
+                      label="Watermark"
+                      value={watermarkColor}
+                      ariaLabel="Watermark color"
+                      onChange={c => {
+                        setWatermarkColor(c);
+                        setPatternWatermarkColor(c);
+                      }}
+                    />
+                  </div>
+                  <ToolbarNumberInput
+                    label="Opacity"
+                    suffix="%"
+                    value={watermarkOpacity}
+                    min={5}
+                    max={60}
+                    step={1}
+                    onChange={v => {
+                      const rounded = Math.round(v);
+                      setWatermarkOpacity(rounded);
+                      setPatternWatermarkOpacity(rounded);
                     }}
                   />
-                </div>
-                <ToolbarNumberInput
-                  label="Opacity"
-                  suffix="%"
-                  value={watermarkOpacity}
-                  min={5}
-                  max={60}
-                  step={1}
-                  onChange={v => {
-                    const rounded = Math.round(v);
-                    setWatermarkOpacity(rounded);
-                    setPatternWatermarkOpacity(rounded);
-                  }}
-                />
-                <ToolbarNumberInput
-                  label="Angle"
-                  suffix="°"
-                  value={watermarkRotation}
-                  min={-180}
-                  max={180}
-                  step={5}
-                  onChange={v => {
-                    const rounded = Math.round(v);
-                    setWatermarkRotation(rounded);
-                    setPatternWatermarkRotation(rounded);
-                  }}
-                />
-                <ToolbarNumberInput
-                  label="Size"
-                  suffix="pt"
-                  value={watermarkFontSize}
-                  min={12}
-                  max={144}
-                  step={2}
-                  onChange={v => setWatermarkFontSize(Math.round(v))}
-                />
-                <ToolbarNumberInput
-                  label="Tiles"
-                  suffix="x"
-                  value={watermarkDensity}
-                  min={2}
-                  max={6}
-                  step={1}
-                  onChange={v => {
-                    setWatermarkDensity(Math.round(v));
-                    setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
-                  }}
-                />
-              </ToolbarPopover>
-            </ToolbarGroup>
-          </ToolbarRow>
-        </WarmTooltipGroup>
+                  <ToolbarNumberInput
+                    label="Angle"
+                    suffix="°"
+                    value={watermarkRotation}
+                    min={-180}
+                    max={180}
+                    step={5}
+                    onChange={v => {
+                      const rounded = Math.round(v);
+                      setWatermarkRotation(rounded);
+                      setPatternWatermarkRotation(rounded);
+                    }}
+                  />
+                  <ToolbarNumberInput
+                    label="Size"
+                    suffix="pt"
+                    value={watermarkFontSize}
+                    min={12}
+                    max={144}
+                    step={2}
+                    onChange={v => setWatermarkFontSize(Math.round(v))}
+                  />
+                  <ToolbarNumberInput
+                    label="Tiles"
+                    suffix="x"
+                    value={watermarkDensity}
+                    min={2}
+                    max={6}
+                    step={1}
+                    onChange={v => {
+                      setWatermarkDensity(Math.round(v));
+                      setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
+                    }}
+                  />
+                </ToolbarPopover>
+              ),
+            },
+          ]}
+        />
       ),
     },
     {
       id: 'view',
       label: 'View',
       content: (
-        <WarmTooltipGroup delay={200} warmWindow={400}>
-          <ToolbarRow ariaLabel="View controls">
-            <ToolbarGroup label="Zoom">
-              <GlideSelect
-                value={String(zoom)}
-                ariaLabel="Zoom level"
-                options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
-                  value: String(preset),
-                  label: `${preset}%`,
-                }))}
-                onChange={v => {
-                  const n = Number(v);
-                  if (Number.isFinite(n) && n > 0) setZoom(n);
-                }}
-                surfaceColor="#151615"
-                highlightColor="#242624"
-                accentColor="#ececed"
-                textColor="#ececed"
-                size="sm"
-                radius={0}
-                menuWidth={128}
-                className="font-mono text-xs"
-              />
-            </ToolbarGroup>
+        <ToolbarRow ariaLabel="View controls">
+          <div className="ctb-group" role="group" aria-label="Zoom">
+            <span className="ctb-group__label">Zoom</span>
+            <GlideSelect
+              value={String(zoom)}
+              ariaLabel="Zoom level"
+              options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
+                value: String(preset),
+                label: `${preset}%`,
+              }))}
+              onChange={v => {
+                const n = Number(v);
+                if (Number.isFinite(n) && n > 0) setZoom(n);
+              }}
+              surfaceColor="#151615"
+              highlightColor="#242624"
+              accentColor="#ececed"
+              textColor="#ececed"
+              size="sm"
+              radius={0}
+              menuWidth={128}
+              className="font-mono text-xs"
+            />
+          </div>
 
-            <ToolbarSeparator />
+          <ToolbarSeparator />
 
-            <ToolbarGroup label="Shortcuts">
-              <ToolbarPopover
-                title="Keyboard Shortcuts"
-                triggerLabel="Shortcuts"
-                triggerIcon={<Keyboard />}
-                triggerAriaLabel="Keyboard shortcuts"
-                triggerTooltip="View canvas navigation & editing shortcuts"
-                width={310}
-              >
-                <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px]">
-                  {[
-                    ['Space + Drag', 'Pan canvas'],
-                    ['Ctrl + Scroll', 'Zoom canvas'],
-                    ['Shift + Drag', 'Constrain proportions'],
-                    ['Dbl-Click', 'Edit text box'],
-                    ['Ctrl+D', 'Duplicate selected'],
-                    ['Esc', 'Deselect / close popover'],
-                    ['Ctrl+Z/Y', 'Undo / Redo'],
-                    ['Del', 'Delete selected'],
-                  ].map(([keys, desc]) => (
-                    <div key={keys} className="ctb-popover-row">
-                      <kbd className="px-1.5 py-0.5 bg-[#121312] border border-[var(--hw-border)] text-zinc-200 text-[10px]">
-                        {keys}
-                      </kbd>
-                      <span className="text-zinc-400">{desc}</span>
-                    </div>
-                  ))}
-                </div>
-              </ToolbarPopover>
-            </ToolbarGroup>
-          </ToolbarRow>
-        </WarmTooltipGroup>
+          <div className="ctb-group" role="group" aria-label="Shortcuts">
+            <span className="ctb-group__label">Shortcuts</span>
+            <ToolbarPopover
+              title="Keyboard Shortcuts"
+              triggerLabel="Shortcuts"
+              triggerIcon={<Keyboard />}
+              triggerAriaLabel="Keyboard shortcuts"
+              triggerTooltip="View canvas navigation & editing shortcuts"
+              width={310}
+            >
+              <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px]">
+                {[
+                  ['Space + Drag', 'Pan canvas'],
+                  ['Ctrl + Scroll', 'Zoom canvas'],
+                  ['Shift + Drag', 'Constrain proportions'],
+                  ['Dbl-Click', 'Edit text box'],
+                  ['Ctrl+D', 'Duplicate selected'],
+                  ['Esc', 'Deselect / close popover'],
+                  ['Ctrl+Z/Y', 'Undo / Redo'],
+                  ['Del', 'Delete selected'],
+                ].map(([keys, desc]) => (
+                  <div key={keys} className="ctb-popover-row">
+                    <kbd className="px-1.5 py-0.5 bg-[#121312] border border-[var(--hw-border)] text-zinc-200 text-[10px]">
+                      {keys}
+                    </kbd>
+                    <span className="text-zinc-400">{desc}</span>
+                  </div>
+                ))}
+              </div>
+            </ToolbarPopover>
+          </div>
+        </ToolbarRow>
       ),
     },
   ];
