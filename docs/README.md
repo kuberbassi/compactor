@@ -14,6 +14,7 @@ Project documentation that is useful to contributors and maintainers lives here 
 ## Development & Operations
 - [Build and Test](development/BUILD_AND_TEST.md) — Exact commands across Web, Rust, WASM, Desktop, and Android.
 - [Release Process](development/RELEASE_PROCESS.md) — Version/license parity, CI separation, signing, and verification gates.
+- [Release Integration Guide](development/RELEASE_INTEGRATION_GUIDE.md) — Blueprint for automated SemVer, unified release CI, silent updater, and Android signing rollout.
 - [Agent Skills](development/AGENT_SKILLS.md) — `.agents/skills/` catalog and import policy.
 - [Maintenance](maintenance.md) — routine dependency, test, build, and release checks.
 - [Production readiness](production-readiness.md) — release evidence, limitations, and remaining risks.
