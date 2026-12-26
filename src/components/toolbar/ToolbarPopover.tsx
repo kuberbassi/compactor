@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
 import ScrubField from '../ScrubField';
+import ElasticSlider from '../ElasticSlider';
 import { isInsideToolbarPortal, isTopmostToolbarPortal } from './portalUtils';
 import { ToolbarButton } from './ToolbarPrimitives';
 
@@ -215,19 +216,27 @@ export const ToolbarSliderPopover: React.FC<ToolbarSliderPopoverProps> = ({
           {suffix ?? ''}
         </span>
       </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
+      <ElasticSlider
         value={value}
-        aria-label={title}
-        onChange={e => onChange(Number(e.target.value))}
-        className="w-full accent-[#ececed] cursor-pointer"
+        startingValue={min}
+        maxValue={max}
+        isStepped
+        stepSize={step}
+        onChange={onChange}
+        leftIcon={null}
+        rightIcon={null}
+        thickness={5}
+        activeThickness={8}
+        trackColor="#2a2c2a"
+        rangeColor="#ececed"
+        valuePosition="none"
+        thumb={false}
+        ariaLabel={title}
+        className="!w-full"
       />
       <ScrubField
         label="Exact"
-        suffix={suffix}
+        suffix={suffix ?? ''}
         value={value}
         min={min}
         max={max}

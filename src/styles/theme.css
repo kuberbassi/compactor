@@ -4818,7 +4818,7 @@
 
 .color-popover-panel {
   position: fixed;
-  z-index: 95;
+  z-index: 970;
   width: 224px;
   padding: 0.65rem;
   background: #181918;

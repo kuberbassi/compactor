@@ -300,7 +300,7 @@ export const ToolbarNumberInput: React.FC<ToolbarNumberInputProps> = ({
     <div className={className}>
       <ScrubField
         label={label}
-        suffix={suffix}
+        suffix={suffix ?? ''}
         value={value}
         min={min}
         max={max}

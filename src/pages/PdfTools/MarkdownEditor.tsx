@@ -4,7 +4,7 @@ import {
   List, ListOrdered, CheckSquare, Quote, Terminal, Table as TableIcon,
   Link as LinkIcon, Image as ImageIcon, Minus, Eraser, FileText,
   Eye, Columns2, Edit3, Copy, Check, Upload, Hash, ArrowLeftRight,
-  WrapText, MessageSquareQuote, Keyboard, ZoomIn
+  WrapText, MessageSquareQuote, Keyboard
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { compileMarkdownPdf } from '../../utils/markdownPdf';
@@ -581,16 +581,25 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               priority: 60,
               minWidth: 120,
               content: (
-                <ToolbarDropdown
-                  label={`${previewZoom}%`}
+                <GlideSelect
+                  value={String(previewZoom)}
                   ariaLabel="Preview zoom level"
-                  icon={<ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />}
-                  items={[75, 100, 125, 150, 200].map(pct => ({
-                    id: `zoom-${pct}`,
+                  options={[75, 100, 125, 150, 200].map(pct => ({
+                    value: String(pct),
                     label: `${pct}%`,
-                    active: previewZoom === pct,
-                    onSelect: () => setPreviewZoom(pct),
                   }))}
+                  onChange={v => {
+                    const n = Number(v);
+                    if (Number.isFinite(n) && n > 0) setPreviewZoom(n);
+                  }}
+                  surfaceColor="#151615"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
+                  size="sm"
+                  radius={0}
+                  menuWidth={128}
+                  className="font-mono text-xs"
                 />
               ),
             },

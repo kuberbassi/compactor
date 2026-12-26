@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Bold, Square } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
+import GlideSelect from '../components/GlideSelect';
 import {
   RibbonTabs,
   ToolbarColorPicker,
   ToolbarDropdown,
   ToolbarGroup,
   ToolbarIconButton,
+  ToolbarNumberInput,
   ToolbarOverflow,
   ToolbarPopover,
   ToolbarRow,
@@ -166,7 +168,7 @@ describe('Global toolbar design system', () => {
     expect(alpha).toHaveFocus();
   });
 
-  it('updates numeric values via ToolbarSliderPopover', () => {
+  it('updates numeric values via ToolbarSliderPopover using ElasticSlider and ScrubField without bogus px suffix', () => {
     const onChange = vi.fn();
     render(
       <ToolbarSliderPopover
@@ -176,13 +178,94 @@ describe('Global toolbar design system', () => {
         value={28}
         min={18}
         max={38}
+        step={1}
         onChange={onChange}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'CRF: CRF 28' }));
+    const dialog = screen.getByRole('dialog', { name: 'Advanced Quality (CRF)' });
+    expect(dialog.querySelector('input[type="range"]')).toBeNull();
     const slider = screen.getByRole('slider', { name: 'Advanced Quality (CRF)' });
-    fireEvent.change(slider, { target: { value: '22' } });
-    expect(onChange).toHaveBeenCalledWith(22);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenCalledWith(27);
+    const spinbutton = screen.getByRole('spinbutton');
+    expect(spinbutton).toHaveAttribute('aria-valuetext', '28');
+    expect(dialog.textContent).not.toMatch(/\bpx\b/);
+  });
+
+  it('keeps unitless ToolbarNumberInput free of default px suffix', () => {
+    render(<ToolbarNumberInput label="Seed" value={7} min={0} max={20} onChange={vi.fn()} />);
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuetext', '7');
+  });
+
+  it('renders GlideSelect in a body portal, supports nested ToolbarPopover interaction, and layered Escape', () => {
+    const onChange = vi.fn();
+    render(
+      <ToolbarPopover title="Compress Settings" triggerLabel="Settings" triggerAriaLabel="Compress settings">
+        <GlideSelect
+          value="fast"
+          ariaLabel="Encoder speed"
+          options={[
+            { value: 'fast', label: 'Fast' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'slow', label: 'Slow' },
+          ]}
+          onChange={val => onChange(val)}
+        />
+      </ToolbarPopover>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compress settings' }));
+    const parentDialog = screen.getByRole('dialog', { name: 'Compress Settings' });
+    const trigger = screen.getByRole('combobox', { name: 'Encoder speed' });
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+    const listbox = screen.getByRole('listbox', { name: 'Encoder speed' });
+    const portal = listbox.closest('[data-toolbar-portal="true"]');
+    expect(portal).not.toBeNull();
+    expect(portal?.parentElement).toBe(document.body);
+    expect(parentDialog.contains(portal)).toBe(false);
+
+    // Interacting inside the portaled option must keep the parent ToolbarPopover open.
+    const slowOption = screen.getByRole('option', { name: 'Slow' });
+    fireEvent.mouseDown(slowOption);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('medium');
+    expect(parentDialog).toBeVisible();
+
+    // First Escape closes only GlideSelect, keeping parent ToolbarPopover open.
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 3 });
+    expect(screen.getByRole('listbox', { name: 'Encoder speed' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Encoder speed' })).not.toBeInTheDocument();
+    expect(parentDialog).toBeVisible();
+
+    // Second Escape closes parent ToolbarPopover.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Compress Settings' })).not.toBeInTheDocument();
+  });
+
+  it('supports typeahead jump and Escape focus restoration inside ToolbarDropdown', () => {
+    render(
+      <ToolbarDropdown
+        label="Heading"
+        ariaLabel="Heading menu"
+        items={[
+          { id: 'note', label: 'Note', onSelect: vi.fn() },
+          { id: 'tip', label: 'Tip', onSelect: vi.fn() },
+          { id: 'warn', label: 'Warning', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Heading menu' });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(document, { key: 'w' });
+    expect(screen.getByRole('menuitem', { name: 'Warning' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Heading menu' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });

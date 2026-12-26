@@ -13,7 +13,11 @@ export function isInsideToolbarPortal(node: Node | null): boolean {
  */
 export function isTopmostToolbarPortal(el: Element | null): boolean {
   if (!el || typeof document === 'undefined') return false;
-  if (document.querySelector('[data-slot="select-content"], [role="listbox"]')) return false;
+  if (document.querySelector('[data-slot="select-content"]')) return false;
+  const hasExternalListbox = Array.from(document.querySelectorAll('[role="listbox"]')).some(
+    node => !el.contains(node),
+  );
+  if (hasExternalListbox) return false;
   const portals = document.querySelectorAll('[data-toolbar-portal="true"]');
   return portals.length > 0 && portals[portals.length - 1] === el;
 }

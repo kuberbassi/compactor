@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Tick02Icon } from '@hugeicons/core-free-icons';
 import { cn } from '../../lib/utils';
 import { ToolbarButton, ToolbarIconButton } from './ToolbarPrimitives';
 import { isTopmostToolbarPortal } from './portalUtils';
@@ -46,9 +48,14 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
   menuWidth = 188,
 }) => {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [side, setSide] = useState<'top' | 'bottom'>('bottom');
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const instantRef = useRef(true);
   const focusEdgeRef = useRef<'first' | 'last' | null>(null);
   const menuId = useId();
 
@@ -58,15 +65,31 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
       const actualW = Math.min(menuRef.current?.offsetWidth || menuWidth, window.innerWidth - 16);
-      const actualH = menuRef.current?.offsetHeight || items.length * 32 + 12;
+      const actualH = menuRef.current?.offsetHeight || items.length * 27 + 10;
       const left = Math.max(8, Math.min(window.innerWidth - actualW - 8, rect.left));
+      const fitsBelow = rect.bottom + actualH + 8 <= window.innerHeight;
+      const nextSide: 'top' | 'bottom' = fitsBelow ? 'bottom' : 'top';
       const top =
-        rect.bottom + actualH + 8 <= window.innerHeight
-          ? rect.bottom + 4
-          : Math.max(8, rect.top - actualH - 4);
+        nextSide === 'bottom'
+          ? rect.bottom + 6
+          : Math.max(8, rect.top - actualH - 6);
+      setSide(nextSide);
       setCoords({ top, left });
     };
     position();
+    const el = menuRef.current;
+    if (el) {
+      el.dataset.state = 'closed';
+      void el.offsetHeight;
+      el.dataset.state = 'open';
+    }
+    const p = pillRef.current;
+    if (p) {
+      p.style.transition = 'none';
+      p.style.opacity = '0';
+      void p.offsetHeight;
+      p.style.transition = '';
+    }
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     return () => {
@@ -75,16 +98,44 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
     };
   }, [open, items.length, menuWidth]);
 
+  useLayoutEffect(() => {
+    const p = pillRef.current;
+    if (!p || !open) return;
+    if (activeIndex === null) {
+      p.style.opacity = '0';
+      return;
+    }
+    const btn = itemRefs.current[activeIndex];
+    if (!btn) {
+      p.style.opacity = '0';
+      return;
+    }
+    const jump = instantRef.current || p.style.opacity !== '1';
+    p.style.transitionDuration = jump ? '0ms, 150ms' : '';
+    p.style.height = `${btn.offsetHeight}px`;
+    p.style.transform = `translateY(${btn.offsetTop}px)`;
+    p.style.opacity = '1';
+    instantRef.current = false;
+  }, [activeIndex, open]);
+
   useEffect(() => {
-    if (!open || !focusEdgeRef.current) return;
+    if (!open) {
+      setActiveIndex(null);
+      instantRef.current = true;
+      return;
+    }
+    if (!focusEdgeRef.current) return;
     const edge = focusEdgeRef.current;
     focusEdgeRef.current = null;
-    const buttons = Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
-    );
-    if (buttons.length === 0) return;
-    (edge === 'last' ? buttons[buttons.length - 1] : buttons[0])?.focus();
-  }, [open]);
+    const enabled = items
+      .map((item, idx) => (item.disabled ? -1 : idx))
+      .filter(idx => idx >= 0);
+    if (enabled.length === 0) return;
+    const targetIdx = edge === 'last' ? enabled[enabled.length - 1] : enabled[0];
+    instantRef.current = true;
+    setActiveIndex(targetIdx);
+    itemRefs.current[targetIdx]?.focus();
+  }, [open, items]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,8 +145,9 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopmostToolbarPortal(menuRef.current)) return;
       if (event.key === 'Escape') {
-        if (event.defaultPrevented || !isTopmostToolbarPortal(menuRef.current)) return;
+        if (event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
         setOpen(false);
@@ -106,19 +158,37 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
         event.key === 'Home' ||
         event.key === 'End'
       ) {
-        if (!isTopmostToolbarPortal(menuRef.current)) return;
-        const buttons = Array.from(
-          menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
-        );
-        if (buttons.length === 0) return;
+        const enabled = items
+          .map((item, idx) => (item.disabled ? -1 : idx))
+          .filter(idx => idx >= 0);
+        if (enabled.length === 0) return;
         event.preventDefault();
-        const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        let nextIdx = 0;
-        if (event.key === 'ArrowDown') nextIdx = (idx + 1) % buttons.length;
-        else if (event.key === 'ArrowUp') nextIdx = idx <= 0 ? buttons.length - 1 : idx - 1;
-        else if (event.key === 'Home') nextIdx = 0;
-        else nextIdx = buttons.length - 1;
-        buttons[nextIdx]?.focus();
+        const focusedIdx = itemRefs.current.indexOf(document.activeElement as HTMLButtonElement);
+        const curPos = enabled.indexOf(focusedIdx >= 0 ? focusedIdx : (activeIndex ?? -1));
+        let nextIdx = enabled[0];
+        if (event.key === 'ArrowDown') nextIdx = enabled[(curPos + 1) % enabled.length];
+        else if (event.key === 'ArrowUp') nextIdx = curPos <= 0 ? enabled[enabled.length - 1] : enabled[curPos - 1];
+        else if (event.key === 'Home') nextIdx = enabled[0];
+        else nextIdx = enabled[enabled.length - 1];
+        instantRef.current = true;
+        setActiveIndex(nextIdx);
+        itemRefs.current[nextIdx]?.focus();
+      } else if (event.key === 'Tab') {
+        setOpen(false);
+      } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const ch = event.key.toLowerCase();
+        const n = items.length;
+        const from = activeIndex ?? -1;
+        for (let k = 1; k <= n; k++) {
+          const i = (from + k) % n;
+          if (!items[i].disabled && items[i].label.toLowerCase().startsWith(ch)) {
+            event.preventDefault();
+            instantRef.current = true;
+            setActiveIndex(i);
+            itemRefs.current[i]?.focus();
+            break;
+          }
+        }
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -127,7 +197,7 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, items, activeIndex]);
 
   const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -191,16 +261,35 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
             ref={menuRef}
             role="menu"
             data-toolbar-portal="true"
+            data-state="open"
+            data-side={side}
+            data-live={activeIndex !== null ? '' : undefined}
             aria-label={ariaLabel}
             className="ctb-menu"
             style={{ top: coords.top, left: coords.left, width: menuWidth }}
+            onPointerLeave={e => {
+              if (e.pointerType !== 'touch') setActiveIndex(null);
+            }}
           >
-            {items.map(item => (
+            <span ref={pillRef} className="ctb-menu__pill" aria-hidden="true" />
+            {items.map((item, idx) => (
               <button
                 key={item.id}
+                ref={el => {
+                  itemRefs.current[idx] = el;
+                }}
                 type="button"
                 role="menuitem"
                 disabled={item.disabled}
+                onPointerEnter={e => {
+                  if (e.pointerType !== 'touch' && !item.disabled) setActiveIndex(idx);
+                }}
+                onFocus={() => {
+                  if (!item.disabled) {
+                    instantRef.current = true;
+                    setActiveIndex(idx);
+                  }
+                }}
                 onMouseDown={e => {
                   if (preserveSelection) e.preventDefault();
                 }}
@@ -213,7 +302,9 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
                 {item.icon}
                 <span className="truncate">{item.label}</span>
                 {item.active ? (
-                  <Check className="w-3.5 h-3.5 ml-auto shrink-0" aria-hidden="true" />
+                  <span className="ml-auto inline-flex shrink-0 text-[#ececed]" aria-hidden="true">
+                    <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                  </span>
                 ) : item.shortcut ? (
                   <span className="ctb-menu__shortcut">{item.shortcut}</span>
                 ) : null}

@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { isTopmostToolbarPortal } from './toolbar/portalUtils';
 
 export interface GlideSelectOption {
   value: string;
@@ -89,6 +91,11 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
   const [phase, setPhase] = useState<Phase>('closed');
   const [active, setActive] = useState<number | null>(null);
   const [side, setSide] = useState<'top' | 'bottom'>(placement);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: menuWidth,
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -102,19 +109,39 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
   const popOut = Math.round((popDuration * 2) / 3);
 
   useLayoutEffect(() => {
-    if (phase !== 'open') return;
+    if (phase !== 'open') return undefined;
     const el = menuRef.current;
     const root = rootRef.current;
-    if (!el || !root) return;
-    const r = root.getBoundingClientRect();
-    const need = el.offsetHeight + MENU_GAP;
-    setSide(
-      placement === 'bottom' && r.bottom + need > window.innerHeight
-        ? 'top'
-        : placement === 'top' && r.top - need < 0
-          ? 'bottom'
-          : placement
-    );
+    if (!el || !root) return undefined;
+    const reposition = () => {
+      const r = root.getBoundingClientRect();
+      const targetW = Math.min(Math.max(menuWidth, Math.round(r.width)), window.innerWidth - 16);
+      el.style.width = `${targetW}px`;
+      const maxH = Math.max(80, window.innerHeight - 16);
+      const naturalH = el.scrollHeight + 2;
+      const actualH = Math.min(naturalH > 2 ? naturalH : items.length * step + PAD * 2 + 2, maxH);
+      const fitsBelow = r.bottom + actualH + MENU_GAP <= window.innerHeight - 8;
+      const fitsAbove = r.top - actualH - MENU_GAP >= 8;
+      const nextSide: 'top' | 'bottom' =
+        placement === 'bottom'
+          ? !fitsBelow && fitsAbove
+            ? 'top'
+            : 'bottom'
+          : !fitsAbove && fitsBelow
+            ? 'bottom'
+            : 'top';
+      const rawTop = nextSide === 'bottom' ? r.bottom + MENU_GAP : r.top - MENU_GAP - actualH;
+      const top = Math.max(8, Math.min(window.innerHeight - actualH - 8, rawTop));
+      const rawLeft = align === 'right' ? r.right - targetW : r.left;
+      const left = Math.max(8, Math.min(window.innerWidth - targetW - 8, rawLeft));
+      setSide(nextSide);
+      setCoords(prev =>
+        prev.top === top && prev.left === left && prev.width === targetW
+          ? prev
+          : { top, left, width: targetW },
+      );
+    };
+    reposition();
     el.style.transitionDuration = instant.current ? '0ms' : '';
     el.dataset.state = 'closed';
     void el.offsetHeight;
@@ -127,8 +154,14 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
       void p.offsetHeight;
       p.style.transition = '';
     }
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, placement, align, menuWidth, items.length, step]);
 
   useLayoutEffect(() => {
     const p = pillRef.current;
@@ -201,7 +234,10 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
       e.preventDefault();
       pick(cur, true);
     } else if (k === 'Escape' || k === 'Tab') {
-      if (k === 'Escape') e.preventDefault();
+      if (k === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       close('instant');
     } else if (k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) go(typeaheadIndex(items, cur, k));
   };
@@ -209,10 +245,24 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
   useEffect(() => {
     if (phase === 'closed') return undefined;
     const onDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) close('pop');
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      close('pop');
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || phase !== 'open') return;
+      if (!isTopmostToolbarPortal(menuRef.current)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close('instant');
+      triggerRef.current?.focus({ preventScroll: true });
     };
     document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
   useEffect(() => {
@@ -257,30 +307,29 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
   };
 
   const origin = `${side === 'bottom' ? 'top' : 'bottom'} ${align}`;
+  const themeVars = {
+    '--gs-accent': accentColor,
+    '--gs-surface': surfaceColor,
+    '--gs-highlight': highlightColor,
+    '--gs-text': textColor,
+    '--gs-radius': `${radius}px`,
+    '--gs-inner-radius': `${Math.max(3, radius - 4)}px`,
+    '--gs-chip': `${S.chip}px`,
+    '--gs-row': `${S.row}px`,
+    '--gs-font': `${S.font}px`,
+    '--gs-menu-w': `${menuWidth}px`,
+    '--gs-pop': `${popDuration}ms`,
+    '--gs-pop-out': `${popOut}ms`,
+    '--gs-glide': `${glideDuration}ms`,
+    '--gs-origin': origin,
+  } as CSSProperties;
   return (
     <div
       ref={rootRef}
       className={`group relative inline-block data-[disabled]:opacity-50${className ? ` ${className}` : ''}`}
       data-size={size}
       data-disabled={disabled ? '' : undefined}
-      style={
-        {
-          '--gs-accent': accentColor,
-          '--gs-surface': surfaceColor,
-          '--gs-highlight': highlightColor,
-          '--gs-text': textColor,
-          '--gs-radius': `${radius}px`,
-          '--gs-inner-radius': `${Math.max(3, radius - 4)}px`,
-          '--gs-chip': `${S.chip}px`,
-          '--gs-row': `${S.row}px`,
-          '--gs-font': `${S.font}px`,
-          '--gs-menu-w': `${menuWidth}px`,
-          '--gs-pop': `${popDuration}ms`,
-          '--gs-pop-out': `${popOut}ms`,
-          '--gs-glide': `${glideDuration}ms`,
-          '--gs-origin': origin
-        } as CSSProperties
-      }
+      style={themeVars}
       onAnimationEnd={e => {
         if (e.animationName === 'gs-swap' && rootRef.current) delete rootRef.current.dataset.swap;
       }}
@@ -319,62 +368,72 @@ const GlideSelect: React.FC<GlideSelectProps> = ({
           <HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2.5} />
         </span>
       </button>
-      {phase !== 'closed' ? (
-        <div
-          ref={menuRef}
-          className="absolute z-[120] min-w-full scale-95 border border-[rgba(255,255,255,0.14)] p-1 opacity-0 [width:var(--gs-menu-w)] [border-radius:var(--gs-radius)] [background:var(--gs-surface)] [box-shadow:0_8px_24px_color-mix(in_srgb,#000_48%,transparent)] [transform-origin:var(--gs-origin)] [transition:opacity_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1),transform_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1)] data-[state=open]:scale-100 data-[state=open]:opacity-100 data-[state=closed]:pointer-events-none data-[state=closed]:[transition-duration:var(--gs-pop-out)] data-[side=bottom]:top-[calc(100%+6px)] data-[side=top]:bottom-[calc(100%+6px)] data-[align=left]:left-0 data-[align=right]:right-0 motion-reduce:[transform:none]! motion-reduce:[transition:opacity_var(--gs-pop)_ease] motion-reduce:data-[state=closed]:[transition-duration:var(--gs-pop-out)]"
-          data-state="open"
-          data-side={side}
-          data-align={align}
-        >
-          <div
-            id={`${id}-list`}
-            role="listbox"
-            aria-label={ariaLabel}
-            className="group/list relative grid touch-none gap-px"
-            data-live={active !== null ? '' : undefined}
-            onPointerOver={onListOver}
-            onPointerLeave={() => {
-              if (!scrub.current && !rememberPosition) setActive(null);
-            }}
-            onPointerDown={onListDown}
-            onPointerMove={onListMove}
-            onPointerUp={onListUp}
-            onPointerCancel={onListUp}
-            onLostPointerCapture={onListUp}
-          >
-            <span
-              ref={pillRef}
-              className="pointer-events-none absolute top-0 right-0 left-0 opacity-0 [height:var(--gs-row)] [border-radius:var(--gs-inner-radius)] [background:var(--gs-highlight)] [transition:transform_var(--gs-glide)_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease] motion-reduce:[transition:opacity_150ms_ease]"
-              aria-hidden="true"
-            />
-            {items.map((it, i) => (
+      {phase !== 'closed' && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={menuRef}
+              data-toolbar-portal="true"
+              className="fixed z-[980] max-h-[calc(100vh-16px)] overflow-y-auto scale-95 border border-[rgba(255,255,255,0.14)] p-1 opacity-0 [border-radius:var(--gs-radius)] [background:var(--gs-surface)] [box-shadow:0_8px_24px_color-mix(in_srgb,#000_48%,transparent)] [transform-origin:var(--gs-origin)] [transition:opacity_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1),transform_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1)] data-[state=open]:scale-100 data-[state=open]:opacity-100 data-[state=closed]:pointer-events-none data-[state=closed]:[transition-duration:var(--gs-pop-out)] motion-reduce:[transform:none]! motion-reduce:[transition:opacity_var(--gs-pop)_ease] motion-reduce:data-[state=closed]:[transition-duration:var(--gs-pop-out)]"
+              data-state="open"
+              data-side={side}
+              data-align={align}
+              style={{
+                ...themeVars,
+                top: coords.top,
+                left: coords.left,
+                width: coords.width,
+              }}
+            >
               <div
-                key={it.value}
-                id={`${id}-${i}`}
-                role="option"
-                aria-selected={i === selected}
-                data-index={i}
-                className="relative z-[1] flex cursor-pointer items-center gap-2 pr-2 pl-2.5 select-none [-webkit-tap-highlight-color:transparent] [height:var(--gs-row)] [border-radius:var(--gs-inner-radius)] [color:var(--gs-text)] [font-size:var(--gs-font)] [transition:background-color_150ms_ease] aria-selected:[background:color-mix(in_srgb,var(--gs-highlight)_60%,transparent)] group-data-[live]/list:aria-selected:bg-transparent"
+                id={`${id}-list`}
+                role="listbox"
+                aria-label={ariaLabel}
+                className="group/list relative grid touch-none gap-px"
+                data-live={active !== null ? '' : undefined}
+                onPointerOver={onListOver}
+                onPointerLeave={() => {
+                  if (!scrub.current && !rememberPosition) setActive(null);
+                }}
+                onPointerDown={onListDown}
+                onPointerMove={onListMove}
+                onPointerUp={onListUp}
+                onPointerCancel={onListUp}
+                onLostPointerCapture={onListUp}
               >
-                <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
-                {showTags && it.tag ? (
-                  <span className="shrink-0 [color:color-mix(in_srgb,var(--gs-text)_55%,transparent)] [font-size:calc(var(--gs-font)_-_2px)]">
-                    {it.tag}
-                  </span>
-                ) : null}
                 <span
-                  className="inline-flex shrink-0 invisible [color:var(--gs-accent)] data-[on]:visible"
-                  data-on={i === selected ? '' : undefined}
+                  ref={pillRef}
+                  className="pointer-events-none absolute top-0 right-0 left-0 opacity-0 [height:var(--gs-row)] [border-radius:var(--gs-inner-radius)] [background:var(--gs-highlight)] [transition:transform_var(--gs-glide)_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease] motion-reduce:[transition:opacity_150ms_ease]"
                   aria-hidden="true"
-                >
-                  <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
-                </span>
+                />
+                {items.map((it, i) => (
+                  <div
+                    key={it.value}
+                    id={`${id}-${i}`}
+                    role="option"
+                    aria-selected={i === selected}
+                    data-index={i}
+                    className="relative z-[1] flex cursor-pointer items-center gap-2 pr-2 pl-2.5 select-none [-webkit-tap-highlight-color:transparent] [height:var(--gs-row)] [border-radius:var(--gs-inner-radius)] [color:var(--gs-text)] [font-size:var(--gs-font)] [transition:background-color_150ms_ease] aria-selected:[background:color-mix(in_srgb,var(--gs-highlight)_60%,transparent)] group-data-[live]/list:aria-selected:bg-transparent"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
+                    {showTags && it.tag ? (
+                      <span className="shrink-0 [color:color-mix(in_srgb,var(--gs-text)_55%,transparent)] [font-size:calc(var(--gs-font)_-_2px)]">
+                        {it.tag}
+                      </span>
+                    ) : null}
+                    <span
+                      className="inline-flex shrink-0 invisible [color:var(--gs-accent)] data-[on]:visible"
+                      data-on={i === selected ? '' : undefined}
+                      aria-hidden="true"
+                    >
+                      <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.5} />
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 };

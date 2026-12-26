@@ -7,6 +7,7 @@ import {
   ToolbarColorPicker,
   ToolbarIconButton,
 } from '../components/toolbar';
+import GlideSelect from '../components/GlideSelect';
 
 describe('computeOverflowGroups', () => {
   const sample = [
@@ -236,5 +237,66 @@ describe('AdaptiveToolbarRow', () => {
     const disconnectsBeforeUnmount = disconnectSpy.mock.calls.length;
     unmount();
     expect(disconnectSpy.mock.calls.length).toBe(disconnectsBeforeUnmount + 1);
+  });
+
+  it('keeps overflow open when opening and using a portaled GlideSelect inside AdaptiveToolbarRow overflow', () => {
+    const onPreset = vi.fn();
+    activeWidth = 320;
+    render(
+      <AdaptiveToolbarRow
+        ariaLabel="Video toolbar"
+        overflowTitle="More tools"
+        sections={[
+          {
+            id: 'primary',
+            label: 'Primary',
+            priority: 100,
+            overflowEligible: false,
+            minWidth: 180,
+            content: <ToolbarIconButton icon={<RotateCcw />} label="Reset" />,
+          },
+          {
+            id: 'encoder',
+            label: 'Encoder',
+            priority: 20,
+            minWidth: 180,
+            content: (
+              <GlideSelect
+                value="fast"
+                ariaLabel="Encoder speed"
+                options={[
+                  { value: 'fast', label: 'Fast' },
+                  { value: 'slow', label: 'Slow' },
+                ]}
+                onChange={v => onPreset(v)}
+              />
+            ),
+          },
+        ]}
+      />,
+    );
+
+    const overflowTrigger = screen.getByRole('button', { name: 'More tools (1 hidden group)' });
+    fireEvent.click(overflowTrigger);
+    const overflowDialog = screen.getByRole('dialog', { name: 'More tools' });
+    const selectTrigger = screen.getByRole('combobox', { name: 'Encoder speed' });
+
+    fireEvent.pointerDown(selectTrigger, { button: 0, pointerId: 1 });
+    const listbox = screen.getByRole('listbox', { name: 'Encoder speed' });
+    expect(listbox.closest('[data-toolbar-portal="true"]')?.parentElement).toBe(document.body);
+
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Slow' }));
+    fireEvent.keyDown(selectTrigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(selectTrigger, { key: 'Enter' });
+    expect(onPreset).toHaveBeenCalledWith('slow');
+    expect(overflowDialog).toBeVisible();
+
+    fireEvent.pointerDown(selectTrigger, { button: 0, pointerId: 2 });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Encoder speed' })).not.toBeInTheDocument();
+    expect(overflowDialog).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'More tools' })).not.toBeInTheDocument();
+    expect(overflowTrigger).toHaveFocus();
   });
 });
