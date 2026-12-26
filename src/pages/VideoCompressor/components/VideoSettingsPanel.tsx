@@ -2,15 +2,28 @@ import React from 'react';
 import {
   FlipHorizontal,
   FlipVertical,
+  Gauge,
   RotateCcw,
   RotateCw,
+  Scissors,
+  Shield,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { CompressionPresetSelector } from '../../../components/Common/CompressionPresetSelector';
 import type { CompressionPreset } from '../../../utils/batch';
 import GlideSelect from '../../../components/GlideSelect';
-import ScrubField from '../../../components/ScrubField';
-import SquishSwitch from '../../../components/SquishSwitch';
-import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarRow,
+  ToolbarSegmented,
+  ToolbarSeparator,
+  ToolbarSliderPopover,
+  ToolbarToggle,
+} from '../../../components/toolbar';
+import { WarmTooltipGroup } from '../../../components/WarmTooltip';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
 
@@ -116,12 +129,12 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
 
         {/* ═══ 1. COMPRESS TAB ══════════════════════════════════════════════ */}
         {activeTab === 'compress' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Target Platform</span>
-              <div className="w-48">
+          <ToolbarRow ariaLabel="Video compress controls">
+            <ToolbarGroup label="Target">
+              <div className="w-44">
                 <GlideSelect
                   value={targetPreset}
+                  ariaLabel="Target platform"
                   onChange={(v) => v && setTargetPreset(v as VideoSettingsPanelProps['targetPreset'])}
                   options={[
                     { value: 'general', label: 'General' },
@@ -139,50 +152,45 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
             {!createsGif && (
               <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Quality Preset</span>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Quality">
                   <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
-                </div>
+                </ToolbarGroup>
               </>
             )}
 
             {!createsGif && currentMode !== 'mute' && currentMode !== 'to-audio' && (
               <>
-                <span className="ribbon-divider" />
-                <WarmTooltip content="Constant Rate Factor controls video quality. Lower values preserve more detail and create larger files." side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div className="ribbon-group ribbon-group--advanced" title="Constant Rate Factor: lower values mean higher quality and larger files">
-                    <span className="ribbon-group__label">CRF</span>
-                    <div className="w-28">
-                      <ScrubField
-                        label="CRF"
-                        value={crf}
-                        min={18}
-                        max={38}
-                        step={1}
-                        size="sm"
-                        accent="#b8bcb8"
-                        chipColor="#151615"
-                        onChange={(v) => setCrf(Math.round(v))}
-                        className="w-full font-mono text-xs"
-                      />
-                    </div>
-                  </div>
-                </WarmTooltip>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Advanced" muted>
+                  <ToolbarSliderPopover
+                    label="CRF"
+                    valueLabel={`CRF ${crf}`}
+                    title="Constant Rate Factor (CRF)"
+                    value={crf}
+                    min={18}
+                    max={38}
+                    step={1}
+                    icon={<Gauge />}
+                    hint="Lower values preserve more detail and produce larger files."
+                    tooltip="Constant Rate Factor: lower values mean higher quality and larger files"
+                    onChange={(v) => setCrf(Math.round(v))}
+                  />
+                </ToolbarGroup>
               </>
             )}
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Encoder Speed</span>
+            <ToolbarGroup label="Encoder">
               <div className="w-36">
                 <GlideSelect
                   value={preset}
+                  ariaLabel="Encoder speed"
                   onChange={(v) => v && setPreset(v)}
                   options={[
                     { value: 'ultrafast', label: 'Ultra Fast' },
@@ -202,45 +210,39 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-          </div>
+            </ToolbarGroup>
+          </ToolbarRow>
         )}
 
-        {/* ═══ 2. TRIM & CUT TAB ═════════════════════════════════════════════ */}
+        {/* ═══ 2. TRIM TAB ══════════════════════════════════════════════════ */}
         {activeTab === 'trim' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Timeline Cutter</span>
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={enableTrim}
-                  onChange={setEnableTrim}
-                  ariaLabel="Enable Video Trimmer"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Enable Video Trimmer</span>
-              </div>
-              <span className="text-[11px] font-mono text-zinc-500">
-                {enableTrim ? 'Drag handles below video to keep or cut segments' : 'Toggle on to cut or keep timestamp ranges'}
-              </span>
-            </div>
-          </div>
+          <ToolbarRow ariaLabel="Video trim controls">
+            <ToolbarGroup label="Trimmer">
+              <ToolbarToggle
+                checked={enableTrim}
+                onChange={setEnableTrim}
+                label="Enable Video Trimmer"
+                ariaLabel="Enable Video Trimmer"
+                icon={<Scissors className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />}
+              />
+            </ToolbarGroup>
+            <ToolbarSeparator />
+            <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
+              {enableTrim
+                ? 'Use Range or Multi-Cut Sections in the timeline & side inspector below.'
+                : 'Toggle on to cut, stitch, or trim timestamp ranges.'}
+            </span>
+          </ToolbarRow>
         )}
 
-        {/* ═══ 3. FORMAT & RESOLUTION TAB ════════════════════════════════════ */}
+        {/* ═══ 3. FORMAT TAB ════════════════════════════════════════════════ */}
         {activeTab === 'format' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Container</span>
-              <div className="w-48">
+          <ToolbarRow ariaLabel="Video format and transform controls">
+            <ToolbarGroup label="Output">
+              <div className="w-44">
                 <GlideSelect
                   value={createsGif ? 'gif' : format}
+                  ariaLabel="Output container"
                   onChange={(v) => v && setFormat(v)}
                   disabled={sourceIsGif}
                   options={[
@@ -259,15 +261,10 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">{createsGif ? 'GIF Width' : 'Resolution'}</span>
-              <div className="w-48">
+              <div className="w-44">
                 <GlideSelect
                   value={scale}
+                  ariaLabel={createsGif ? 'GIF width' : 'Resolution'}
                   onChange={(v) => v && setScale(v)}
                   options={
                     createsGif
@@ -297,168 +294,115 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
             {createsGif && (
               <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Frame Rate</span>
-                  <div className="ribbon-segmented" role="group" aria-label="Frame Rate">
-                    {[10, 15, 24, 30].map((fps) => (
-                      <button
-                        key={fps}
-                        type="button"
-                        onClick={() => setGifFps(fps)}
-                        aria-pressed={gifFps === fps}
-                        className={`ribbon-segmented__item ${gifFps === fps ? 'is-active' : ''}`}
-                      >
-                        {fps} FPS
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <ToolbarSeparator />
+                <ToolbarGroup label="FPS">
+                  <ToolbarSegmented
+                    ariaLabel="Frame Rate"
+                    value={String(gifFps)}
+                    onChange={(v) => setGifFps(Number(v))}
+                    options={[
+                      { value: '10', label: '10' },
+                      { value: '15', label: '15' },
+                      { value: '24', label: '24' },
+                      { value: '30', label: '30' },
+                    ]}
+                  />
+                </ToolbarGroup>
               </>
             )}
 
             {!createsGif && setRotation && setFlipH && setFlipV && (
               <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Transform</span>
-                  <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => setRotation(((rotation + 270) % 360) as 0 | 90 | 180 | 270)}
-                      className="ribbon-action-btn"
-                      aria-label="Rotate left"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Rotate L</span>
-                    </button>
-                  </WarmTooltip>
-                  <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => setRotation(((rotation + 90) % 360) as 0 | 90 | 180 | 270)}
-                      className="ribbon-action-btn"
-                      aria-label="Rotate right"
-                    >
-                      <RotateCw className="w-3.5 h-3.5" />
-                      <span>Rotate R</span>
-                    </button>
-                  </WarmTooltip>
-                  <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => setFlipH(!flipH)}
-                      aria-pressed={flipH}
-                      aria-label="Flip horizontally"
-                      className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
-                    >
-                      <FlipHorizontal className="w-3.5 h-3.5" />
-                      <span>Flip H</span>
-                    </button>
-                  </WarmTooltip>
-                  <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => setFlipV(!flipV)}
-                      aria-pressed={flipV}
-                      aria-label="Flip vertically"
-                      className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
-                    >
-                      <FlipVertical className="w-3.5 h-3.5" />
-                      <span>Flip V</span>
-                    </button>
-                  </WarmTooltip>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Transform">
+                  <ToolbarIconButton
+                    icon={<RotateCcw />}
+                    label="Rotate left"
+                    tooltip="Rotate 90° left"
+                    onClick={() => setRotation(((rotation + 270) % 360) as 0 | 90 | 180 | 270)}
+                  />
+                  <ToolbarIconButton
+                    icon={<RotateCw />}
+                    label="Rotate right"
+                    tooltip="Rotate 90° right"
+                    onClick={() => setRotation(((rotation + 90) % 360) as 0 | 90 | 180 | 270)}
+                  />
+                  <ToolbarIconButton
+                    icon={<FlipHorizontal />}
+                    label="Flip horizontally"
+                    tooltip="Flip horizontally"
+                    active={flipH}
+                    onClick={() => setFlipH(!flipH)}
+                  />
+                  <ToolbarIconButton
+                    icon={<FlipVertical />}
+                    label="Flip vertically"
+                    tooltip="Flip vertically"
+                    active={flipV}
+                    onClick={() => setFlipV(!flipV)}
+                  />
                   {(rotation !== 0 || flipH || flipV) && (
-                    <button
-                      type="button"
+                    <ToolbarButton
                       onClick={() => {
                         setRotation(0);
                         setFlipH(false);
                         setFlipV(false);
                       }}
-                      className="ribbon-reset-btn"
                     >
                       {rotation ? `Reset (${rotation}°)` : 'Reset'}
-                    </button>
+                    </ToolbarButton>
                   )}
-                </div>
+                </ToolbarGroup>
               </>
             )}
-          </div>
+          </ToolbarRow>
         )}
 
-        {/* ═══ 4. AUDIO & METADATA TAB ══════════════════════════════════════ */}
+        {/* ═══ 4. AUDIO TAB ═════════════════════════════════════════════════ */}
         {activeTab === 'audio' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Audio Processing</span>
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={extractAudio}
-                  onChange={setExtractAudio}
-                  ariaLabel="Extract Audio Only"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Extract Audio Only</span>
-              </div>
+          <ToolbarRow ariaLabel="Video audio and metadata controls">
+            <ToolbarGroup label="Audio Actions">
+              <ToolbarToggle
+                checked={extractAudio}
+                onChange={setExtractAudio}
+                label="Extract Audio"
+                ariaLabel="Extract Audio Only"
+                icon={<Volume2 className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />}
+              />
+              <ToolbarToggle
+                checked={removeAudio}
+                onChange={setRemoveAudio}
+                disabled={extractAudio}
+                label="Mute Audio"
+                ariaLabel="Mute Audio Track"
+                icon={<VolumeX className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />}
+              />
+            </ToolbarGroup>
 
-              <div className={`ribbon-toggle-chip ${extractAudio ? 'opacity-40 pointer-events-none' : ''}`}>
-                <SquishSwitch
-                  checked={removeAudio}
-                  onChange={setRemoveAudio}
-                  disabled={extractAudio}
-                  ariaLabel="Mute Audio Track"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Mute Audio Track</span>
-              </div>
-            </div>
+            <ToolbarSeparator />
 
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Privacy</span>
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={removeMetadata}
-                  onChange={setRemoveMetadata}
-                  ariaLabel="Strip Metadata"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Strip Metadata</span>
-              </div>
-            </div>
+            <ToolbarGroup label="Privacy">
+              <ToolbarToggle
+                checked={removeMetadata}
+                onChange={setRemoveMetadata}
+                label="Strip Metadata"
+                ariaLabel="Strip Metadata"
+                icon={<Shield className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />}
+              />
+            </ToolbarGroup>
 
             {extractAudio && (
               <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Audio Format</span>
-                  <div className="w-36">
+                <ToolbarSeparator />
+                <ToolbarGroup label="Format">
+                  <div className="w-32">
                     <GlideSelect
                       value={audioFormat}
+                      ariaLabel="Audio format"
                       onChange={(value) => value && setAudioFormat(value as 'mp3' | 'aac' | 'wav')}
                       options={[
                         { value: 'mp3', label: 'MP3', tag: 'Universal' },
@@ -474,18 +418,18 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       className="w-full font-mono text-xs"
                     />
                   </div>
-                </div>
+                </ToolbarGroup>
               </>
             )}
 
             {(!removeAudio || extractAudio) && (
               <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Bitrate</span>
-                  <div className="w-40">
+                <ToolbarSeparator />
+                <ToolbarGroup label="Bitrate">
+                  <div className="w-36">
                     <GlideSelect
                       value={audioBitrate}
+                      ariaLabel="Audio bitrate"
                       onChange={(v) => v && setAudioBitrate(v as VideoSettingsPanelProps['audioBitrate'])}
                       options={[
                         { value: '320k', label: '320 kbps', tag: 'HQ' },
@@ -501,10 +445,10 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                       className="w-full font-mono text-xs"
                     />
                   </div>
-                </div>
+                </ToolbarGroup>
               </>
             )}
-          </div>
+          </ToolbarRow>
         )}
       </div>
     </WarmTooltipGroup>

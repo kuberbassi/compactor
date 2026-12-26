@@ -22,7 +22,7 @@ export const CompressionPresetSelector = ({ value, onChange, compact = false }: 
         </span>
       </div>
     )}
-    <div className={compact ? 'ribbon-segmented' : 'compression-preset-selector__grid grid grid-cols-3 gap-1 bg-[#151615] border border-[var(--hw-border)] p-1 rounded-xl'}>
+    <div className={compact ? 'ctb-segmented' : 'compression-preset-selector__grid grid grid-cols-3 gap-1 bg-[#151615] border border-[var(--hw-border)] p-1 rounded-xl'}>
       {PRESETS.map(preset => (
         <button
           key={preset.value}
@@ -31,7 +31,7 @@ export const CompressionPresetSelector = ({ value, onChange, compact = false }: 
           onClick={() => onChange(preset.value)}
           className={
             compact
-              ? `ribbon-segmented__item ${value === preset.value ? 'is-active' : ''}`
+              ? `ctb-segmented__item ${value === preset.value ? 'is-active' : ''}`
               : `compression-preset-selector__item px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold transition-all text-center cursor-pointer select-none flex items-center justify-center ${
                   value === preset.value
                     ? 'bg-[#ececed] text-[#151615] font-bold'

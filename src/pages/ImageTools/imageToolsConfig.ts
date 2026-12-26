@@ -45,12 +45,12 @@ export interface FileSettings {
 }
 
 export const IMAGE_TABS = [
-  { id: 'compress',    label: 'Compress & Convert', Icon: Sliders },
-  { id: 'transform',   label: 'Transform',          Icon: ResizeIcon },
-  { id: 'annotate',    label: 'Annotate',           Icon: PenTool },
-  { id: 'filter',      label: 'Filters',            Icon: FilterIcon },
-  { id: 'watermark',   label: 'Watermark',          Icon: WatermarkIcon },
-  { id: 'image-to-pdf', label: 'To PDF',            Icon: PdfIcon },
+  { id: 'compress',    label: 'Edit',       Icon: Sliders },
+  { id: 'transform',   label: 'Transform',  Icon: ResizeIcon },
+  { id: 'annotate',    label: 'Annotate',   Icon: PenTool },
+  { id: 'filter',      label: 'Effects',    Icon: FilterIcon },
+  { id: 'watermark',   label: 'Watermark',  Icon: WatermarkIcon },
+  { id: 'image-to-pdf', label: 'To PDF',    Icon: PdfIcon },
 ] as const;
 
 export type ImageTabId = typeof IMAGE_TABS[number]['id'];

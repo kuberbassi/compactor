@@ -3,6 +3,13 @@ import { Minus, Plus, RotateCcw, Sliders } from 'lucide-react';
 import CometDial from '../../../components/CometDial';
 import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer';
 import { AudioEditorFrame } from './AudioEditorFrame';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+  ToolbarSliderPopover,
+} from '../../../components/toolbar';
 
 const PITCH_PRESETS = [12, 2, 0, -2, -12];
 const SPEED_PRESETS = [2.0, 1.5, 1.25, 1.0, 0.75, 0.5];
@@ -93,42 +100,54 @@ export function AudioPitchSpeedPanel({
       metaText={`${summaryMeta} → WAV`}
       className="audio-pitch-editor"
       controls={
-        <section className="ribbon-toolbar-row audio-adjustment-controls w-full" aria-label="Pitch and speed controls">
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Engine</span>
-            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-200 min-w-[11.5rem]">
+        <ToolbarRow className="audio-adjustment-controls w-full" ariaLabel="Pitch and speed controls">
+          <ToolbarGroup label="Engine">
+            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-200 min-w-[11rem]">
               <i
                 className={`w-2 h-2 shrink-0 ${modified ? 'bg-[#2ce583] shadow-[0_0_8px_#2ce583]' : 'bg-zinc-600'}`}
                 aria-hidden="true"
               />
               <span className="whitespace-nowrap">{modified ? 'Live transform active' : 'Unity bypass'}</span>
             </span>
-          </div>
+          </ToolbarGroup>
 
-          <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Preview</span>
+          <ToolbarGroup label="Preview">
             <span className="font-mono text-xs text-zinc-400">SoundTouch live · Rubberband export</span>
-          </div>
-          <label className="ribbon-group font-mono text-xs">Reverb <input aria-label="Reverb amount" type="range" min="0" max="1" step="0.05" value={reverbAmount} onChange={event => setReverbAmount?.(Number(event.target.value))} /> {Math.round(reverbAmount * 100)}%</label>
+          </ToolbarGroup>
 
-          <div className="ribbon-group ml-auto">
-            <button
-              type="button"
+          <ToolbarSeparator />
+
+          <ToolbarGroup label="FX">
+            <ToolbarSliderPopover
+              label="Reverb"
+              valueLabel={`Reverb ${Math.round(reverbAmount * 100)}%`}
+              title="Room Reverb Amount"
+              value={Math.round(reverbAmount * 100)}
+              min={0}
+              max={100}
+              step={5}
+              suffix="%"
+              onChange={v => setReverbAmount?.(Math.max(0, Math.min(1, v / 100)))}
+            />
+          </ToolbarGroup>
+
+          <ToolbarGroup alignEnd>
+            <ToolbarButton
               disabled={!modified || processing}
               aria-label="Reset adjustments"
+              icon={<RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />}
               onClick={() => {
                 setPitchSemitones(0);
                 setSpeedRatio(1);
                 setReverbAmount?.(0);
               }}
-              className="ribbon-action-btn"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Reset
-            </button>
-          </div>
-        </section>
+              Reset
+            </ToolbarButton>
+          </ToolbarGroup>
+        </ToolbarRow>
       }
       action={{
         label: 'Apply changes',

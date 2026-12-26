@@ -3,6 +3,12 @@ import { GripVertical, Layers, Pause, Play, Plus, Trash2, Upload } from 'lucide-
 import HoldButton from '../../../components/HoldButton';
 import { formatBytes } from '../../../utils/image';
 import { AudioEditorFrame } from './AudioEditorFrame';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../../components/toolbar';
 
 interface AudioJoinerPanelProps {
   file: File;
@@ -134,49 +140,57 @@ export function AudioJoinerPanel({
       metaText={`${joinFiles.length} track${joinFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)} · ${totalDuration === null ? 'Calculating duration' : `${Math.floor(totalDuration / 60)}:${String(Math.floor(totalDuration % 60)).padStart(2, '0')}`} → WAV`}
       className="audio-join-editor"
       controls={
-        <section className="ribbon-toolbar-row audio-join-controls" aria-label="Track sequence controls">
-          <label className="ribbon-group font-mono text-xs">Crossfade <input type="number" min={0} max={10} step={0.5} value={crossfade} onChange={event => setCrossfade?.(Math.max(0, Math.min(10, Number(event.target.value))))} className="w-14 bg-[#141514] border border-zinc-700 p-1" /> seconds</label>
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Queue</span>
+        <ToolbarRow className="audio-join-controls" ariaLabel="Track sequence controls">
+          <ToolbarGroup label="Crossfade">
+            <input
+              type="number"
+              aria-label="Crossfade seconds"
+              min={0}
+              max={10}
+              step={0.5}
+              value={crossfade}
+              onChange={event => setCrossfade?.(Math.max(0, Math.min(10, Number(event.target.value))))}
+              className="h-8 w-14 bg-[#151615] border border-[var(--hw-border)] px-2 font-mono text-xs text-zinc-100 rounded-[2px]"
+            />
+            <span className="font-mono text-[11px] text-zinc-400">s</span>
+          </ToolbarGroup>
+
+          <ToolbarSeparator />
+
+          <ToolbarGroup label="Queue">
             <span className="font-mono text-xs text-zinc-100 tabular-nums">
               {joinFiles.length} {joinFiles.length === 1 ? 'track' : 'tracks'}
             </span>
-          </div>
+          </ToolbarGroup>
 
-          <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Output</span>
+          <ToolbarGroup label="Output">
             <span className="font-mono text-xs text-zinc-200">Seamless PCM WAV</span>
-          </div>
+          </ToolbarGroup>
 
-          <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Sequence</span>
-            <button
-              type="button"
+          <ToolbarGroup label="Sequence">
+            <ToolbarButton
               onClick={reverseOrder}
               disabled={joinFiles.length < 2 || processing}
-              className="ribbon-action-btn"
-              title="Reverse merge track order"
+              tooltip="Reverse merge track order"
             >
               Reverse order
-            </button>
-          </div>
+            </ToolbarButton>
+          </ToolbarGroup>
 
-          <div className="ribbon-group ml-auto">
-            <button
-              type="button"
+          <ToolbarGroup alignEnd>
+            <ToolbarButton
               onClick={() => addInputRef.current?.click()}
               disabled={processing}
-              className="ribbon-action-btn"
+              icon={<Plus className="w-3.5 h-3.5" aria-hidden="true" />}
             >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Add tracks</span>
-            </button>
-          </div>
-        </section>
+            </ToolbarButton>
+          </ToolbarGroup>
+        </ToolbarRow>
       }
       action={{
         label: joinFiles.length < 2 ? 'Join tracks' : `Join ${joinFiles.length} tracks`,

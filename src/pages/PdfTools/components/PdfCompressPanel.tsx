@@ -14,8 +14,15 @@ import { formatBytes } from '../../../utils/image';
 import type { CompressionPreset } from '../../../utils/batch';
 import type { PdfFileInfo } from './LivePdfPreview';
 import SlideCommit from '../../../components/SlideCommit';
-import SquishSwitch from '../../../components/SquishSwitch';
 import GlideSelect from '../../../components/GlideSelect';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSegmented,
+  ToolbarSeparator,
+  ToolbarToggle,
+} from '../../../components/toolbar';
 
 export interface PdfCompressPanelProps {
   multipleFiles: PdfFileInfo[];
@@ -90,177 +97,153 @@ export const PdfCompressPanel: React.FC<PdfCompressPanelProps> = ({
     >
       {/* Compression Settings Moved Cleanly to Unified Top Ribbon */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="PDF compression ribbon">
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            {setCompressionMode && (
-              <>
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Mode</span>
-                  {([
-                    { id: 'lossless', label: 'Vector' },
-                    { id: 'dpi', label: 'DPI' },
-                    { id: 'target', label: 'Target KB' },
-                  ] as const).map(opt => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setCompressionMode(opt.id)}
-                      aria-pressed={compressionMode === opt.id}
-                      className={`ribbon-action-btn ${compressionMode === opt.id ? 'is-active' : ''}`}
-                    >
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="ribbon-divider" aria-hidden="true" />
-              </>
-            )}
+        <ToolbarRow>
+          {setCompressionMode && (
+            <>
+              <ToolbarGroup label="Mode">
+                <ToolbarSegmented
+                  ariaLabel="PDF compression mode"
+                  value={compressionMode}
+                  onChange={setCompressionMode}
+                  options={[
+                    { value: 'lossless', label: 'Vector' },
+                    { value: 'dpi', label: 'DPI' },
+                    { value: 'target', label: 'Target KB' },
+                  ]}
+                />
+              </ToolbarGroup>
+              <ToolbarSeparator />
+            </>
+          )}
 
-            {compressionMode === 'dpi' && setCompressionDpi && (
-              <>
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">DPI</span>
-                  {[72, 96, 150, 200, 300].map(dpiVal => (
-                    <button
-                      key={dpiVal}
-                      type="button"
-                      onClick={() => setCompressionDpi(dpiVal)}
-                      aria-pressed={compressionDpi === dpiVal}
-                      className={`ribbon-action-btn ${compressionDpi === dpiVal ? 'is-active' : ''}`}
-                    >
-                      <span>{dpiVal}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="ribbon-divider" aria-hidden="true" />
-              </>
-            )}
+          {compressionMode === 'dpi' && setCompressionDpi && (
+            <>
+              <ToolbarGroup label="DPI">
+                <ToolbarSegmented
+                  ariaLabel="PDF compression DPI"
+                  value={String(compressionDpi)}
+                  onChange={val => setCompressionDpi(Number(val))}
+                  options={[72, 96, 150, 200, 300].map(dpiVal => ({
+                    value: String(dpiVal),
+                    label: String(dpiVal),
+                  }))}
+                />
+              </ToolbarGroup>
+              <ToolbarSeparator />
+            </>
+          )}
 
-            {compressionMode === 'target' && setCompressionTargetKB && (
-              <>
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Max Size</span>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={10}
-                      max={50000}
-                      value={compressionTargetKB}
-                      onChange={e => {
-                        const val = parseInt(e.target.value, 10);
-                        if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
-                      }}
-                      aria-label="Target KB limit"
-                      className="w-20 h-7 px-2 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono text-white"
-                    />
-                    <span className="text-[10px] font-mono text-zinc-400">KB</span>
-                  </div>
-                  {[
-                    { label: '100K', kb: 100 },
-                    { label: '200K', kb: 200 },
-                    { label: '500K', kb: 500 },
-                    { label: '1M', kb: 1024 },
-                  ].map(preset => (
-                    <button
-                      key={preset.kb}
-                      type="button"
-                      onClick={() => setCompressionTargetKB(preset.kb)}
-                      aria-pressed={compressionTargetKB === preset.kb}
-                      className={`ribbon-action-btn ${compressionTargetKB === preset.kb ? 'is-active' : ''}`}
-                    >
-                      <span>{preset.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="ribbon-divider" aria-hidden="true" />
-              </>
-            )}
-
-            {compressionMode !== 'target' && (
-              <>
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Preset</span>
-                  <GlideSelect
-                    value={compressionPreset}
-                    ariaLabel="Compression preset"
-                    onChange={val => val && setCompressionPreset(val as CompressionPreset)}
-                    options={[
-                      { value: 'light', label: 'Light (High Quality)' },
-                      { value: 'balanced', label: 'Balanced' },
-                      { value: 'aggressive', label: 'Aggressive (Smallest)' },
-                    ]}
-                    surfaceColor="#151615"
-                    highlightColor="#242624"
-                    accentColor="#ececed"
-                    textColor="#ececed"
-                    size="sm"
-                    radius={0}
-                    menuWidth={184}
-                    className="font-mono text-xs"
+          {compressionMode === 'target' && setCompressionTargetKB && (
+            <>
+              <ToolbarGroup label="Max Size">
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={10}
+                    max={50000}
+                    value={compressionTargetKB}
+                    onChange={e => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val) && val > 0) setCompressionTargetKB(val);
+                    }}
+                    aria-label="Target KB limit"
+                    className="w-20 h-8 px-2 bg-[#151615] border border-[var(--hw-border)] text-xs font-mono text-white rounded-[2px]"
                   />
+                  <span className="text-[10px] font-mono text-zinc-400">KB</span>
                 </div>
-                <span className="ribbon-divider" aria-hidden="true" />
-              </>
-            )}
+                {[
+                  { label: '100K', kb: 100 },
+                  { label: '200K', kb: 200 },
+                  { label: '500K', kb: 500 },
+                  { label: '1M', kb: 1024 },
+                ].map(preset => (
+                  <ToolbarButton
+                    key={preset.kb}
+                    active={compressionTargetKB === preset.kb}
+                    onClick={() => setCompressionTargetKB(preset.kb)}
+                  >
+                    <span>{preset.label}</span>
+                  </ToolbarButton>
+                ))}
+              </ToolbarGroup>
+              <ToolbarSeparator />
+            </>
+          )}
 
-            <div className="ribbon-group">
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={removeCompressionMetadata}
-                  onChange={setRemoveCompressionMetadata}
-                  ariaLabel="Strip metadata"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Strip metadata</span>
-              </div>
-              <label className="ribbon-action-btn cursor-pointer">
-                <input
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  multiple
-                  className="sr-only"
-                  onChange={(e) => {
-                    if (e.target.files?.length) {
-                      onFilesSelected(Array.from(e.target.files));
-                      e.target.value = '';
-                    }
-                  }}
-                />
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add PDFs</span>
-              </label>
-            </div>
-            {multipleFiles.length > 0 && (
-              <div className="ribbon-group ml-auto">
-                <HoldButton
+          {compressionMode !== 'target' && (
+            <>
+              <ToolbarGroup label="Preset">
+                <GlideSelect
+                  value={compressionPreset}
+                  ariaLabel="Compression preset"
+                  onChange={val => val && setCompressionPreset(val as CompressionPreset)}
+                  options={[
+                    { value: 'light', label: 'Light (High Quality)' },
+                    { value: 'balanced', label: 'Balanced' },
+                    { value: 'aggressive', label: 'Aggressive (Smallest)' },
+                  ]}
+                  surfaceColor="#151615"
+                  highlightColor="#242624"
+                  accentColor="#ececed"
+                  textColor="#ececed"
                   size="sm"
                   radius={0}
-                  holdTime={400}
-                  resetAfter={240}
-                  backgroundColor="#151615"
-                  fillColor="#ff4d4d"
-                  textColor="#a1a1aa"
-                  fillTextColor="#ffffff"
-                  icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                  doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                  doneLabel="Cleared"
-                  onHold={onClearAll}
-                  aria-label="Clear all queued PDFs"
-                  title="Hold to clear all"
-                  className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
-                >
-                  Clear all
-                </HoldButton>
-              </div>
-            )}
-          </div>
-        </div>
+                  menuWidth={184}
+                  className="font-mono text-xs"
+                />
+              </ToolbarGroup>
+              <ToolbarSeparator />
+            </>
+          )}
+
+          <ToolbarGroup>
+            <ToolbarToggle
+              checked={removeCompressionMetadata}
+              onChange={setRemoveCompressionMetadata}
+              label="Strip metadata"
+              ariaLabel="Strip metadata"
+            />
+            <label className="ctb-btn cursor-pointer">
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    onFilesSelected(Array.from(e.target.files));
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add PDFs</span>
+            </label>
+          </ToolbarGroup>
+          {multipleFiles.length > 0 && (
+            <ToolbarGroup alignEnd>
+              <HoldButton
+                size="sm"
+                radius={0}
+                holdTime={400}
+                resetAfter={240}
+                backgroundColor="#151615"
+                fillColor="#ff4d4d"
+                textColor="#a1a1aa"
+                fillTextColor="#ffffff"
+                icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                doneLabel="Cleared"
+                onHold={onClearAll}
+                aria-label="Clear all queued PDFs"
+                title="Hold to clear all"
+                className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+              >
+                Clear all
+              </HoldButton>
+            </ToolbarGroup>
+          )}
+        </ToolbarRow>
       </div>
 
       {/* Main Stage (Left) + Right Drag-and-Drop Queue Panel (Right) */}

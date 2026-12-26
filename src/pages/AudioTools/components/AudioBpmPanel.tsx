@@ -4,6 +4,12 @@ import { CustomAudioPlayer } from '../../../components/Common/CustomAudioPlayer'
 import type { AudioAnalysisResult } from '../../../utils/audioAnalysis';
 import { AudioEditorFrame } from './AudioEditorFrame';
 import { transposeKeyAndBpm } from '../../../utils/audioAnalysis';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../../components/toolbar';
 
 interface AudioBpmPanelProps {
   file: File;
@@ -46,9 +52,8 @@ export function AudioBpmPanel({
       metaText={`${ext} · ${sampleRateLabel}`}
       className="audio-analysis-editor"
       controls={
-        <section className="ribbon-toolbar-row audio-analysis-controls" aria-label="Harmonic analysis status">
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Status</span>
+        <ToolbarRow className="audio-analysis-controls" ariaLabel="Harmonic analysis status">
+          <ToolbarGroup label="Status">
             <span className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-100">
               <span
                 className={`w-2 h-2 inline-block ${
@@ -58,36 +63,32 @@ export function AudioBpmPanel({
               />
               <strong>{statusLabel}</strong>
             </span>
-          </div>
+          </ToolbarGroup>
 
-          <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Sample rate</span>
+          <ToolbarGroup label="Sample rate">
             <span className="font-mono text-xs text-zinc-200 tabular-nums">{sampleRateLabel}</span>
-          </div>
+          </ToolbarGroup>
 
-          <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-          <div className="ribbon-group">
-            <span className="ribbon-group__label">Analyzer</span>
+          <ToolbarGroup label="Analyzer">
             <span className="font-mono text-xs text-zinc-400">Essentia WASM · 36-bin HPCP</span>
-          </div>
+          </ToolbarGroup>
 
           {onReanalyze && (
-            <div className="ribbon-group ml-auto">
-              <button
-                type="button"
+            <ToolbarGroup alignEnd>
+              <ToolbarButton
                 onClick={onReanalyze}
                 disabled={analyzingBpm}
-                className="ribbon-action-btn"
+                icon={<RefreshCw className={`w-3.5 h-3.5 ${analyzingBpm ? 'animate-spin' : ''}`} aria-hidden="true" />}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${analyzingBpm ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>{analyzingBpm ? 'Scanning...' : 'Re-analyze'}</span>
-              </button>
-            </div>
+              </ToolbarButton>
+            </ToolbarGroup>
           )}
-        </section>
+        </ToolbarRow>
       }
     >
       <section className="audio-analysis-preview space-y-4">

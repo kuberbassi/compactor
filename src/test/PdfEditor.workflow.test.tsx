@@ -114,23 +114,29 @@ describe('PdfEditor workflow', () => {
     expect(container.querySelector('.pdf-editor__fabric-layer')).toHaveClass('is-copy-text');
     expect(container.querySelector('.pdf-editor__text-layer')).toHaveClass('is-copy-text');
 
-    // Edit & Format combines tools and formatting controls into one stable tab (no layout jump)
+    // Edit & Format uses a single contextual row; formatting lives cleanly in popovers until an object/tool is active
     const editFormatTab = screen.getByRole('tab', { name: /edit & format/i });
     expect(editFormatTab).toBeVisible();
     expect(screen.queryByRole('tab', { name: /format & style/i })).not.toBeInTheDocument();
 
     fireEvent.click(editFormatTab);
+    fireEvent.click(screen.getByRole('button', { name: /text formatting/i }));
+    expect(screen.getByRole('dialog', { name: 'Text Style' })).toBeVisible();
     expect(screen.getByRole('button', { name: /bold/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /italic/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /underline/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /strikethrough/i })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    fireEvent.click(screen.getByRole('button', { name: /paragraph settings/i }));
+    expect(screen.getByRole('dialog', { name: 'Paragraph' })).toBeVisible();
     expect(screen.getByRole('button', { name: /align justify/i })).toBeVisible();
     expect(screen.getByText('Tracking')).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
 
-    fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));
-    expect(editFormatTab).toHaveAttribute('aria-selected', 'true');
-
-    // Figma-style Fill color popover opens with transparent checkerboard swatch and hex input
+    // Stroke & Fill popover opens Fill color picker with transparent checkerboard swatch and hex input
+    fireEvent.click(screen.getByRole('button', { name: /stroke and fill style/i }));
+    expect(screen.getByRole('dialog', { name: 'Stroke & Fill' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /fill color/i }));
     expect(screen.getByRole('dialog', { name: /fill color menu/i })).toBeVisible();
     const transparentSwatch = screen.getByRole('button', { name: 'Transparent' });
@@ -141,10 +147,23 @@ describe('PdfEditor workflow', () => {
     expect(screen.getByRole('button', { name: /fill color/i })).toHaveTextContent('#22C55E');
     fireEvent.click(transparentSwatch);
     expect(screen.getByRole('button', { name: /fill color/i })).toHaveTextContent(/clear/i);
+    fireEvent.keyDown(document, { key: 'Escape' });
 
-    // View tab uses keycap shortcuts & dropdown Zoom (no Show Layers button)
+    // Shapes dropdown houses Rectangle / Circle / Line / Arrow
+    fireEvent.click(screen.getByRole('button', { name: 'Shapes menu' }));
+    expect(screen.getByRole('menuitem', { name: 'Rectangle' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Double-clicking Add text keeps Edit & Format active and surfaces text controls contextually
+    fireEvent.doubleClick(screen.getByRole('button', { name: /add text/i }));
+    expect(editFormatTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /bold/i })).toBeVisible();
+
+    // View tab uses Zoom dropdown and Shortcuts popover
     fireEvent.click(screen.getByRole('tab', { name: /^view$/i }));
     expect(screen.queryByRole('button', { name: /show layers/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /keyboard shortcuts/i }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeVisible();
     expect(screen.getByText('Ctrl+Z/Y')).toBeVisible();
 
     expect(screen.getByRole('slider', { name: /slide to export pdf/i })).not.toHaveAttribute('aria-disabled', 'true');

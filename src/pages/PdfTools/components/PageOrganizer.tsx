@@ -19,6 +19,13 @@ import type { PdfFileInfo } from './LivePdfPreview';
 import { PdfSinglePageStage } from './PdfSinglePageStage';
 import { getDefaultPageZoom } from '../pdfPageDisplay';
 import GlideSelect from '../../../components/GlideSelect';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../../components/toolbar';
 
 export interface PageItem {
   id: string;
@@ -110,125 +117,120 @@ export const PageOrganizer: React.FC<PageOrganizerProps> = ({
     >
       {/* Unified Single Organize Ribbon Shelf */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Page organizer ribbon">
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Rotate All</span>
-              <button type="button" onClick={() => onRotateAll(-90)} className="ribbon-action-btn" title="Rotate every page left">
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Left 90°</span>
-              </button>
-              <button type="button" onClick={() => onRotateAll(90)} className="ribbon-action-btn" title="Rotate every page right">
-                <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Right 90°</span>
-              </button>
-            </div>
+        <ToolbarRow>
+          <ToolbarGroup label="Rotate All">
+            <ToolbarIconButton
+              icon={<RotateCcw />}
+              label="Rotate all left 90°"
+              tooltip="Rotate every page left 90°"
+              onClick={() => onRotateAll(-90)}
+            />
+            <ToolbarIconButton
+              icon={<RotateCw />}
+              label="Rotate all right 90°"
+              tooltip="Rotate every page right 90°"
+              onClick={() => onRotateAll(90)}
+            />
+          </ToolbarGroup>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+          <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Cleanup</span>
-              <button
-                type="button"
-                className={`ribbon-action-btn ${visibleBlankStatus === 'ready' && blankPageCount > 0 ? 'is-active' : ''}`}
-                onClick={onRemoveBlankPages}
-                disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
-                title={
-                  visibleBlankStatus === 'scanning'
-                    ? 'Checking pages while previews load'
-                    : visibleBlankStatus === 'ready'
-                      ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}`
-                      : visibleBlankStatus === 'error'
-                        ? 'Blank-page check could not be completed'
-                        : 'No blank pages detected'
-                }
-              >
-                {visibleBlankStatus === 'scanning' ? (
+          <ToolbarGroup label="Cleanup">
+            <ToolbarButton
+              active={visibleBlankStatus === 'ready' && blankPageCount > 0}
+              onClick={onRemoveBlankPages}
+              disabled={visibleBlankStatus !== 'ready' || blankPageCount === 0}
+              tooltip={
+                visibleBlankStatus === 'scanning'
+                  ? 'Checking pages while previews load'
+                  : visibleBlankStatus === 'ready'
+                    ? `Remove ${blankPageCount} detected blank ${blankPageCount === 1 ? 'page' : 'pages'}`
+                    : visibleBlankStatus === 'error'
+                      ? 'Blank-page check could not be completed'
+                      : 'No blank pages detected'
+              }
+              icon={
+                visibleBlankStatus === 'scanning' ? (
                   <LoaderCircle className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 ) : visibleBlankStatus === 'none' ? (
                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : (
                   <FileMinus2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {visibleBlankStatus === 'scanning'
-                    ? 'Scanning…'
-                    : visibleBlankStatus === 'ready'
-                      ? `Remove Blanks (${blankPageCount})`
-                      : visibleBlankStatus === 'error'
-                        ? 'Check Unavailable'
-                        : 'No Blank Pages'}
-                </span>
-              </button>
-            </div>
+                )
+              }
+            >
+              <span>
+                {visibleBlankStatus === 'scanning'
+                  ? 'Scanning…'
+                  : visibleBlankStatus === 'ready'
+                    ? `Remove Blanks (${blankPageCount})`
+                    : visibleBlankStatus === 'error'
+                      ? 'Check Unavailable'
+                      : 'No Blank Pages'}
+              </span>
+            </ToolbarButton>
+          </ToolbarGroup>
 
-            <span className="ribbon-divider" aria-hidden="true" />
+          <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Crop Margins</span>
-              <button
-                type="button"
-                className={`ribbon-action-btn ${cropEnabled ? 'is-active' : ''}`}
-                aria-pressed={cropEnabled}
-                onClick={() => onCropEnabledChange(!cropEnabled)}
-                title="Crop margins when exporting"
-              >
-                {cropEnabled ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Crop className="w-3.5 h-3.5" aria-hidden="true" />}
-                <span>Enable Crop</span>
-              </button>
-              {cropEnabled && (
-                <label className="pdf-organizer__inline-option">
-                  <input
-                    type="number"
-                    min="0"
-                    max="20"
-                    value={cropMarginsPct}
-                    onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))}
-                    aria-label="Crop margin percent"
-                  />
-                  <span>%</span>
-                </label>
-              )}
-            </div>
-
-            <span className="ribbon-divider" aria-hidden="true" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Page Numbers</span>
-              <button
-                type="button"
-                className={`ribbon-action-btn ${addPageNumbers ? 'is-active' : ''}`}
-                aria-pressed={addPageNumbers}
-                onClick={() => onAddPageNumbersChange(!addPageNumbers)}
-                title="Add page numbers when exporting"
-              >
-                {addPageNumbers ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Hash className="w-3.5 h-3.5" aria-hidden="true" />}
-                <span>Number Pages</span>
-              </button>
-              {addPageNumbers && (
-                <GlideSelect
-                  value={pageNumberPosition}
-                  ariaLabel="Page number position"
-                  onChange={value => {
-                    if (value === 'top' || value === 'bottom') onPageNumberPositionChange(value);
-                  }}
-                  options={[
-                    { value: 'bottom', label: 'Bottom' },
-                    { value: 'top', label: 'Top' },
-                  ]}
-                  surfaceColor="#151615"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  menuWidth={112}
-                  className="font-mono text-xs"
+          <ToolbarGroup label="Crop Margins">
+            <ToolbarButton
+              active={cropEnabled}
+              onClick={() => onCropEnabledChange(!cropEnabled)}
+              tooltip="Crop margins when exporting"
+              icon={cropEnabled ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Crop className="w-3.5 h-3.5" aria-hidden="true" />}
+            >
+              <span>Enable Crop</span>
+            </ToolbarButton>
+            {cropEnabled && (
+              <label className="pdf-organizer__inline-option">
+                <input
+                  type="number"
+                  min="0"
+                  max="20"
+                  value={cropMarginsPct}
+                  onChange={event => onCropMarginsChange(Math.min(20, Math.max(0, Number(event.target.value) || 0)))}
+                  aria-label="Crop margin percent"
                 />
-              )}
-            </div>
-          </div>
-        </div>
+                <span>%</span>
+              </label>
+            )}
+          </ToolbarGroup>
+
+          <ToolbarSeparator />
+
+          <ToolbarGroup label="Page Numbers">
+            <ToolbarButton
+              active={addPageNumbers}
+              onClick={() => onAddPageNumbersChange(!addPageNumbers)}
+              tooltip="Add page numbers when exporting"
+              icon={addPageNumbers ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Hash className="w-3.5 h-3.5" aria-hidden="true" />}
+            >
+              <span>Number Pages</span>
+            </ToolbarButton>
+            {addPageNumbers && (
+              <GlideSelect
+                value={pageNumberPosition}
+                ariaLabel="Page number position"
+                onChange={value => {
+                  if (value === 'top' || value === 'bottom') onPageNumberPositionChange(value);
+                }}
+                options={[
+                  { value: 'bottom', label: 'Bottom' },
+                  { value: 'top', label: 'Top' },
+                ]}
+                surfaceColor="#151615"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="sm"
+                radius={0}
+                menuWidth={112}
+                className="font-mono text-xs"
+              />
+            )}
+          </ToolbarGroup>
+        </ToolbarRow>
       </div>
 
       {/* Main Single-Page Stage (Left) + Square Ordering Panel (Right) */}

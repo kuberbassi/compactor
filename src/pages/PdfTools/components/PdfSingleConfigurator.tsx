@@ -23,8 +23,15 @@ import { getDefaultPageZoom } from '../pdfPageDisplay';
 import type { PdfFileInfo } from './LivePdfPreview';
 import { PdfSinglePageStage } from './PdfSinglePageStage';
 import SlideCommit from '../../../components/SlideCommit';
-import ScrubField from '../../../components/ScrubField';
 import GlideSelect from '../../../components/GlideSelect';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarNumberInput,
+  ToolbarRow,
+  ToolbarSegmented,
+  ToolbarSeparator,
+} from '../../../components/toolbar';
 
 export interface PdfSingleConfiguratorProps {
   singleFile: PdfFileInfo;
@@ -193,526 +200,466 @@ export const PdfSingleConfigurator: React.FC<PdfSingleConfiguratorProps> = ({
     >
       {/* Unified Top Ribbon Toolbar Strip (No Left Settings Sidebar) */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="PDF tool options ribbon">
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            {/* ── SPLIT PDF CONTROLS ── */}
-            {activeTool === 'pdf-split' && (
-              <>
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Select</span>
-                  {(['all', 'none', 'odd', 'even'] as const).map(preset => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setSplitPreset(preset)}
-                      className="ribbon-action-btn capitalize"
-                    >
-                      <span>{preset}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="ribbon-divider" aria-hidden="true" />
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Page Range</span>
-                  <input
-                    type="text"
-                    value={pageRangeText}
-                    onChange={e => setPageRangeText(e.target.value)}
-                    placeholder="e.g. 1-2, 5, 8-10"
-                    aria-label="Pages to split"
-                    className="h-7 px-2.5 w-44 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
-                  />
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    {selectedPagesInSplit.length} of {pagesList.length} selected
-                  </span>
-                </div>
-              </>
-            )}
-
-            {/* ── STAMP & SIGN CONTROLS ── */}
-            {['pdf-watermark', 'pdf-sign', 'pdf-stamps'].includes(activeTool) && (
-              <>
-                <div className="ribbon-group" role="navigation" aria-label="PDF stamp and signature tools">
-                  <span className="ribbon-group__label">Mode</span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-watermark')}
-                    aria-pressed={activeTool === 'pdf-watermark'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-watermark' ? 'is-active' : ''}`}
+        <ToolbarRow>
+          {/* ── SPLIT PDF CONTROLS ── */}
+          {activeTool === 'pdf-split' && (
+            <>
+              <ToolbarGroup label="Select">
+                {(['all', 'none', 'odd', 'even'] as const).map(preset => (
+                  <ToolbarButton
+                    key={preset}
+                    onClick={() => setSplitPreset(preset)}
+                    className="capitalize"
                   >
-                    <Droplets className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Watermark</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-sign')}
-                    aria-pressed={activeTool === 'pdf-sign'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-sign' ? 'is-active' : ''}`}
-                  >
-                    <PenTool className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Sign</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-stamps')}
-                    aria-pressed={activeTool === 'pdf-stamps'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-stamps' ? 'is-active' : ''}`}
-                  >
-                    <Stamp className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Stamp</span>
-                  </button>
-                </div>
-
-                <span className="ribbon-divider" aria-hidden="true" />
-
-                {activeTool === 'pdf-watermark' && (
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Watermark</span>
-                    <input
-                      type="text"
-                      value={watermarkText}
-                      onChange={e => setWatermarkText(e.target.value)}
-                      placeholder="CONFIDENTIAL"
-                      aria-label="Watermark text"
-                      className="h-7 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
-                    />
-                    <GlideSelect
-                      value={watermarkPos}
-                      ariaLabel="Watermark position"
-                      onChange={val => val && setWatermarkPos(val as typeof watermarkPos)}
-                      options={[
-                        { value: 'diagonal', label: 'Diagonal 45°' },
-                        { value: 'pattern', label: 'Tiled Pattern' },
-                        { value: 'header', label: 'Top Header' },
-                        { value: 'footer', label: 'Bottom Footer' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={148}
-                      className="font-mono text-xs"
-                    />
-                    <GlideSelect
-                      value={watermarkColor}
-                      ariaLabel="Watermark color"
-                      onChange={val => val && setWatermarkColor(val as typeof watermarkColor)}
-                      options={[
-                        { value: 'red', label: 'Crimson Red' },
-                        { value: 'blue', label: 'Royal Blue' },
-                        { value: 'black', label: 'Deep Charcoal' },
-                        { value: 'gray', label: 'Neutral Gray' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={142}
-                      className="font-mono text-xs"
-                    />
-                    <ScrubField
-                      label="Opacity"
-                      value={Math.round(watermarkOpacity * 100)}
-                      min={10}
-                      max={90}
-                      step={5}
-                      suffix="%"
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => setWatermarkOpacity(Math.round(v) / 100)}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                )}
-
-                {activeTool === 'pdf-sign' && (
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Signature</span>
-                    <input
-                      type="text"
-                      value={signatureText}
-                      onChange={e => setSignatureText(e.target.value)}
-                      placeholder="Authorized Signature"
-                      aria-label="Signature text"
-                      className="h-7 px-2 w-40 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
-                    />
-                    <GlideSelect
-                      value={signaturePos}
-                      ariaLabel="Signature position"
-                      onChange={val => val && setSignaturePos(val as typeof signaturePos)}
-                      options={[
-                        { value: 'bottom-right', label: 'Bottom Right' },
-                        { value: 'bottom-left', label: 'Bottom Left' },
-                        { value: 'top-right', label: 'Top Right' },
-                        { value: 'center', label: 'Center' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={136}
-                      className="font-mono text-xs"
-                    />
-                    <GlideSelect
-                      value={signatureColor}
-                      ariaLabel="Signature ink color"
-                      onChange={val => val && setSignatureColor(val as typeof signatureColor)}
-                      options={[
-                        { value: 'blue', label: 'Ink Blue' },
-                        { value: 'black', label: 'Deep Black' },
-                        { value: 'red', label: 'Red' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={124}
-                      className="font-mono text-xs"
-                    />
-                    <GlideSelect
-                      value={signatureTargetPages}
-                      ariaLabel="Signature target pages"
-                      onChange={val => val && setSignatureTargetPages(val as typeof signatureTargetPages)}
-                      options={[
-                        { value: 'last-page', label: 'Last Page' },
-                        { value: 'first-page', label: 'First Page' },
-                        { value: 'all-pages', label: 'All Pages' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={124}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                )}
-
-                {activeTool === 'pdf-stamps' && (
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Stamp</span>
-                    <GlideSelect
-                      value={stampPreset}
-                      ariaLabel="Stamp preset"
-                      onChange={val => val && setStampPreset(val)}
-                      options={[
-                        { value: 'APPROVED', label: 'APPROVED' },
-                        { value: 'CONFIDENTIAL', label: 'CONFIDENTIAL' },
-                        { value: 'FINAL DRAFT', label: 'FINAL DRAFT' },
-                        { value: 'EXPIRED', label: 'EXPIRED' },
-                        { value: 'PAID', label: 'PAID' },
-                        { value: 'CANCELLED', label: 'CANCELLED' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={146}
-                      className="font-mono text-xs"
-                    />
-                    <GlideSelect
-                      value={stampPosition}
-                      ariaLabel="Stamp position"
-                      onChange={val => val && setStampPosition(val as typeof stampPosition)}
-                      options={[
-                        { value: 'bottom-right', label: 'Bottom Right' },
-                        { value: 'bottom-left', label: 'Bottom Left' },
-                        { value: 'top-right', label: 'Top Right' },
-                        { value: 'center', label: 'Center' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={136}
-                      className="font-mono text-xs"
-                    />
-                    <GlideSelect
-                      value={stampTargetPages}
-                      ariaLabel="Stamp target pages"
-                      onChange={val => val && setStampTargetPages(val as typeof stampTargetPages)}
-                      options={[
-                        { value: 'last-page', label: 'Last Page' },
-                        { value: 'first-page', label: 'First Page' },
-                        { value: 'all-pages', label: 'All Pages' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={124}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* ── SECURITY CONTROLS (Lock / Unlock / Flatten / OCR) ── */}
-            {['pdf-protect', 'pdf-unlock', 'pdf-flatten', 'pdf-flatten-forms', 'pdf-flatten-entire', 'pdf-ocr'].includes(activeTool) && (
-              <>
-                <div className="ribbon-group" role="navigation" aria-label="PDF security actions">
-                  <span className="ribbon-group__label">Security</span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-protect')}
-                    aria-pressed={activeTool === 'pdf-protect'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-protect' ? 'is-active' : ''}`}
-                  >
-                    <LockIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Lock</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-unlock')}
-                    disabled={!pdfIsEncrypted}
-                    aria-pressed={activeTool === 'pdf-unlock'}
-                    title={pdfIsEncrypted ? 'Remove password protection' : 'This PDF is already unlocked'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-unlock' ? 'is-active' : ''}`}
-                  >
-                    <UnlockIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Unlock</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-flatten-entire')}
-                    aria-pressed={activeTool.startsWith('pdf-flatten')}
-                    className={`ribbon-action-btn ${activeTool.startsWith('pdf-flatten') ? 'is-active' : ''}`}
-                  >
-                    <ShieldIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Flatten</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTool('pdf-ocr')}
-                    aria-pressed={activeTool === 'pdf-ocr'}
-                    className={`ribbon-action-btn ${activeTool === 'pdf-ocr' ? 'is-active' : ''}`}
-                  >
-                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>OCR</span>
-                  </button>
-                </div>
-
-                <span className="ribbon-divider" aria-hidden="true" />
-
-                {activeTool === 'pdf-protect' && (
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Password</span>
-                    <div className="relative flex items-center">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={securityPassword}
-                        onChange={e => setSecurityPassword(e.target.value)}
-                        placeholder="Enter password to encrypt"
-                        aria-label="Set PDF password"
-                        className="h-7 px-2.5 pr-8 w-52 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-1.5 text-zinc-400 hover:text-white cursor-pointer p-0.5"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <EyeSlashIcon className="w-3.5 h-3.5" /> : <EyeIcon className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {activeTool.startsWith('pdf-flatten') && (
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Quality</span>
-                    <GlideSelect
-                      value={flattenQuality}
-                      ariaLabel="Flatten quality"
-                      onChange={value => value && setFlattenQuality(value as typeof flattenQuality)}
-                      options={[
-                        { value: 'standard', label: 'Standard · 150 DPI' },
-                        { value: 'high', label: 'High · 300 DPI' },
-                        { value: 'print', label: 'Print · 600 DPI' },
-                      ]}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={172}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                )}
-
-                {activeTool === 'pdf-ocr' && (
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    Adds searchable English text layer locally while keeping each page visually unchanged.
-                  </span>
-                )}
-
-                {activeTool === 'pdf-unlock' && (
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    {pdfIsEncrypted ? 'Strips encryption and exports an unlocked PDF copy.' : 'This PDF is already unlocked.'}
-                  </span>
-                )}
-              </>
-            )}
-
-            {/* ── CONVERT -> EXPORT PDF CONTROLS ── */}
-            {activeTool === 'pdf-to-image' && (
-              <>
-                <div className="ribbon-group" role="navigation" aria-label="PDF conversion mode">
-                  <span className="ribbon-group__label">Convert</span>
-                  <button
-                    type="button"
-                    className="ribbon-action-btn is-active"
-                    onClick={() => onSelectTool('pdf-to-image')}
-                  >
-                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Export PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ribbon-action-btn"
-                    onClick={() => onSelectTool('pdf-jpg-to-pdf')}
-                  >
-                    <Images className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Img → PDF</span>
-                  </button>
-                </div>
-
-                <span className="ribbon-divider" aria-hidden="true" />
-
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Format</span>
-                  <button
-                    type="button"
-                    onClick={() => setPdfExportMode('png')}
-                    aria-pressed={pdfExportMode === 'png'}
-                    className={`ribbon-action-btn ${pdfExportMode === 'png' ? 'is-active' : ''}`}
-                  >
-                    <span>PNG (300 DPI)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPdfExportMode('jpg')}
-                    aria-pressed={pdfExportMode === 'jpg'}
-                    className={`ribbon-action-btn ${pdfExportMode === 'jpg' ? 'is-active' : ''}`}
-                  >
-                    <span>JPG (300 DPI)</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pdfTextLayerStatus !== 'available'}
-                    onClick={() => setPdfExportMode('markdown')}
-                    aria-pressed={pdfExportMode === 'markdown'}
-                    title={
-                      pdfTextLayerStatus === 'checking'
-                        ? 'Checking for selectable text…'
-                        : pdfTextLayerStatus === 'unavailable'
-                          ? 'No selectable text detected. Run OCR first.'
-                          : 'Export structured text as Markdown'
-                    }
-                    className={`ribbon-action-btn ${pdfExportMode === 'markdown' ? 'is-active' : ''}`}
-                  >
-                    <span>{pdfTextLayerStatus === 'checking' ? 'Markdown…' : 'Markdown'}</span>
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* ── PAGE NUMBERS / CROP / REDACT STANDALONE FALLBACKS ── */}
-            {activeTool === 'pdf-page-numbers' && (
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Position</span>
-                <button
-                  type="button"
-                  onClick={() => setPageNumberPosition('bottom')}
-                  aria-pressed={pageNumberPosition === 'bottom'}
-                  className={`ribbon-action-btn ${pageNumberPosition === 'bottom' ? 'is-active' : ''}`}
-                >
-                  <Hash className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Bottom Footer</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPageNumberPosition('top')}
-                  aria-pressed={pageNumberPosition === 'top'}
-                  className={`ribbon-action-btn ${pageNumberPosition === 'top' ? 'is-active' : ''}`}
-                >
-                  <Hash className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Top Header</span>
-                </button>
-              </div>
-            )}
-
-            {activeTool === 'pdf-crop-tool' && (
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Crop</span>
-                <Crop className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                <ScrubField
-                  label="Margin"
-                  value={cropMarginsPct}
-                  min={5}
-                  max={30}
-                  step={1}
-                  suffix="%"
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
-                  onChange={v => setCropMarginsPct(Math.round(v))}
+                    <span>{preset}</span>
+                  </ToolbarButton>
+                ))}
+              </ToolbarGroup>
+              <ToolbarSeparator />
+              <ToolbarGroup label="Page Range">
+                <input
+                  type="text"
+                  value={pageRangeText}
+                  onChange={e => setPageRangeText(e.target.value)}
+                  placeholder="e.g. 1-2, 5, 8-10"
+                  aria-label="Pages to split"
+                  className="h-8 px-2.5 w-44 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white rounded-[2px]"
                 />
-              </div>
-            )}
+                <span className="font-mono text-[11px] text-zinc-400">
+                  {selectedPagesInSplit.length} of {pagesList.length} selected
+                </span>
+              </ToolbarGroup>
+            </>
+          )}
 
-            {activeTool === 'pdf-redact' && (
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Mode</span>
-                <button
-                  type="button"
-                  onClick={() => setRedactMode('redact')}
-                  aria-pressed={redactMode === 'redact'}
-                  className={`ribbon-action-btn ${redactMode === 'redact' ? 'is-active' : ''}`}
+          {/* ── STAMP & SIGN CONTROLS ── */}
+          {['pdf-watermark', 'pdf-sign', 'pdf-stamps'].includes(activeTool) && (
+            <>
+              <div className="ctb-group" role="navigation" aria-label="PDF stamp and signature tools">
+                <span className="ctb-group__label">Mode</span>
+                <ToolbarButton
+                  active={activeTool === 'pdf-watermark'}
+                  onClick={() => onSelectTool('pdf-watermark')}
+                  icon={<Droplets className="w-3.5 h-3.5" aria-hidden="true" />}
                 >
-                  <span>Blackout</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRedactMode('text')}
-                  aria-pressed={redactMode === 'text'}
-                  className={`ribbon-action-btn ${redactMode === 'text' ? 'is-active' : ''}`}
+                  <span>Watermark</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={activeTool === 'pdf-sign'}
+                  onClick={() => onSelectTool('pdf-sign')}
+                  icon={<PenTool className="w-3.5 h-3.5" aria-hidden="true" />}
                 >
-                  <span>Text Overlay</span>
-                </button>
-                {redactMode === 'text' && (
+                  <span>Sign</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={activeTool === 'pdf-stamps'}
+                  onClick={() => onSelectTool('pdf-stamps')}
+                  icon={<Stamp className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Stamp</span>
+                </ToolbarButton>
+              </div>
+
+              <ToolbarSeparator />
+
+              {activeTool === 'pdf-watermark' && (
+                <ToolbarGroup label="Watermark">
                   <input
                     type="text"
-                    value={redactTextContent}
-                    onChange={e => setRedactTextContent(e.target.value)}
-                    aria-label="Redaction overlay text"
-                    className="h-7 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white"
+                    value={watermarkText}
+                    onChange={e => setWatermarkText(e.target.value)}
+                    placeholder="CONFIDENTIAL"
+                    aria-label="Watermark text"
+                    className="h-8 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white rounded-[2px]"
                   />
-                )}
+                  <GlideSelect
+                    value={watermarkPos}
+                    ariaLabel="Watermark position"
+                    onChange={val => val && setWatermarkPos(val as typeof watermarkPos)}
+                    options={[
+                      { value: 'diagonal', label: 'Diagonal 45°' },
+                      { value: 'pattern', label: 'Tiled Pattern' },
+                      { value: 'header', label: 'Top Header' },
+                      { value: 'footer', label: 'Bottom Footer' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={148}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={watermarkColor}
+                    ariaLabel="Watermark color"
+                    onChange={val => val && setWatermarkColor(val as typeof watermarkColor)}
+                    options={[
+                      { value: 'red', label: 'Crimson Red' },
+                      { value: 'blue', label: 'Royal Blue' },
+                      { value: 'black', label: 'Deep Charcoal' },
+                      { value: 'gray', label: 'Neutral Gray' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={142}
+                    className="font-mono text-xs"
+                  />
+                  <ToolbarNumberInput
+                    label="Opacity"
+                    value={Math.round(watermarkOpacity * 100)}
+                    min={10}
+                    max={90}
+                    step={5}
+                    suffix="%"
+                    onChange={v => setWatermarkOpacity(Math.round(v) / 100)}
+                  />
+                </ToolbarGroup>
+              )}
+
+              {activeTool === 'pdf-sign' && (
+                <ToolbarGroup label="Signature">
+                  <input
+                    type="text"
+                    value={signatureText}
+                    onChange={e => setSignatureText(e.target.value)}
+                    placeholder="Authorized Signature"
+                    aria-label="Signature text"
+                    className="h-8 px-2 w-40 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white rounded-[2px]"
+                  />
+                  <GlideSelect
+                    value={signaturePos}
+                    ariaLabel="Signature position"
+                    onChange={val => val && setSignaturePos(val as typeof signaturePos)}
+                    options={[
+                      { value: 'bottom-right', label: 'Bottom Right' },
+                      { value: 'bottom-left', label: 'Bottom Left' },
+                      { value: 'top-right', label: 'Top Right' },
+                      { value: 'center', label: 'Center' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={136}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={signatureColor}
+                    ariaLabel="Signature ink color"
+                    onChange={val => val && setSignatureColor(val as typeof signatureColor)}
+                    options={[
+                      { value: 'blue', label: 'Ink Blue' },
+                      { value: 'black', label: 'Deep Black' },
+                      { value: 'red', label: 'Red' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={124}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={signatureTargetPages}
+                    ariaLabel="Signature target pages"
+                    onChange={val => val && setSignatureTargetPages(val as typeof signatureTargetPages)}
+                    options={[
+                      { value: 'last-page', label: 'Last Page' },
+                      { value: 'first-page', label: 'First Page' },
+                      { value: 'all-pages', label: 'All Pages' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={124}
+                    className="font-mono text-xs"
+                  />
+                </ToolbarGroup>
+              )}
+
+              {activeTool === 'pdf-stamps' && (
+                <ToolbarGroup label="Stamp">
+                  <GlideSelect
+                    value={stampPreset}
+                    ariaLabel="Stamp preset"
+                    onChange={val => val && setStampPreset(val)}
+                    options={[
+                      { value: 'APPROVED', label: 'APPROVED' },
+                      { value: 'CONFIDENTIAL', label: 'CONFIDENTIAL' },
+                      { value: 'FINAL DRAFT', label: 'FINAL DRAFT' },
+                      { value: 'EXPIRED', label: 'EXPIRED' },
+                      { value: 'PAID', label: 'PAID' },
+                      { value: 'CANCELLED', label: 'CANCELLED' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={146}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={stampPosition}
+                    ariaLabel="Stamp position"
+                    onChange={val => val && setStampPosition(val as typeof stampPosition)}
+                    options={[
+                      { value: 'bottom-right', label: 'Bottom Right' },
+                      { value: 'bottom-left', label: 'Bottom Left' },
+                      { value: 'top-right', label: 'Top Right' },
+                      { value: 'center', label: 'Center' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={136}
+                    className="font-mono text-xs"
+                  />
+                  <GlideSelect
+                    value={stampTargetPages}
+                    ariaLabel="Stamp target pages"
+                    onChange={val => val && setStampTargetPages(val as typeof stampTargetPages)}
+                    options={[
+                      { value: 'last-page', label: 'Last Page' },
+                      { value: 'first-page', label: 'First Page' },
+                      { value: 'all-pages', label: 'All Pages' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={124}
+                    className="font-mono text-xs"
+                  />
+                </ToolbarGroup>
+              )}
+            </>
+          )}
+
+          {/* ── SECURITY CONTROLS (Lock / Unlock / Flatten / OCR) ── */}
+          {['pdf-protect', 'pdf-unlock', 'pdf-flatten', 'pdf-flatten-forms', 'pdf-flatten-entire', 'pdf-ocr'].includes(activeTool) && (
+            <>
+              <div className="ctb-group" role="navigation" aria-label="PDF security actions">
+                <span className="ctb-group__label">Security</span>
+                <ToolbarButton
+                  active={activeTool === 'pdf-protect'}
+                  onClick={() => onSelectTool('pdf-protect')}
+                  icon={<LockIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Lock</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={activeTool === 'pdf-unlock'}
+                  disabled={!pdfIsEncrypted}
+                  onClick={() => onSelectTool('pdf-unlock')}
+                  tooltip={pdfIsEncrypted ? 'Remove password protection' : 'This PDF is already unlocked'}
+                  icon={<UnlockIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Unlock</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={activeTool.startsWith('pdf-flatten')}
+                  onClick={() => onSelectTool('pdf-flatten-entire')}
+                  icon={<ShieldIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Flatten</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={activeTool === 'pdf-ocr'}
+                  onClick={() => onSelectTool('pdf-ocr')}
+                  icon={<FileText className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>OCR</span>
+                </ToolbarButton>
               </div>
-            )}
-          </div>
-        </div>
+
+              <ToolbarSeparator />
+
+              {activeTool === 'pdf-protect' && (
+                <ToolbarGroup label="Password">
+                  <div className="relative flex items-center">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={securityPassword}
+                      onChange={e => setSecurityPassword(e.target.value)}
+                      placeholder="Enter password to encrypt"
+                      aria-label="Set PDF password"
+                      className="h-8 px-2.5 pr-8 w-52 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white rounded-[2px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-1.5 text-zinc-400 hover:text-white cursor-pointer p-0.5"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeSlashIcon className="w-3.5 h-3.5" /> : <EyeIcon className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </ToolbarGroup>
+              )}
+
+              {activeTool.startsWith('pdf-flatten') && (
+                <ToolbarGroup label="Quality">
+                  <GlideSelect
+                    value={flattenQuality}
+                    ariaLabel="Flatten quality"
+                    onChange={value => value && setFlattenQuality(value as typeof flattenQuality)}
+                    options={[
+                      { value: 'standard', label: 'Standard · 150 DPI' },
+                      { value: 'high', label: 'High · 300 DPI' },
+                      { value: 'print', label: 'Print · 600 DPI' },
+                    ]}
+                    surfaceColor="#151615"
+                    highlightColor="#242624"
+                    accentColor="#ececed"
+                    textColor="#ececed"
+                    size="sm"
+                    radius={0}
+                    menuWidth={172}
+                    className="font-mono text-xs"
+                  />
+                </ToolbarGroup>
+              )}
+
+              {activeTool === 'pdf-ocr' && (
+                <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                  Adds searchable English text layer locally while keeping each page visually unchanged.
+                </span>
+              )}
+
+              {activeTool === 'pdf-unlock' && (
+                <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                  {pdfIsEncrypted ? 'Strips encryption and exports an unlocked PDF copy.' : 'This PDF is already unlocked.'}
+                </span>
+              )}
+            </>
+          )}
+
+          {/* ── CONVERT -> EXPORT PDF CONTROLS ── */}
+          {activeTool === 'pdf-to-image' && (
+            <>
+              <div className="ctb-group" role="navigation" aria-label="PDF conversion mode">
+                <span className="ctb-group__label">Convert</span>
+                <ToolbarButton
+                  active
+                  onClick={() => onSelectTool('pdf-to-image')}
+                  icon={<FileText className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Export PDF</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  onClick={() => onSelectTool('pdf-jpg-to-pdf')}
+                  icon={<Images className="w-3.5 h-3.5" aria-hidden="true" />}
+                >
+                  <span>Img → PDF</span>
+                </ToolbarButton>
+              </div>
+
+              <ToolbarSeparator />
+
+              <ToolbarGroup label="Format">
+                <ToolbarButton
+                  active={pdfExportMode === 'png'}
+                  onClick={() => setPdfExportMode('png')}
+                >
+                  <span>PNG (300 DPI)</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  active={pdfExportMode === 'jpg'}
+                  onClick={() => setPdfExportMode('jpg')}
+                >
+                  <span>JPG (300 DPI)</span>
+                </ToolbarButton>
+                <ToolbarButton
+                  disabled={pdfTextLayerStatus !== 'available'}
+                  active={pdfExportMode === 'markdown'}
+                  onClick={() => setPdfExportMode('markdown')}
+                  tooltip={
+                    pdfTextLayerStatus === 'checking'
+                      ? 'Checking for selectable text…'
+                      : pdfTextLayerStatus === 'unavailable'
+                        ? 'No selectable text detected. Run OCR first.'
+                        : 'Export structured text as Markdown'
+                  }
+                >
+                  <span>{pdfTextLayerStatus === 'checking' ? 'Markdown…' : 'Markdown'}</span>
+                </ToolbarButton>
+              </ToolbarGroup>
+            </>
+          )}
+
+          {/* ── PAGE NUMBERS / CROP / REDACT STANDALONE FALLBACKS ── */}
+          {activeTool === 'pdf-page-numbers' && (
+            <ToolbarGroup label="Position">
+              <ToolbarSegmented
+                ariaLabel="Page number position"
+                value={pageNumberPosition}
+                onChange={setPageNumberPosition}
+                options={[
+                  { value: 'bottom', label: 'Bottom Footer', icon: <Hash aria-hidden="true" /> },
+                  { value: 'top', label: 'Top Header', icon: <Hash aria-hidden="true" /> },
+                ]}
+              />
+            </ToolbarGroup>
+          )}
+
+          {activeTool === 'pdf-crop-tool' && (
+            <ToolbarGroup label="Crop">
+              <Crop className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+              <ToolbarNumberInput
+                label="Margin"
+                value={cropMarginsPct}
+                min={5}
+                max={30}
+                step={1}
+                suffix="%"
+                onChange={v => setCropMarginsPct(Math.round(v))}
+              />
+            </ToolbarGroup>
+          )}
+
+          {activeTool === 'pdf-redact' && (
+            <ToolbarGroup label="Mode">
+              <ToolbarSegmented
+                ariaLabel="Redaction mode"
+                value={redactMode === 'text' ? 'text' : 'redact'}
+                onChange={val => setRedactMode(val)}
+                options={[
+                  { value: 'redact', label: 'Blackout' },
+                  { value: 'text', label: 'Text Overlay' },
+                ]}
+              />
+              {redactMode === 'text' && (
+                <input
+                  type="text"
+                  value={redactTextContent}
+                  onChange={e => setRedactTextContent(e.target.value)}
+                  aria-label="Redaction overlay text"
+                  className="h-8 px-2 w-36 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white rounded-[2px]"
+                />
+              )}
+            </ToolbarGroup>
+          )}
+        </ToolbarRow>
       </div>
 
       {/* Main Single-Page Stage + Optional Right-Side Split Square Sequence */}

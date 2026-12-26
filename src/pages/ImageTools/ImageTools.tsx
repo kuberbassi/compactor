@@ -1985,7 +1985,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
 
               <div className="workspace-bottom-strip__actions">
                 {files.length > 1 && (
-                  <div className="ribbon-toggle-chip">
+                  <div className="ctb-toggle">
                     <SquishSwitch
                       checked={sameForAll}
                       onChange={toggleSameForAll}

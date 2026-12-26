@@ -39,6 +39,11 @@ import { Input } from '../../components/ui/input';
 import AnimatedContent from '../../components/AnimatedContent';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
+import {
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../components/toolbar';
 import { moveQueueItem } from '../ImageTools/imagePdfQueue';
 import { useActionHistory } from '../../hooks/useActionHistory';
 
@@ -494,37 +499,34 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
 
           {/* Ribbon Controls Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Converter ribbon controls">
-            <div className="ribbon-toolbar-strip">
-              <div className="ribbon-toolbar-row">
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Output</span>
-                  <span className="h-7 px-2.5 inline-flex items-center gap-1.5 border border-[var(--hw-border-strong)] bg-[#ececed] text-[#151615] font-mono text-xs font-bold uppercase">
-                    <ZapIcon className="h-3 w-3" aria-hidden="true" />
-                    {targetFormat}
+            <ToolbarRow>
+              <ToolbarGroup label="Output">
+                <span className="h-8 px-2.5 inline-flex items-center gap-1.5 border border-[var(--hw-border-strong)] bg-[#ececed] text-[#151615] font-mono text-xs font-bold uppercase rounded-[2px]">
+                  <ZapIcon className="h-3 w-3" aria-hidden="true" />
+                  {targetFormat}
+                </span>
+              </ToolbarGroup>
+
+              <ToolbarSeparator />
+
+              <ToolbarGroup>
+                <BulbIcon className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
+                  <strong className="text-zinc-200">{supportedTargets.size}</strong> verified targets for{' '}
+                  <span className="text-zinc-200 uppercase">
+                    {distinctExtensions.map(extension => `.${extension}`).join(', ')}
                   </span>
-                </div>
+                </span>
+              </ToolbarGroup>
 
-                <span className="ribbon-divider" />
-
-                <div className="ribbon-group">
-                  <BulbIcon className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-                  <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
-                    <strong className="text-zinc-200">{supportedTargets.size}</strong> verified targets for{' '}
-                    <span className="text-zinc-200 uppercase">
-                      {distinctExtensions.map(extension => `.${extension}`).join(', ')}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="ribbon-group ml-auto">
-                  <label className="ribbon-action-btn cursor-pointer">
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add Files</span>
-                    {renderAddFilesInput()}
-                  </label>
-                </div>
-              </div>
-            </div>
+              <ToolbarGroup alignEnd>
+                <label className="ctb-btn cursor-pointer">
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add Files</span>
+                  {renderAddFilesInput()}
+                </label>
+              </ToolbarGroup>
+            </ToolbarRow>
           </div>
 
           {/* Main Stage (Left/Center Format Selector) + Right Queue Rail */}

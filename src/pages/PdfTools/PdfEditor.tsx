@@ -14,7 +14,6 @@ import {
   ArrowUp,
   Bold,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -25,15 +24,20 @@ import {
   Highlighter,
   ImagePlus,
   Italic,
+  Keyboard,
   Layers,
   List,
   ListOrdered,
   Minus,
   MousePointer,
   MousePointerClick,
+  Paintbrush,
+  Pilcrow,
   RefreshCw,
+  Shapes,
   Shield,
   Signature,
+  SlidersHorizontal,
   Square,
   Stamp,
   Strikethrough,
@@ -42,7 +46,6 @@ import {
   Underline,
 } from 'lucide-react';
 import HoldButton from '../../components/HoldButton';
-import ScrubField from '../../components/ScrubField';
 import SlideCommit from '../../components/SlideCommit';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ExportNotice } from '../../components/Common/ExportNotice';
@@ -50,7 +53,18 @@ import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell, type WorkspaceRibbonTab } from '../../components/Workspace/WorkspaceShell';
 import { WorkspaceZoomControls } from '../../components/Workspace/WorkspaceControls';
-import { ColorPopoverButton } from '../../components/Workspace/ColorPopoverButton';
+import {
+  ToolbarButton,
+  ToolbarColorPicker,
+  ToolbarDropdown,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarNumberInput,
+  ToolbarPopover,
+  ToolbarRow,
+  ToolbarSeparator,
+  ToolbarSliderPopover,
+} from '../../components/toolbar';
 import GlideSelect from '../../components/GlideSelect';
 import { WarmTooltip, WarmTooltipGroup } from '../../components/WarmTooltip';
 import type { TextContent } from 'pdfjs-dist/types/src/display/api';
@@ -244,7 +258,11 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
     if (!signatureMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (signatureTriggerRef.current?.contains(target) || signaturePopoverRef.current?.contains(target)) {
+      if (
+        signatureTriggerRef.current?.contains(target) ||
+        signaturePopoverRef.current?.contains(target) ||
+        (target instanceof Element && target.closest('[data-toolbar-portal="true"]'))
+      ) {
         return;
       }
       setSignatureMenuOpen(false);
@@ -1365,500 +1383,501 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
   const effectiveUnderline = selectedSummary?.isUnderline ?? isUnderline;
   const effectiveStrikethrough = selectedSummary?.isStrikethrough ?? isStrikethrough;
 
+  const isTextContext = selectedSummary?.type === 'text' || (!selectedSummary && activeTool === 'text');
+  const isShapeContext =
+    selectedSummary
+      ? ['rectangle', 'circle', 'line', 'arrow', 'highlight'].includes(selectedSummary.type)
+      : ['rectangle', 'circle', 'line', 'arrow', 'highlight'].includes(activeTool);
+  const isMediaContext =
+    Boolean(selectedSummary) && ['image', 'stamp', 'signature'].includes(selectedSummary!.type);
+  const isShapeToolActive = ['rectangle', 'circle', 'line', 'arrow'].includes(activeTool);
+
+  const fontAndStyleControls = (
+    <>
+      <GlideSelect
+        value={effectiveFontFamily}
+        ariaLabel="Font family"
+        options={[
+          { value: 'sans-serif', label: 'Sans-serif' },
+          { value: 'serif', label: 'Serif' },
+          { value: 'monospace', label: 'Monospace' },
+          { value: 'Arial, sans-serif', label: 'Arial' },
+          { value: 'Georgia, serif', label: 'Georgia' },
+          { value: 'Courier New, monospace', label: 'Courier New' },
+        ]}
+        onChange={v => v && applyPropertyChange({ fontFamily: v })}
+        surfaceColor="#151615"
+        highlightColor="#242624"
+        accentColor="#ececed"
+        textColor="#ececed"
+        size="sm"
+        radius={0}
+        menuWidth={172}
+        className="font-mono text-xs"
+      />
+      <ToolbarNumberInput
+        label="Size"
+        suffix="pt"
+        value={effectiveFontSize}
+        min={8}
+        max={72}
+        step={1}
+        tooltip="Font size in points"
+        onChange={v => applyPropertyChange({ fontSize: Math.round(v) })}
+        className="w-24"
+      />
+      <ToolbarColorPicker
+        label="Text"
+        value={effectiveTextColor}
+        ariaLabel="Text color"
+        onChange={color => applyPropertyChange({ textColor: color })}
+      />
+      <div className="flex items-center gap-0.5">
+        <ToolbarIconButton
+          icon={<Bold />}
+          label="Bold"
+          shortcut="Ctrl+B"
+          active={effectiveBold}
+          preserveSelection
+          onClick={() => applyPropertyChange({ isBold: !effectiveBold })}
+        />
+        <ToolbarIconButton
+          icon={<Italic />}
+          label="Italic"
+          shortcut="Ctrl+I"
+          active={effectiveItalic}
+          preserveSelection
+          onClick={() => applyPropertyChange({ isItalic: !effectiveItalic })}
+        />
+        <ToolbarIconButton
+          icon={<Underline />}
+          label="Underline"
+          shortcut="Ctrl+U"
+          active={effectiveUnderline}
+          preserveSelection
+          onClick={() => applyPropertyChange({ isUnderline: !effectiveUnderline })}
+        />
+        <ToolbarIconButton
+          icon={<Strikethrough />}
+          label="Strikethrough"
+          active={effectiveStrikethrough}
+          preserveSelection
+          onClick={() => applyPropertyChange({ isStrikethrough: !effectiveStrikethrough })}
+        />
+      </div>
+    </>
+  );
+
+  const paragraphPopover = (
+    <ToolbarPopover
+      title="Paragraph"
+      triggerLabel="Paragraph"
+      triggerIcon={<Pilcrow />}
+      triggerAriaLabel="Paragraph settings"
+      triggerTooltip="Alignment, lists, line height & letter tracking"
+      width={268}
+    >
+      <div className="ctb-popover-row">
+        <span className="ctb-popover-row__label">Lists</span>
+        <div className="flex items-center gap-1">
+          <ToolbarIconButton icon={<List />} label="Bulleted list" preserveSelection onClick={() => toggleTextListFormat('bullet')} />
+          <ToolbarIconButton icon={<ListOrdered />} label="Numbered list" preserveSelection onClick={() => toggleTextListFormat('number')} />
+        </div>
+      </div>
+      <div className="ctb-popover-row">
+        <span className="ctb-popover-row__label">Align</span>
+        <div className="flex items-center gap-1">
+          {(['left', 'center', 'right', 'justify'] as const).map(alignVal => {
+            const Icon =
+              alignVal === 'left'
+                ? AlignLeft
+                : alignVal === 'center'
+                  ? AlignCenter
+                  : alignVal === 'right'
+                    ? AlignRight
+                    : AlignJustify;
+            return (
+              <ToolbarIconButton
+                key={alignVal}
+                icon={<Icon />}
+                label={`Align ${alignVal}`}
+                active={effectiveAlign === alignVal}
+                preserveSelection
+                onClick={() => applyPropertyChange({ textAlign: alignVal })}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <ToolbarNumberInput
+        label="Line"
+        suffix="×"
+        value={Number(effectiveLineHeight.toFixed(1))}
+        min={1}
+        max={2.5}
+        step={0.1}
+        tooltip="Line height multiplier"
+        onChange={v => applyPropertyChange({ lineHeight: Math.max(1, Math.min(2.5, Number(v.toFixed(2)))) })}
+      />
+      <ToolbarNumberInput
+        label="Tracking"
+        suffix="em"
+        value={Number(effectiveLetterSpacing.toFixed(2))}
+        min={-0.08}
+        max={0.5}
+        step={0.02}
+        tooltip="Letter spacing (character tracking)"
+        onChange={v => applyPropertyChange({ letterSpacing: Math.max(-0.08, Math.min(0.5, Number(v.toFixed(2)))) })}
+      />
+    </ToolbarPopover>
+  );
+
+  const objectStylePopover = (
+    <ToolbarPopover
+      title="Stroke & Fill"
+      triggerLabel="Style"
+      triggerIcon={<Paintbrush />}
+      triggerAriaLabel="Stroke and fill style"
+      triggerTooltip="Stroke, fill, opacity, rotation & corner radius"
+      width={272}
+    >
+      <div className="ctb-popover-row">
+        <span className="ctb-popover-row__label">Stroke</span>
+        <ToolbarColorPicker
+          label="Stroke"
+          value={effectiveStroke}
+          allowTransparent
+          ariaLabel="Stroke color"
+          onChange={color => applyPropertyChange({ strokeColor: color })}
+        />
+      </div>
+      <ToolbarNumberInput
+        label="Width"
+        suffix="px"
+        value={effectiveStrokeW}
+        min={0}
+        max={20}
+        step={1}
+        tooltip="Stroke thickness in pixels"
+        onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
+      />
+      <div className="ctb-popover-row">
+        <span className="ctb-popover-row__label">Fill</span>
+        <ToolbarColorPicker
+          label="Fill"
+          value={effectiveFill}
+          allowTransparent
+          ariaLabel="Fill color"
+          onChange={color => applyPropertyChange({ fillColor: color })}
+        />
+      </div>
+      <ToolbarNumberInput
+        label="Opacity"
+        suffix="%"
+        value={Math.round(effectiveOpacity * 100)}
+        min={10}
+        max={100}
+        step={5}
+        tooltip="Object opacity percentage"
+        onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+      />
+      <ToolbarNumberInput
+        label="Angle"
+        suffix="°"
+        value={effectiveRotation}
+        min={0}
+        max={359}
+        step={5}
+        tooltip="Rotation angle in degrees"
+        onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+      />
+      <ToolbarNumberInput
+        label="Radius"
+        suffix="px"
+        value={effectiveRadius}
+        min={0}
+        max={40}
+        step={2}
+        tooltip="Corner radius for rectangle boxes"
+        onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
+      />
+    </ToolbarPopover>
+  );
+
   const ribbonTabs: WorkspaceRibbonTab[] = [
     {
       id: 'edit',
       label: 'Edit & Format',
       content: (
         <WarmTooltipGroup delay={200} warmWindow={400}>
-          <div className="ribbon-toolbar-strip">
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Mode</span>
-                <WarmTooltip content="Select, drag, resize & edit annotations" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('select')}
-                    className={`ribbon-action-btn ${activeTool === 'select' ? 'is-active' : ''}`}
-                    aria-pressed={activeTool === 'select'}
-                  >
-                    <MousePointer className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Select</span>
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Drag over PDF text to highlight and copy directly" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('copy-text')}
-                    className={`ribbon-action-btn ${activeTool === 'copy-text' ? 'is-active' : ''}`}
-                    aria-pressed={activeTool === 'copy-text'}
-                  >
-                    <MousePointerClick className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Copy Text</span>
-                  </button>
-                </WarmTooltip>
-                {activeTool === 'copy-text' && selectedPdfText && (
-                  <button
-                    type="button"
-                    onMouseDown={e => e.preventDefault()}
-                    onClick={copySelectedPdfText}
-                    className={`ribbon-action-btn ${copiedNotice ? 'is-active' : ''}`}
-                  >
-                    {copiedNotice ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-                    <span>{copiedNotice ? 'Copied' : 'Copy Selected'}</span>
-                  </button>
-                )}
-              </div>
+          <ToolbarRow ariaLabel="Edit and format controls">
+            <ToolbarGroup label="Mode">
+              <ToolbarIconButton
+                icon={<MousePointer />}
+                label="Select"
+                tooltip="Select, drag, resize & edit annotations"
+                active={activeTool === 'select'}
+                onClick={() => setActiveTool('select')}
+              />
+              <ToolbarIconButton
+                icon={<MousePointerClick />}
+                label="Copy Text"
+                tooltip="Drag over PDF text to highlight and copy directly"
+                active={activeTool === 'copy-text'}
+                onClick={() => setActiveTool('copy-text')}
+              />
+              {activeTool === 'copy-text' && selectedPdfText && (
+                <ToolbarButton
+                  icon={copiedNotice ? <Check /> : <Copy />}
+                  active={copiedNotice}
+                  preserveSelection
+                  onClick={copySelectedPdfText}
+                >
+                  {copiedNotice ? 'Copied' : 'Copy'}
+                </ToolbarButton>
+              )}
+            </ToolbarGroup>
 
-              <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Insert</span>
-                <WarmTooltip content="Click on page to add editable wrapping text box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('text')}
-                    onDoubleClick={insertTextboxNow}
-                    className={`ribbon-icon-btn ${activeTool === 'text' ? 'is-active' : ''}`}
-                    aria-label="Add text"
-                    aria-pressed={activeTool === 'text'}
-                  >
-                    <Type className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Place an image anywhere on this page" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => imageUploadRef.current?.click()}
-                    className="ribbon-icon-btn"
-                    aria-label="Insert image"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw highlight strip" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('highlight')}
-                    className={`ribbon-icon-btn ${activeTool === 'highlight' ? 'is-active' : ''}`}
-                    aria-label="Highlight tool"
-                    aria-pressed={activeTool === 'highlight'}
-                  >
-                    <Highlighter className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Rectangle" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('rectangle')}
-                    className={`ribbon-icon-btn ${activeTool === 'rectangle' ? 'is-active' : ''}`}
-                    aria-label="Rectangle tool"
-                    aria-pressed={activeTool === 'rectangle'}
-                  >
-                    <Square className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Ellipse / Circle" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('circle')}
-                    className={`ribbon-icon-btn ${activeTool === 'circle' ? 'is-active' : ''}`}
-                    aria-label="Circle tool"
-                    aria-pressed={activeTool === 'circle'}
-                  >
-                    <Circle className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Line" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('line')}
-                    className={`ribbon-icon-btn ${activeTool === 'line' ? 'is-active' : ''}`}
-                    aria-label="Line tool"
-                    aria-pressed={activeTool === 'line'}
-                  >
-                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Arrow" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('arrow')}
-                    className={`ribbon-icon-btn ${activeTool === 'arrow' ? 'is-active' : ''}`}
-                    aria-label="Arrow tool"
-                    aria-pressed={activeTool === 'arrow'}
-                  >
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-              </div>
+            <ToolbarGroup label="Insert">
+              <ToolbarIconButton
+                icon={<Type />}
+                label="Add text"
+                tooltip="Click to place text box (double-click to insert immediately)"
+                active={activeTool === 'text'}
+                onClick={() => setActiveTool('text')}
+                onDoubleClick={insertTextboxNow}
+              />
+              <ToolbarIconButton
+                icon={<ImagePlus />}
+                label="Insert image"
+                tooltip="Place an image anywhere on this page"
+                onClick={() => imageUploadRef.current?.click()}
+              />
+              <ToolbarIconButton
+                icon={<Highlighter />}
+                label="Highlight tool"
+                tooltip="Draw highlight strip"
+                active={activeTool === 'highlight'}
+                onClick={() => setActiveTool('highlight')}
+              />
+              <ToolbarDropdown
+                ariaLabel="Shapes menu"
+                tooltip="Insert vector shape (Rectangle, Circle, Line, Arrow)"
+                icon={<Shapes />}
+                iconOnly
+                active={isShapeToolActive}
+                items={[
+                  {
+                    id: 'rectangle',
+                    label: 'Rectangle',
+                    icon: <Square />,
+                    active: activeTool === 'rectangle',
+                    onSelect: () => setActiveTool('rectangle'),
+                  },
+                  {
+                    id: 'circle',
+                    label: 'Ellipse / Circle',
+                    icon: <Circle />,
+                    active: activeTool === 'circle',
+                    onSelect: () => setActiveTool('circle'),
+                  },
+                  {
+                    id: 'line',
+                    label: 'Line',
+                    icon: <Minus />,
+                    active: activeTool === 'line',
+                    onSelect: () => setActiveTool('line'),
+                  },
+                  {
+                    id: 'arrow',
+                    label: 'Arrow',
+                    icon: <ArrowRight />,
+                    active: activeTool === 'arrow',
+                    onSelect: () => setActiveTool('arrow'),
+                  },
+                ]}
+              />
+            </ToolbarGroup>
 
-              <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Stamp &amp; Sign</span>
-                <WarmTooltip content="Insert vector document stamp" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+            <ToolbarGroup label="Sign">
+              <GlideSelect
+                placeholder="Stamp"
+                ariaLabel="Stamp preset"
+                options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
+                onChange={val => {
+                  const found = STAMP_PRESETS.find(item => item.label === val);
+                  if (found) addStampToTargets(found);
+                }}
+                surfaceColor="#151615"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="sm"
+                radius={0}
+                menuWidth={172}
+                className="font-mono text-xs"
+              />
+              <ToolbarButton
+                ref={signatureTriggerRef}
+                icon={<Signature />}
+                dropdown
+                active={signatureMenuOpen}
+                tooltip="Configure & place digital signature"
+                aria-haspopup="dialog"
+                aria-expanded={signatureMenuOpen}
+                aria-label="Signature"
+                onClick={() => setSignatureMenuOpen(prev => !prev)}
+              >
+                <span>Signature</span>
+              </ToolbarButton>
+            </ToolbarGroup>
+
+            <ToolbarSeparator />
+
+            {/* Contextual formatting — shows exact relevant controls inline, secondary controls in popovers */}
+            {isTextContext ? (
+              <ToolbarGroup label="Text">
+                {fontAndStyleControls}
+                {paragraphPopover}
+                {objectStylePopover}
+              </ToolbarGroup>
+            ) : isShapeContext ? (
+              <ToolbarGroup label="Shape">
+                <ToolbarColorPicker
+                  label="Stroke"
+                  value={effectiveStroke}
+                  allowTransparent
+                  ariaLabel="Stroke color"
+                  onChange={color => applyPropertyChange({ strokeColor: color })}
+                />
+                <ToolbarNumberInput
+                  label="Width"
+                  suffix="px"
+                  value={effectiveStrokeW}
+                  min={0}
+                  max={20}
+                  step={1}
+                  tooltip="Stroke thickness in pixels"
+                  onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
+                  className="w-24"
+                />
+                <ToolbarColorPicker
+                  label="Fill"
+                  value={effectiveFill}
+                  allowTransparent
+                  ariaLabel="Fill color"
+                  onChange={color => applyPropertyChange({ fillColor: color })}
+                />
+                <ToolbarSliderPopover
+                  label="Opacity"
+                  valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
+                  title="Object Opacity"
+                  value={Math.round(effectiveOpacity * 100)}
+                  min={10}
+                  max={100}
+                  step={5}
+                  suffix="%"
+                  onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                />
+                <ToolbarPopover title="Geometry" triggerLabel="More" triggerIcon={<SlidersHorizontal />} triggerAriaLabel="Shape geometry" width={236}>
+                  <ToolbarNumberInput
+                    label="Angle"
+                    suffix="°"
+                    value={effectiveRotation}
+                    min={0}
+                    max={359}
+                    step={5}
+                    onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                  />
+                  <ToolbarNumberInput
+                    label="Radius"
+                    suffix="px"
+                    value={effectiveRadius}
+                    min={0}
+                    max={40}
+                    step={2}
+                    onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
+                  />
+                </ToolbarPopover>
+              </ToolbarGroup>
+            ) : isMediaContext ? (
+              <ToolbarGroup label="Object">
+                <ToolbarSliderPopover
+                  label="Opacity"
+                  valueLabel={`${Math.round(effectiveOpacity * 100)}%`}
+                  title="Object Opacity"
+                  value={Math.round(effectiveOpacity * 100)}
+                  min={10}
+                  max={100}
+                  step={5}
+                  suffix="%"
+                  onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
+                />
+                <ToolbarNumberInput
+                  label="Angle"
+                  suffix="°"
+                  value={effectiveRotation}
+                  min={0}
+                  max={359}
+                  step={5}
+                  onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
+                  className="w-24"
+                />
+              </ToolbarGroup>
+            ) : (
+              <ToolbarGroup label="Format">
+                <ToolbarPopover
+                  title="Text Style"
+                  triggerLabel="Text"
+                  triggerIcon={<Type />}
+                  triggerAriaLabel="Text formatting"
+                  triggerTooltip="Default font, size, color & emphasis"
+                  width={316}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {fontAndStyleControls}
+                  </div>
+                </ToolbarPopover>
+                {paragraphPopover}
+                {objectStylePopover}
+              </ToolbarGroup>
+            )}
+
+            <ToolbarGroup alignEnd>
+              {selectedSummary ? (
+                <WarmTooltip content="Hold to delete selected element" shortcut="Del" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                   <div>
-                    <GlideSelect
-                      placeholder="Stamp"
-                      ariaLabel="Stamp preset"
-                      options={STAMP_PRESETS.map(p => ({ value: p.label, label: p.label }))}
-                      onChange={val => {
-                        const found = STAMP_PRESETS.find(item => item.label === val);
-                        if (found) addStampToTargets(found);
-                      }}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
+                    <HoldButton
                       size="sm"
                       radius={0}
-                      menuWidth={172}
-                      className="font-mono text-xs"
-                    />
+                      holdTime={340}
+                      resetAfter={200}
+                      backgroundColor="#151615"
+                      fillColor="#ff4d2e"
+                      textColor="#a1a1aa"
+                      fillTextColor="#ffffff"
+                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                      doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                      doneLabel={null}
+                      onHold={() => fabricRefs.current[selectedSummary.pageIndex]?.deleteById(selectedSummary.id)}
+                      aria-label="Delete selected element"
+                      className="!h-8 !w-8 !px-0 border border-[var(--hw-border)]"
+                    >
+                      {null}
+                    </HoldButton>
                   </div>
                 </WarmTooltip>
-                <WarmTooltip content="Configure & place digital signature" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    ref={signatureTriggerRef}
-                    type="button"
-                    onClick={() => setSignatureMenuOpen(prev => !prev)}
-                    className={`ribbon-action-btn ${signatureMenuOpen ? 'is-active' : ''}`}
-                    aria-haspopup="dialog"
-                    aria-expanded={signatureMenuOpen}
-                    aria-label="Signature"
-                  >
-                    <Signature className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Signature</span>
-                    <ChevronDown className="w-3 h-3 opacity-70" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-              </div>
-
-              {/* Reserved right-side slot for selection delete action (fixed height prevents layout shift) */}
-              <div className="ribbon-group ml-auto min-h-[28px] shrink-0">
-                {selectedSummary ? (
-                  <>
-                    <span className="ribbon-group__label">Selected</span>
-                    <WarmTooltip content="Hold to delete selected element" shortcut="Del" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                      <div>
-                        <HoldButton
-                          size="sm"
-                          radius={0}
-                          holdTime={340}
-                          resetAfter={200}
-                          backgroundColor="#151615"
-                          fillColor="#ff4d2e"
-                          textColor="#a1a1aa"
-                          fillTextColor="#ffffff"
-                          icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                          doneLabel={null}
-                          onHold={() => fabricRefs.current[selectedSummary.pageIndex]?.deleteById(selectedSummary.id)}
-                          aria-label="Delete selected element"
-                          className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
-                        >
-                          {null}
-                        </HoldButton>
-                      </div>
-                    </WarmTooltip>
-                  </>
-                ) : (
-                  <span className="font-mono text-[10px] text-zinc-500 uppercase tracking-wider px-1 whitespace-nowrap">
-                    Default Style
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="ribbon-toolbar-row border-t border-[var(--hw-border)]/70 pt-1">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Text</span>
-                <WarmTooltip content="Typeface for text boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <GlideSelect
-                      value={effectiveFontFamily}
-                      ariaLabel="Font family"
-                      options={[
-                        { value: 'sans-serif', label: 'Sans-serif' },
-                        { value: 'serif', label: 'Serif' },
-                        { value: 'monospace', label: 'Monospace' },
-                        { value: 'Arial, sans-serif', label: 'Arial' },
-                        { value: 'Georgia, serif', label: 'Georgia' },
-                        { value: 'Courier New, monospace', label: 'Courier New' },
-                      ]}
-                      onChange={v => v && applyPropertyChange({ fontFamily: v })}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={172}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Font size in points" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Size"
-                      suffix="pt"
-                      value={effectiveFontSize}
-                      min={8}
-                      max={72}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ fontSize: Math.round(v) })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Text ink color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Text"
-                      value={effectiveTextColor}
-                      ariaLabel="Text color"
-                      onChange={color => applyPropertyChange({ textColor: color })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Bold" shortcut="Ctrl+B" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => applyPropertyChange({ isBold: !effectiveBold })}
-                    className={`ribbon-icon-btn ${effectiveBold ? 'is-active' : ''}`}
-                    aria-label="Bold"
-                    aria-pressed={effectiveBold}
-                  >
-                    <Bold className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Italic" shortcut="Ctrl+I" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => applyPropertyChange({ isItalic: !effectiveItalic })}
-                    className={`ribbon-icon-btn ${effectiveItalic ? 'is-active' : ''}`}
-                    aria-label="Italic"
-                    aria-pressed={effectiveItalic}
-                  >
-                    <Italic className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Underline" shortcut="Ctrl+U" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => applyPropertyChange({ isUnderline: !effectiveUnderline })}
-                    className={`ribbon-icon-btn ${effectiveUnderline ? 'is-active' : ''}`}
-                    aria-label="Underline"
-                    aria-pressed={effectiveUnderline}
-                  >
-                    <Underline className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Strikethrough" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => applyPropertyChange({ isStrikethrough: !effectiveStrikethrough })}
-                    className={`ribbon-icon-btn ${effectiveStrikethrough ? 'is-active' : ''}`}
-                    aria-label="Strikethrough"
-                    aria-pressed={effectiveStrikethrough}
-                  >
-                    <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Paragraph</span>
-                <WarmTooltip content="Bulleted list" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => toggleTextListFormat('bullet')}
-                    className="ribbon-icon-btn"
-                    aria-label="Bulleted list"
-                  >
-                    <List className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Numbered list" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={() => toggleTextListFormat('number')}
-                    className="ribbon-icon-btn"
-                    aria-label="Numbered list"
-                  >
-                    <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                {(['left', 'center', 'right', 'justify'] as const).map(alignVal => {
-                  const Icon =
-                    alignVal === 'left'
-                      ? AlignLeft
-                      : alignVal === 'center'
-                        ? AlignCenter
-                        : alignVal === 'right'
-                          ? AlignRight
-                          : AlignJustify;
-                  const alignLabel = `Align ${alignVal}`;
-                  return (
-                    <WarmTooltip key={alignVal} content={alignLabel} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                      <button
-                        type="button"
-                        onClick={() => applyPropertyChange({ textAlign: alignVal })}
-                        className={`ribbon-icon-btn ${effectiveAlign === alignVal ? 'is-active' : ''}`}
-                        aria-label={alignLabel}
-                        aria-pressed={effectiveAlign === alignVal}
-                      >
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </WarmTooltip>
-                  );
-                })}
-                <WarmTooltip content="Line height multiplier" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Line"
-                      suffix="×"
-                      value={Number(effectiveLineHeight.toFixed(1))}
-                      min={1}
-                      max={2.5}
-                      step={0.1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ lineHeight: Math.max(1, Math.min(2.5, Number(v.toFixed(2)))) })}
-                      className="w-[106px] font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Letter spacing (character tracking)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Tracking"
-                      suffix="em"
-                      value={Number(effectiveLetterSpacing.toFixed(2))}
-                      min={-0.08}
-                      max={0.5}
-                      step={0.02}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ letterSpacing: Math.max(-0.08, Math.min(0.5, Number(v.toFixed(2)))) })}
-                      className="w-[144px] font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Stroke</span>
-                <WarmTooltip content="Border / line stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Stroke"
-                      value={effectiveStroke}
-                      allowTransparent
-                      ariaLabel="Stroke color"
-                      onChange={color => applyPropertyChange({ strokeColor: color })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Stroke thickness in pixels (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Width"
-                      suffix="px"
-                      value={effectiveStrokeW}
-                      min={0}
-                      max={20}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ strokeWidth: Math.round(v) })}
-                      className="w-[104px] font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Fill</span>
-                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Fill"
-                      value={effectiveFill}
-                      allowTransparent
-                      ariaLabel="Fill color"
-                      onChange={color => applyPropertyChange({ fillColor: color })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Opacity"
-                      suffix="%"
-                      value={Math.round(effectiveOpacity * 100)}
-                      min={10}
-                      max={100}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ opacity: Math.max(0.1, Math.min(1, v / 100)) })}
-                      className="w-[120px] font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Rotation angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Angle"
-                      suffix="°"
-                      value={effectiveRotation}
-                      min={0}
-                      max={359}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ rotation: ((Math.round(v) % 360) + 360) % 360 })}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Corner radius for rectangle boxes" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Radius"
-                      suffix="px"
-                      value={effectiveRadius}
-                      min={0}
-                      max={40}
-                      step={2}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => applyPropertyChange({ borderRadius: Math.round(v) })}
-                      className="w-[112px] font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-            </div>
-          </div>
+              ) : (
+                <span className="ctb-context-badge">
+                  {isTextContext ? 'Text' : isShapeContext ? 'Shape' : 'Default'}
+                </span>
+              )}
+            </ToolbarGroup>
+          </ToolbarRow>
         </WarmTooltipGroup>
       ),
     },
@@ -1867,74 +1886,62 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       label: 'Redact',
       content: (
         <WarmTooltipGroup delay={200} warmWindow={400}>
-          <div className="ribbon-toolbar-strip">
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Redact Box</span>
-                <WarmTooltip content="Choose redaction box color (blackout, whiteout, or custom hex) and drag across content" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Redact Box"
-                      value={redactStyle === 'whiteout' ? '#ffffff' : redactColor}
-                      ariaLabel="Redact box color"
-                      onChange={color => {
-                        setRedactColor(color);
-                        setRedactStyle(prev => {
-                          if (prev === 'custom-text') return 'custom-text';
-                          return color.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout';
-                        });
-                        setActiveTool('redact');
-                      }}
-                    />
-                  </div>
-                </WarmTooltip>
+          <ToolbarRow ariaLabel="Redaction controls">
+            <ToolbarGroup label="Redact Box">
+              <ToolbarColorPicker
+                label="Redact Box"
+                value={redactStyle === 'whiteout' ? '#ffffff' : redactColor}
+                ariaLabel="Redact box color"
+                onChange={color => {
+                  setRedactColor(color);
+                  setRedactStyle(prev => {
+                    if (prev === 'custom-text') return 'custom-text';
+                    return color.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout';
+                  });
+                  setActiveTool('redact');
+                }}
+              />
+            </ToolbarGroup>
 
-                <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-                <div className="flex items-center gap-1.5">
-                  <WarmTooltip content="Stamp custom text inside the redaction bar" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRedactStyle(prev =>
-                          prev === 'custom-text'
-                            ? (redactColor.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout')
-                            : 'custom-text',
-                        );
-                        setActiveTool('redact');
-                      }}
-                      className={`ribbon-action-btn ${redactStyle === 'custom-text' && activeTool === 'redact' ? 'is-active' : ''}`}
-                      aria-pressed={redactStyle === 'custom-text'}
-                    >
-                      <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Labeled</span>
-                    </button>
-                  </WarmTooltip>
-                  <WarmTooltip content="Text stamp centered inside labeled redaction box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <input
-                      type="text"
-                      value={redactText}
-                      onChange={e => {
-                        setRedactText(e.target.value);
-                        if (redactStyle !== 'custom-text') setRedactStyle('custom-text');
-                        setActiveTool('redact');
-                      }}
-                      maxLength={32}
-                      placeholder="[REDACTED]"
-                      className="h-7 px-2 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-32"
-                      aria-label="Redaction label"
-                    />
-                  </WarmTooltip>
-                </div>
-              </div>
+            <ToolbarGroup>
+              <ToolbarButton
+                icon={<Shield />}
+                active={redactStyle === 'custom-text' && activeTool === 'redact'}
+                tooltip="Stamp custom text inside the redaction bar"
+                onClick={() => {
+                  setRedactStyle(prev =>
+                    prev === 'custom-text'
+                      ? (redactColor.toLowerCase() === '#ffffff' ? 'whiteout' : 'blackout')
+                      : 'custom-text',
+                  );
+                  setActiveTool('redact');
+                }}
+              >
+                <span>Labeled</span>
+              </ToolbarButton>
+              <input
+                type="text"
+                value={redactText}
+                onChange={e => {
+                  setRedactText(e.target.value);
+                  if (redactStyle !== 'custom-text') setRedactStyle('custom-text');
+                  setActiveTool('redact');
+                }}
+                maxLength={32}
+                placeholder="[REDACTED]"
+                className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-36 focus:outline-none focus:border-zinc-400"
+                aria-label="Redaction label"
+              />
+            </ToolbarGroup>
 
-              <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-              <span className="font-mono text-[11px] text-zinc-400">
-                Drag across document content to permanently burn redaction boxes on export.
-              </span>
-            </div>
-          </div>
+            <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+              Drag across document content to permanently burn redaction boxes on export.
+            </span>
+          </ToolbarRow>
         </WarmTooltipGroup>
       ),
     },
@@ -1943,153 +1950,113 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       label: 'Watermark',
       content: (
         <WarmTooltipGroup delay={200} warmWindow={400}>
-          <div className="ribbon-toolbar-strip">
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Apply</span>
-                <WarmTooltip content="Toggle large diagonal watermark across target pages" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={toggleWatermark}
-                    className={`ribbon-action-btn ${
-                      targetPageIndexes().every(idx => watermarkPages.includes(idx)) ? 'is-active' : ''
-                    }`}
-                    aria-pressed={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
-                  >
-                    <span>Center Watermark</span>
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Toggle repeating tiled security watermark" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    onClick={togglePatternWatermark}
-                    className={`ribbon-action-btn ${
-                      targetPageIndexes().every(idx => patternWatermarkPages.includes(idx)) ? 'is-active' : ''
-                    }`}
-                    aria-pressed={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
-                  >
-                    <span>Tiled Pattern</span>
-                  </button>
-                </WarmTooltip>
-              </div>
+          <ToolbarRow ariaLabel="Watermark controls">
+            <ToolbarGroup label="Apply">
+              <ToolbarButton
+                active={targetPageIndexes().every(idx => watermarkPages.includes(idx))}
+                tooltip="Toggle large diagonal watermark across target pages"
+                onClick={toggleWatermark}
+              >
+                <span>Center Watermark</span>
+              </ToolbarButton>
+              <ToolbarButton
+                active={targetPageIndexes().every(idx => patternWatermarkPages.includes(idx))}
+                tooltip="Toggle repeating tiled security watermark"
+                onClick={togglePatternWatermark}
+              >
+                <span>Tiled Pattern</span>
+              </ToolbarButton>
+            </ToolbarGroup>
 
-              <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Text</span>
-                <WarmTooltip content="Watermark text string" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <input
-                    type="text"
-                    value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
-                    maxLength={48}
-                    onChange={e => {
-                      setWatermarkText(e.target.value);
-                      setPatternWatermarkText(e.target.value);
+            <ToolbarGroup label="Text">
+              <input
+                type="text"
+                value={patternWatermarkPages.length > 0 && watermarkPages.length === 0 ? patternWatermarkText : watermarkText}
+                maxLength={48}
+                onChange={e => {
+                  setWatermarkText(e.target.value);
+                  setPatternWatermarkText(e.target.value);
+                }}
+                aria-label="Watermark text"
+                className="h-8 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-48 focus:outline-none focus:border-zinc-400"
+              />
+            </ToolbarGroup>
+
+            <ToolbarSeparator />
+
+            <ToolbarGroup label="Style">
+              <ToolbarPopover
+                title="Watermark Style"
+                triggerLabel="Style"
+                triggerIcon={<SlidersHorizontal />}
+                triggerAriaLabel="Watermark style"
+                triggerTooltip="Color, opacity, angle, size & tile density"
+                width={268}
+              >
+                <div className="ctb-popover-row">
+                  <span className="ctb-popover-row__label">Color</span>
+                  <ToolbarColorPicker
+                    label="Watermark"
+                    value={watermarkColor}
+                    ariaLabel="Watermark color"
+                    onChange={c => {
+                      setWatermarkColor(c);
+                      setPatternWatermarkColor(c);
                     }}
-                    aria-label="Watermark text"
-                    className="h-7 px-2.5 font-mono text-xs bg-[#151615] border border-[var(--hw-border)] text-white w-44"
                   />
-                </WarmTooltip>
-                <WarmTooltip content="Watermark ink color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Watermark"
-                      value={watermarkColor}
-                      ariaLabel="Watermark color"
-                      onChange={c => {
-                        setWatermarkColor(c);
-                        setPatternWatermarkColor(c);
-                      }}
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <WarmTooltip content="Watermark opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Opacity"
-                      suffix="%"
-                      value={watermarkOpacity}
-                      min={5}
-                      max={60}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => {
-                        const rounded = Math.round(v);
-                        setWatermarkOpacity(rounded);
-                        setPatternWatermarkOpacity(rounded);
-                      }}
-                      className="w-28 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Watermark angle in degrees" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Angle"
-                      suffix="°"
-                      value={watermarkRotation}
-                      min={-180}
-                      max={180}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => {
-                        const rounded = Math.round(v);
-                        setWatermarkRotation(rounded);
-                        setPatternWatermarkRotation(rounded);
-                      }}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Watermark font size" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Size"
-                      suffix="pt"
-                      value={watermarkFontSize}
-                      min={12}
-                      max={144}
-                      step={2}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => setWatermarkFontSize(Math.round(v))}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Grid columns per page row for tiled pattern" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Tiles"
-                      suffix="x"
-                      value={watermarkDensity}
-                      min={2}
-                      max={6}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => {
-                        setWatermarkDensity(Math.round(v));
-                        setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
-                      }}
-                      className="w-24 font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
-            </div>
-          </div>
+                </div>
+                <ToolbarNumberInput
+                  label="Opacity"
+                  suffix="%"
+                  value={watermarkOpacity}
+                  min={5}
+                  max={60}
+                  step={1}
+                  onChange={v => {
+                    const rounded = Math.round(v);
+                    setWatermarkOpacity(rounded);
+                    setPatternWatermarkOpacity(rounded);
+                  }}
+                />
+                <ToolbarNumberInput
+                  label="Angle"
+                  suffix="°"
+                  value={watermarkRotation}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  onChange={v => {
+                    const rounded = Math.round(v);
+                    setWatermarkRotation(rounded);
+                    setPatternWatermarkRotation(rounded);
+                  }}
+                />
+                <ToolbarNumberInput
+                  label="Size"
+                  suffix="pt"
+                  value={watermarkFontSize}
+                  min={12}
+                  max={144}
+                  step={2}
+                  onChange={v => setWatermarkFontSize(Math.round(v))}
+                />
+                <ToolbarNumberInput
+                  label="Tiles"
+                  suffix="x"
+                  value={watermarkDensity}
+                  min={2}
+                  max={6}
+                  step={1}
+                  onChange={v => {
+                    setWatermarkDensity(Math.round(v));
+                    setPatternWatermarkFontSize(Math.max(8, Math.round(v * 3.5)));
+                  }}
+                />
+              </ToolbarPopover>
+            </ToolbarGroup>
+          </ToolbarRow>
         </WarmTooltipGroup>
       ),
     },
@@ -2098,53 +2065,63 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       label: 'View',
       content: (
         <WarmTooltipGroup delay={200} warmWindow={400}>
-          <div className="ribbon-toolbar-strip">
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Zoom</span>
-                <WarmTooltip content="Select canvas magnification preset" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <GlideSelect
-                      value={String(zoom)}
-                      ariaLabel="Zoom level"
-                      options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
-                        value: String(preset),
-                        label: `${preset}%`,
-                      }))}
-                      onChange={v => {
-                        const n = Number(v);
-                        if (Number.isFinite(n) && n > 0) setZoom(n);
-                      }}
-                      surfaceColor="#151615"
-                      highlightColor="#242624"
-                      accentColor="#ececed"
-                      textColor="#ececed"
-                      size="sm"
-                      radius={0}
-                      menuWidth={128}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
+          <ToolbarRow ariaLabel="View controls">
+            <ToolbarGroup label="Zoom">
+              <GlideSelect
+                value={String(zoom)}
+                ariaLabel="Zoom level"
+                options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
+                  value: String(preset),
+                  label: `${preset}%`,
+                }))}
+                onChange={v => {
+                  const n = Number(v);
+                  if (Number.isFinite(n) && n > 0) setZoom(n);
+                }}
+                surfaceColor="#151615"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="sm"
+                radius={0}
+                menuWidth={128}
+                className="font-mono text-xs"
+              />
+            </ToolbarGroup>
 
-              <span className="ribbon-divider" aria-hidden="true" />
+            <ToolbarSeparator />
 
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Shortcuts</span>
-                <div className="shortcut-keycap-row">
-                  <span className="shortcut-keycap"><kbd>Space</kbd>+<kbd>Drag</kbd><span>Pan</span></span>
-                  <span className="shortcut-keycap"><kbd>Ctrl</kbd>+<kbd>Scroll</kbd><span>Zoom</span></span>
-                  <span className="shortcut-keycap"><kbd>Shift</kbd>+<kbd>Drag</kbd><span>Constrain</span></span>
-                  <span className="shortcut-keycap"><kbd>Dbl-Click</kbd><span>Edit Text</span></span>
-                  <span className="shortcut-keycap"><kbd>Ctrl+D</kbd><span>Duplicate</span></span>
-                  <span className="shortcut-keycap"><kbd>Esc</kbd><span>Deselect</span></span>
-                  <span className="shortcut-keycap"><kbd>Ctrl+Z/Y</kbd><span>Undo/Redo</span></span>
-                  <span className="shortcut-keycap"><kbd>Del</kbd><span>Delete</span></span>
+            <ToolbarGroup label="Shortcuts">
+              <ToolbarPopover
+                title="Keyboard Shortcuts"
+                triggerLabel="Shortcuts"
+                triggerIcon={<Keyboard />}
+                triggerAriaLabel="Keyboard shortcuts"
+                triggerTooltip="View canvas navigation & editing shortcuts"
+                width={310}
+              >
+                <div className="grid grid-cols-1 gap-1.5 font-mono text-[11px]">
+                  {[
+                    ['Space + Drag', 'Pan canvas'],
+                    ['Ctrl + Scroll', 'Zoom canvas'],
+                    ['Shift + Drag', 'Constrain proportions'],
+                    ['Dbl-Click', 'Edit text box'],
+                    ['Ctrl+D', 'Duplicate selected'],
+                    ['Esc', 'Deselect / close popover'],
+                    ['Ctrl+Z/Y', 'Undo / Redo'],
+                    ['Del', 'Delete selected'],
+                  ].map(([keys, desc]) => (
+                    <div key={keys} className="ctb-popover-row">
+                      <kbd className="px-1.5 py-0.5 bg-[#121312] border border-[var(--hw-border)] text-zinc-200 text-[10px]">
+                        {keys}
+                      </kbd>
+                      <span className="text-zinc-400">{desc}</span>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            </div>
-          </div>
+              </ToolbarPopover>
+            </ToolbarGroup>
+          </ToolbarRow>
         </WarmTooltipGroup>
       ),
     },
@@ -2705,8 +2682,9 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           <div
             ref={signaturePopoverRef}
             role="dialog"
+            data-toolbar-portal="true"
             aria-label="Signature menu"
-            className="color-popover-panel !w-[260px]"
+            className="ctb-popover-panel !w-[264px]"
             style={{ top: signatureMenuCoords.top, left: signatureMenuCoords.left }}
           >
             <div className="space-y-3">

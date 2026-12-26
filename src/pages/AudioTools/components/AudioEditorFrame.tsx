@@ -50,7 +50,7 @@ export function AudioEditorFrame({
 
       {/* Horizontal Ribbon Control Shelf (flush beneath active tab bar) */}
       <div className="workspace-shell__ribbon-shelf shrink-0" role="toolbar" aria-label="Audio tool ribbon controls">
-        <div className="ribbon-toolbar-strip">{controls}</div>
+        {controls}
       </div>
 
       {/* Full-Height Obsidian Hardware Workbench Stage */}
@@ -69,7 +69,7 @@ export function AudioEditorFrame({
           <button
             type="button"
             onClick={onChangeFile}
-            className="ribbon-action-btn shrink-0"
+            className="ctb-btn shrink-0"
             disabled={Boolean(action?.processing)}
           >
             Change file

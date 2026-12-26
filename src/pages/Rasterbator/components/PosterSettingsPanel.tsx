@@ -7,10 +7,17 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { PAGE_SIZES, HALFTONE_CELL_SIZE } from '../../../utils/posterEngine';
-import ScrubField from '../../../components/ScrubField';
 import GlideSelect from '../../../components/GlideSelect';
-import SquishSwitch from '../../../components/SquishSwitch';
-import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarNumberInput,
+  ToolbarRow,
+  ToolbarSegmented,
+  ToolbarSeparator,
+  ToolbarToggle,
+} from '../../../components/toolbar';
 
 export type PosterTabId = 'grid' | 'style';
 
@@ -90,281 +97,184 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
   };
 
   return (
-    <WarmTooltipGroup delay={120} warmWindow={400}>
-      <div className="ribbon-toolbar-strip">
-        {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
-        {activeTab === 'grid' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Page Size</span>
-              <div className="w-44">
-                <GlideSelect
-                  value={pageSize}
-                  onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
-                  options={Object.keys(PAGE_SIZES).map((key) => ({
-                    value: key,
-                    label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
-                  }))}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
+    <div className="ribbon-toolbar-strip">
+      {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
+      {activeTab === 'grid' && (
+        <ToolbarRow ariaLabel="Poster page setup controls">
+          <ToolbarGroup label="Page Size">
+            <div className="w-44">
+              <GlideSelect
+                value={pageSize}
+                onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
+                options={Object.keys(PAGE_SIZES).map((key) => ({
+                  value: key,
+                  label: getPaperLabel(key as keyof typeof PAGE_SIZES, orientation),
+                }))}
+                surfaceColor="#181918"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="sm"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
+          </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Orientation</span>
-              <div className="ribbon-segmented" role="group" aria-label="Orientation">
-                {(['Portrait', 'Landscape'] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => onOrientationChange(item)}
-                    aria-pressed={orientation === item}
-                    className={`ribbon-segmented__item ${orientation === item ? 'is-active' : ''}`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+          <ToolbarGroup label="Orientation">
+            <ToolbarSegmented
+              ariaLabel="Orientation"
+              value={orientation}
+              onChange={onOrientationChange}
+              options={[
+                { value: 'Portrait', label: 'Portrait' },
+                { value: 'Landscape', label: 'Landscape' },
+              ]}
+            />
+          </ToolbarGroup>
+
+          <ToolbarSeparator />
+
+          <ToolbarGroup label="Grid">
+            <ToolbarNumberInput
+              label="Cols"
+              value={columns}
+              min={1}
+              max={25}
+              step={1}
+              onChange={(v) => onColumnsChange(Math.round(v))}
+              className="w-28"
+            />
+            <div className={lockAspect ? 'w-28 opacity-50 pointer-events-none' : 'w-28'}>
+              <ToolbarNumberInput
+                label="Rows"
+                value={rows}
+                min={1}
+                max={25}
+                step={1}
+                onChange={(v) => onRowsChange(Math.round(v))}
+                className="w-full"
+              />
             </div>
+            <ToolbarIconButton
+              icon={<ArrowLeftRight />}
+              label="Swap grid"
+              tooltip="Swap Columns & Rows"
+              onClick={onSwapGrid}
+            />
+            <ToolbarToggle
+              checked={lockAspect}
+              onChange={setLockAspect}
+              label="Auto Ratio"
+              ariaLabel="Auto Ratio"
+            />
+          </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+          <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Grid</span>
-              <div className="w-28">
-                <ScrubField
-                  label="Cols"
-                  suffix=""
-                  value={columns}
-                  min={1}
-                  max={25}
-                  step={1}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
-                  onChange={(v) => onColumnsChange(Math.round(v))}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-              <div className="w-28">
-                <ScrubField
-                  label="Rows"
-                  suffix=""
-                  value={rows}
-                  min={1}
-                  max={25}
-                  step={1}
-                  disabled={lockAspect}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
-                  onChange={(v) => onRowsChange(Math.round(v))}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
+          <ToolbarGroup label="Print Guides">
+            <ToolbarToggle
+              checked={showCropMarks}
+              onChange={setShowCropMarks}
+              label="Crop Marks"
+              ariaLabel="Crop Marks"
+            />
+            <ToolbarToggle
+              checked={showSheetNumbers}
+              onChange={setShowSheetNumbers}
+              label="Sheet Numbers"
+              ariaLabel="Sheet Numbers"
+            />
+          </ToolbarGroup>
+        </ToolbarRow>
+      )}
 
-              <WarmTooltip content="Swap Columns & Rows" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={onSwapGrid}
-                  className="ribbon-icon-btn"
-                  aria-label="Swap grid"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                </button>
-              </WarmTooltip>
-
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={lockAspect}
-                  onChange={setLockAspect}
-                  ariaLabel="Auto Ratio"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
-                />
-                <span>Auto Ratio</span>
-              </div>
+      {/* ═══ 2. STYLE & ROTATE TAB ════════════════════════════════════════════ */}
+      {activeTab === 'style' && (
+        <ToolbarRow ariaLabel="Poster style and transform controls">
+          <ToolbarGroup label="Raster Style">
+            <div className="w-48">
+              <GlideSelect
+                value={styleMode}
+                onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
+                options={[
+                  { value: 'color', label: 'Full Color Photo', tag: 'Original' },
+                  { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
+                  { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
+                ]}
+                surfaceColor="#181918"
+                highlightColor="#242624"
+                accentColor="#ececed"
+                textColor="#ececed"
+                size="sm"
+                radius={0}
+                className="w-full font-mono text-xs"
+              />
             </div>
+          </ToolbarGroup>
 
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Print Guides</span>
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={showCropMarks}
-                  onChange={setShowCropMarks}
-                  ariaLabel="Crop Marks"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
+          {styleMode === 'halftone' && (
+            <>
+              <ToolbarSeparator />
+              <ToolbarGroup label="Halftone">
+                <ToolbarNumberInput
+                  label="Dot Size"
+                  suffix="px"
+                  value={dotSize}
+                  min={6}
+                  max={32}
+                  step={2}
+                  onChange={setDotSize}
                 />
-                <span>Crop Marks</span>
-              </div>
-              <div className="ribbon-toggle-chip">
-                <SquishSwitch
-                  checked={showSheetNumbers}
-                  onChange={setShowSheetNumbers}
-                  ariaLabel="Sheet Numbers"
-                  width={36}
-                  height={18}
-                  radius={9}
-                  trackColor="#27272a"
-                  trackOnColor="#f5f5f5"
-                  thumbColor="#71717a"
-                  thumbOnColor="#151615"
+                <ToolbarToggle
+                  checked={invertHalftone}
+                  onChange={setInvertHalftone}
+                  label="Invert Dots"
+                  ariaLabel="Invert Dots"
                 />
-                <span>Sheet Numbers</span>
-              </div>
-            </div>
-          </div>
-        )}
+              </ToolbarGroup>
+            </>
+          )}
 
-        {/* ═══ 2. STYLE & ROTATE TAB ════════════════════════════════════════════ */}
-        {activeTab === 'style' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Raster Style</span>
-              <div className="w-48">
-                <GlideSelect
-                  value={styleMode}
-                  onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
-                  options={[
-                    { value: 'color', label: 'Full Color Photo', tag: 'Original' },
-                    { value: 'bw', label: 'Monochrome B&W', tag: 'Grayscale' },
-                    { value: 'halftone', label: 'Classic Halftone', tag: 'Dot-matrix' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
+          <ToolbarSeparator />
 
-            {styleMode === 'halftone' && (
-              <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <ScrubField
-                    label="Dot Size"
-                    suffix="px"
-                    value={dotSize}
-                    min={6}
-                    max={32}
-                    step={2}
-                    size="sm"
-                    accent="#ececed"
-                    chipColor="#151615"
-                    onChange={setDotSize}
-                    className="font-mono text-xs"
-                  />
-                  <div className="ribbon-toggle-chip">
-                    <SquishSwitch
-                      checked={invertHalftone}
-                      onChange={setInvertHalftone}
-                      ariaLabel="Invert Dots"
-                      width={36}
-                      height={18}
-                      radius={9}
-                      trackColor="#27272a"
-                      trackOnColor="#f5f5f5"
-                      thumbColor="#71717a"
-                      thumbOnColor="#151615"
-                    />
-                    <span>Invert Dots</span>
-                  </div>
-                </div>
-              </>
+          <ToolbarGroup label="Transform">
+            <ToolbarIconButton
+              icon={<RotateCcw />}
+              label="Rotate left"
+              tooltip="Rotate 90° left"
+              onClick={onRotateCCW}
+            />
+            <ToolbarIconButton
+              icon={<RotateCw />}
+              label="Rotate right"
+              tooltip="Rotate 90° right"
+              onClick={onRotateCW}
+            />
+            <ToolbarIconButton
+              icon={<FlipHorizontal />}
+              label="Flip horizontally"
+              tooltip="Flip horizontally"
+              active={flipH}
+              onClick={onToggleFlipH}
+            />
+            <ToolbarIconButton
+              icon={<FlipVertical />}
+              label="Flip vertically"
+              tooltip="Flip vertically"
+              active={flipV}
+              onClick={onToggleFlipV}
+            />
+            {(rotation !== 0 || flipH || flipV) && (
+              <ToolbarButton onClick={onResetTransforms}>
+                {rotation ? `Reset (${rotation}°)` : 'Reset'}
+              </ToolbarButton>
             )}
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Transform</span>
-              <WarmTooltip content="Rotate 90° Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={onRotateCCW}
-                  className="ribbon-action-btn"
-                  aria-label="Rotate left"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Rotate L</span>
-                </button>
-              </WarmTooltip>
-
-              <WarmTooltip content="Rotate 90° Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={onRotateCW}
-                  className="ribbon-action-btn"
-                  aria-label="Rotate right"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                  <span>Rotate R</span>
-                </button>
-              </WarmTooltip>
-
-              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={onToggleFlipH}
-                  aria-pressed={flipH}
-                  className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
-                  aria-label="Flip horizontally"
-                >
-                  <FlipHorizontal className="w-3.5 h-3.5" />
-                  <span>Flip H</span>
-                </button>
-              </WarmTooltip>
-
-              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={onToggleFlipV}
-                  aria-pressed={flipV}
-                  className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
-                  aria-label="Flip vertically"
-                >
-                  <FlipVertical className="w-3.5 h-3.5" />
-                  <span>Flip V</span>
-                </button>
-              </WarmTooltip>
-
-              {(rotation !== 0 || flipH || flipV) && (
-                <button
-                  type="button"
-                  onClick={onResetTransforms}
-                  className="ribbon-reset-btn"
-                >
-                  {rotation ? `Reset (${rotation}°)` : 'Reset'}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </WarmTooltipGroup>
+          </ToolbarGroup>
+        </ToolbarRow>
+      )}
+    </div>
   );
 };

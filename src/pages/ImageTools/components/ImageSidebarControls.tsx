@@ -6,9 +6,18 @@ import { GOVT_ID_PRESETS, type FileSettings, type ImageTabId } from '../imageToo
 import { detectDocumentContours } from '../../../utils/imageContours';
 import { detectFacesInImage, type BlurRegion } from '../../../utils/faceDetection';
 import GlideSelect from '../../../components/GlideSelect';
-import ScrubField from '../../../components/ScrubField';
-import SquishSwitch from '../../../components/SquishSwitch';
-import { ColorPopoverButton } from '../../../components/Workspace/ColorPopoverButton';
+import {
+  ToolbarButton,
+  ToolbarColorPicker,
+  ToolbarGroup,
+  ToolbarIconButton,
+  ToolbarNumberInput,
+  ToolbarPopover,
+  ToolbarRow,
+  ToolbarSeparator,
+  ToolbarSliderPopover,
+  ToolbarToggle,
+} from '../../../components/toolbar';
 import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
 import HoldButton from '../../../components/HoldButton';
 import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
@@ -41,6 +50,7 @@ import {
   Scan,
   Grid,
   Lock,
+  SlidersHorizontal,
   Square,
   Strikethrough,
   Trash2,
@@ -162,21 +172,78 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   const activeUnderline = selectedObject?.isUnderline ?? Boolean(annotationDefaults.isUnderline);
   const activeStrikethrough = selectedObject?.isStrikethrough ?? Boolean(annotationDefaults.isStrikethrough);
 
+  const isTextContext = selectedObject?.type === 'text' || canvasTool === 'text';
+
+  const annotationTextControls = (
+    <>
+      <div className="w-32">
+        <GlideSelect
+          value={activeFontFamily}
+          ariaLabel="Annotation font family"
+          options={[
+            { value: 'Helvetica', label: 'Helvetica' },
+            { value: 'Arial', label: 'Arial' },
+            { value: 'Times New Roman', label: 'Times Serif' },
+            { value: 'Georgia', label: 'Georgia' },
+            { value: 'Courier New', label: 'Courier Mono' },
+          ]}
+          onChange={v => {
+            if (v) updateAnnotationProp({ fontFamily: v });
+          }}
+          surfaceColor="#151615"
+          highlightColor="#242624"
+          accentColor="#ececed"
+          textColor="#ececed"
+          size="sm"
+          radius={0}
+          className="w-full font-mono text-xs"
+        />
+      </div>
+      <ToolbarNumberInput
+        label="Size"
+        suffix="px"
+        value={activeFontSize}
+        min={8}
+        max={140}
+        step={1}
+        onChange={v => updateAnnotationProp({ fontSize: Math.round(v) })}
+        className="w-24"
+      />
+      <ToolbarColorPicker
+        label="Text"
+        value={activeTextColor}
+        ariaLabel="Annotation text color"
+        onChange={v => updateAnnotationProp({ textColor: v })}
+      />
+      <div className="flex items-center gap-0.5">
+        <ToolbarIconButton icon={<Bold />} label="Bold text" active={activeBold} preserveSelection onClick={() => updateAnnotationProp({ isBold: !activeBold })} />
+        <ToolbarIconButton icon={<Italic />} label="Italic text" active={activeItalic} preserveSelection onClick={() => updateAnnotationProp({ isItalic: !activeItalic })} />
+        <ToolbarIconButton icon={<Underline />} label="Underline text" active={activeUnderline} preserveSelection onClick={() => updateAnnotationProp({ isUnderline: !activeUnderline })} />
+        <ToolbarIconButton icon={<Strikethrough />} label="Strikethrough text" active={activeStrikethrough} preserveSelection onClick={() => updateAnnotationProp({ isStrikethrough: !activeStrikethrough })} />
+      </div>
+      <div className="flex items-center gap-0.5">
+        <ToolbarIconButton icon={<AlignLeft />} label="Align left" active={activeTextAlign === 'left'} preserveSelection onClick={() => updateAnnotationProp({ textAlign: 'left' })} />
+        <ToolbarIconButton icon={<AlignCenter />} label="Align center" active={activeTextAlign === 'center'} preserveSelection onClick={() => updateAnnotationProp({ textAlign: 'center' })} />
+        <ToolbarIconButton icon={<AlignRight />} label="Align right" active={activeTextAlign === 'right'} preserveSelection onClick={() => updateAnnotationProp({ textAlign: 'right' })} />
+        <ToolbarIconButton icon={<List />} label="Bulleted list" preserveSelection onClick={() => onToggleList('bullet')} />
+        <ToolbarIconButton icon={<ListOrdered />} label="Numbered list" preserveSelection onClick={() => onToggleList('number')} />
+      </div>
+    </>
+  );
+
   return (
     <WarmTooltipGroup delay={120} warmWindow={400}>
       <div className="ribbon-toolbar-strip">
-        {/* ── COMPRESS TAB ── */}
+        {/* ── EDIT (COMPRESS & CONVERT) TAB ── */}
         {activeTab === 'compress' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Strength</span>
+          <ToolbarRow ariaLabel="Image edit controls">
+            <ToolbarGroup label="Strength">
               <CompressionPresetSelector value={compressionPreset} onChange={applyCompressionPreset} compact />
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Method</span>
+            <ToolbarGroup label="Method">
               <div className="w-40">
                 <GlideSelect
                   value={compressMethod}
@@ -195,36 +262,32 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
             {compressMethod === 'auto' ? (
-              <div className="ribbon-group">
-                <ScrubField
+              <ToolbarGroup>
+                <ToolbarNumberInput
                   label="Quality"
                   suffix="%"
                   value={quality}
                   min={10}
                   max={100}
                   step={5}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
                   onChange={v => updateSetting('quality', Math.round(v))}
-                  className="font-mono text-xs"
+                  className="w-28"
                 />
-              </div>
+              </ToolbarGroup>
             ) : compressMethod === 'dpi' ? (
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">DPI</span>
+              <ToolbarGroup label="DPI">
                 <div className="flex items-center gap-1">
                   {[72, 96, 150, 200, 300].map(presetDpi => (
                     <button
                       key={presetDpi}
                       type="button"
                       onClick={() => updateSetting('dpi', presetDpi)}
-                      className={`h-7 px-2 text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
+                      className={`h-8 px-2 text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
                         dpi === presetDpi
                           ? 'bg-white text-zinc-950 border-white'
                           : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:text-white'
@@ -234,30 +297,26 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     </button>
                   ))}
                 </div>
-                <span className="ribbon-divider" />
-                <ScrubField
+                <ToolbarSeparator />
+                <ToolbarNumberInput
                   label="Quality"
                   suffix="%"
                   value={quality}
                   min={30}
                   max={100}
                   step={5}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
                   onChange={v => updateSetting('quality', Math.round(v))}
-                  className="font-mono text-xs"
+                  className="w-28"
                 />
-              </div>
+              </ToolbarGroup>
             ) : (
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Target</span>
+              <ToolbarGroup label="Target">
                 <Input
                   type="number"
                   placeholder="150"
                   value={targetSize}
                   onChange={(e) => updateSetting('targetSize', e.target.value)}
-                  className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2"
+                  className="w-16 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2 rounded-none"
                 />
                 <div className="w-20">
                   <GlideSelect
@@ -306,13 +365,12 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     className="w-full font-mono text-xs"
                   />
                 </div>
-              </div>
+              </ToolbarGroup>
             )}
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Format</span>
+            <ToolbarGroup label="Format">
               <div className="w-36">
                 <GlideSelect
                   value={format}
@@ -333,174 +391,134 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-toggle-chip">
-              <SquishSwitch
-                checked={removeMetadata}
-                onChange={setRemoveMetadata}
-                ariaLabel="Strip EXIF"
-                width={36}
-                height={18}
-                radius={9}
-                trackColor="#27272a"
-                trackOnColor="#f5f5f5"
-                thumbColor="#71717a"
-                thumbOnColor="#151615"
-              />
-              <span>Strip EXIF</span>
-            </div>
-          </div>
+            <ToolbarToggle
+              checked={removeMetadata}
+              onChange={setRemoveMetadata}
+              label="Strip EXIF"
+              ariaLabel="Strip EXIF"
+            />
+          </ToolbarRow>
         )}
 
-        {/* ── TRANSFORM TAB (RESIZE + ROTATE + MIRROR + CROP) ── */}
+        {/* ── TRANSFORM TAB ── */}
         {activeTab === 'transform' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Size</span>
+          <ToolbarRow ariaLabel="Image transform controls">
+            <ToolbarGroup label="Dimensions">
               <Input
                 type="number"
                 placeholder="W"
+                aria-label="Width"
                 value={maxWidth}
                 onChange={e => handleWidthChange(e.target.value)}
-                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
+                className="w-16 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5 rounded-none"
               />
               <Input
                 type="number"
                 placeholder="H"
+                aria-label="Height"
                 value={maxHeight}
                 onChange={e => handleHeightChange(e.target.value)}
-                className="w-16 h-7 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5"
+                className="w-16 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5 rounded-none"
               />
-              <WarmTooltip content={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
-                  className={`ribbon-icon-btn ${aspectRatioLocked ? 'is-active' : ''}`}
-                  aria-label="Lock aspect ratio"
-                >
-                  {aspectRatioLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                </button>
-              </WarmTooltip>
-              {origWidth > 0 && (
-                <div className="w-24">
-                  <GlideSelect
-                    value={String(Math.round(((parseInt(maxWidth || String(origWidth), 10) || origWidth) / origWidth) * 100))}
-                    onChange={(val) => {
-                      const pct = parseInt(val || '100', 10);
-                      updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
-                      updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
-                    }}
-                    options={[
-                      { value: '100', label: '100%' },
-                      { value: '75', label: '75%' },
-                      { value: '50', label: '50%' },
-                      { value: '25', label: '25%' },
-                    ]}
-                    surfaceColor="#181918"
-                    highlightColor="#242624"
-                    accentColor="#ececed"
-                    textColor="#ececed"
-                    size="sm"
-                    radius={0}
-                    className="w-full font-mono text-xs"
-                  />
-                </div>
-              )}
-            </div>
+              <ToolbarIconButton
+                icon={aspectRatioLocked ? <Lock /> : <Unlock />}
+                label="Lock aspect ratio"
+                tooltip={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'}
+                active={aspectRatioLocked}
+                onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
+              />
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            {origWidth > 0 && (
+              <>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Scale">
+                  <div className="w-24">
+                    <GlideSelect
+                      value={String(Math.round(((parseInt(maxWidth || String(origWidth), 10) || origWidth) / origWidth) * 100))}
+                      ariaLabel="Scale percentage"
+                      onChange={(val) => {
+                        const pct = parseInt(val || '100', 10);
+                        updateSetting('maxWidth', String(Math.round((origWidth * pct) / 100)));
+                        updateSetting('maxHeight', String(Math.round((origHeight * pct) / 100)));
+                      }}
+                      options={[
+                        { value: '100', label: '100%' },
+                        { value: '75', label: '75%' },
+                        { value: '50', label: '50%' },
+                        { value: '25', label: '25%' },
+                      ]}
+                      surfaceColor="#181918"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="w-full font-mono text-xs"
+                    />
+                  </div>
+                </ToolbarGroup>
+              </>
+            )}
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Rotate</span>
-              <WarmTooltip content="Rotate 90° Counter-Clockwise" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
-                  className="ribbon-icon-btn"
-                  aria-label="Rotate 90° left"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              </WarmTooltip>
-              <WarmTooltip content="Rotate 90° Clockwise" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
-                  className="ribbon-icon-btn"
-                  aria-label="Rotate 90° right"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                </button>
-              </WarmTooltip>
-              <div className="w-28">
-                <GlideSelect
-                  value={rotation.toString()}
-                  onChange={(v) => updateSetting('rotation', parseInt(v || '0', 10))}
-                  options={[
-                    { value: '0', label: '0°' },
-                    { value: '90', label: '90° CW' },
-                    { value: '180', label: '180°' },
-                    { value: '270', label: '270° CCW' },
-                  ]}
-                  surfaceColor="#181918"
-                  highlightColor="#242624"
-                  accentColor="#ececed"
-                  textColor="#ececed"
-                  size="sm"
-                  radius={0}
-                  className="w-full font-mono text-xs"
-                />
-              </div>
-            </div>
+            <ToolbarSeparator />
 
-            <span className="ribbon-divider" />
+            <ToolbarGroup label="Rotate">
+              <ToolbarIconButton
+                icon={<RotateCcw />}
+                label="Rotate 90° left"
+                tooltip="Rotate 90° counter-clockwise"
+                onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
+              />
+              <ToolbarIconButton
+                icon={<RotateCw />}
+                label="Rotate 90° right"
+                tooltip="Rotate 90° clockwise"
+                onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
+              />
+            </ToolbarGroup>
 
-            <div className="ribbon-group">
-              <WarmTooltip content="Flip Horizontally" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('flipH', !flipH)}
-                  aria-pressed={flipH}
-                  className={`ribbon-action-btn ${flipH ? 'is-active' : ''}`}
-                >
-                  <FlipHorizontal className="w-3.5 h-3.5" />
-                  <span>Flip H</span>
-                </button>
-              </WarmTooltip>
-              <WarmTooltip content="Flip Vertically" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('flipV', !flipV)}
-                  aria-pressed={flipV}
-                  className={`ribbon-action-btn ${flipV ? 'is-active' : ''}`}
-                >
-                  <FlipVertical className="w-3.5 h-3.5" />
-                  <span>Flip V</span>
-                </button>
-              </WarmTooltip>
-            </div>
+            <ToolbarSeparator />
 
-            <span className="ribbon-divider" />
+            <ToolbarGroup label="Flip">
+              <ToolbarIconButton
+                icon={<FlipHorizontal />}
+                label="Flip horizontally"
+                tooltip="Flip horizontally"
+                active={flipH}
+                onClick={() => updateSetting('flipH', !flipH)}
+              />
+              <ToolbarIconButton
+                icon={<FlipVertical />}
+                label="Flip vertically"
+                tooltip="Flip vertically"
+                active={flipV}
+                onClick={() => updateSetting('flipV', !flipV)}
+              />
+            </ToolbarGroup>
 
-            {/* 3-State Crop Tool: 1) Crop -> 2) Apply Crop -> 3) Revert Crop */}
-            <div className="ribbon-group">
+            <ToolbarSeparator />
+
+            <ToolbarGroup>
               {cropApplied ? (
-                <button
-                  type="button"
+                <ToolbarButton
+                  icon={<Crop />}
+                  danger
                   onClick={revertImmediateCrop}
-                  className="h-7 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30"
                 >
-                  <Crop className="w-3.5 h-3.5" />
                   <span>Revert Crop</span>
-                </button>
+                </ToolbarButton>
               ) : cropMode ? (
                 <>
-                  <div className="w-32">
+                  <div className="w-28">
                     <GlideSelect
                       value={cropAspect}
+                      ariaLabel="Crop aspect ratio"
                       onChange={val => {
                         const activeVal = val ?? 'none';
                         updateSetting('cropAspect', activeVal);
@@ -560,85 +578,71 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       className="w-full font-mono text-xs"
                     />
                   </div>
-                  <WarmTooltip content="Rule of Thirds Grid" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => setDisplayGrid(!displayGrid)}
-                      className={`ribbon-icon-btn ${displayGrid ? 'is-active' : ''}`}
-                      aria-label="Display grid"
-                    >
-                      <Grid className="w-3.5 h-3.5" />
-                    </button>
-                  </WarmTooltip>
-                  <WarmTooltip content="Auto-Detect Document Borders" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (imageRef.current) {
-                          const bounds = detectDocumentContours(imageRef.current);
-                          if (bounds) {
-                            updateSetting('cropLeftPct', bounds.left);
-                            updateSetting('cropTopPct', bounds.top);
-                            updateSetting('cropWidthPct', bounds.width);
-                            updateSetting('cropHeightPct', bounds.height);
-                            setCropLeftPct(bounds.left);
-                            setCropTopPct(bounds.top);
-                            setCropWidthPct(bounds.width);
-                            setCropHeightPct(bounds.height);
-                            updateSetting('cropApplied', true);
-                            setCropApplied(true);
-                            setCropMode(false);
-                            setTimeout(measureImage, 80);
-                          }
+                  <ToolbarIconButton
+                    icon={<Grid />}
+                    label="Display grid"
+                    tooltip="Rule of thirds grid"
+                    active={displayGrid}
+                    onClick={() => setDisplayGrid(!displayGrid)}
+                  />
+                  <ToolbarIconButton
+                    icon={<Scan />}
+                    label="Auto detect document borders"
+                    tooltip="Auto-detect document borders"
+                    onClick={() => {
+                      if (imageRef.current) {
+                        const bounds = detectDocumentContours(imageRef.current);
+                        if (bounds) {
+                          updateSetting('cropLeftPct', bounds.left);
+                          updateSetting('cropTopPct', bounds.top);
+                          updateSetting('cropWidthPct', bounds.width);
+                          updateSetting('cropHeightPct', bounds.height);
+                          setCropLeftPct(bounds.left);
+                          setCropTopPct(bounds.top);
+                          setCropWidthPct(bounds.width);
+                          setCropHeightPct(bounds.height);
+                          updateSetting('cropApplied', true);
+                          setCropApplied(true);
+                          setCropMode(false);
+                          setTimeout(measureImage, 80);
                         }
-                      }}
-                      className="ribbon-icon-btn"
-                      aria-label="Auto detect document borders"
-                    >
-                      <Scan className="w-3.5 h-3.5" />
-                    </button>
-                  </WarmTooltip>
-                  <button
-                    type="button"
+                      }
+                    }}
+                  />
+                  <ToolbarButton
+                    icon={<Crop />}
+                    active
                     onClick={applyImmediateCrop}
-                    className="h-7 px-3 bg-white hover:bg-zinc-200 text-zinc-950 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Crop className="w-3.5 h-3.5" />
                     <span>Apply Crop</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCropMode(false)}
-                    className="ribbon-action-btn"
-                  >
+                  </ToolbarButton>
+                  <ToolbarButton onClick={() => setCropMode(false)}>
                     <span>Cancel</span>
-                  </button>
+                  </ToolbarButton>
                 </>
               ) : (
-                <button
-                  type="button"
+                <ToolbarButton
+                  icon={<Crop />}
                   onClick={() => {
                     setCropMode(true);
                     setTimeout(measureImage, 60);
                   }}
-                  className="ribbon-action-btn"
                 >
-                  <Crop className="w-3.5 h-3.5" />
                   <span>Crop</span>
-                </button>
+                </ToolbarButton>
               )}
-            </div>
-          </div>
+            </ToolbarGroup>
+          </ToolbarRow>
         )}
 
-        {/* ── FILTERS TAB ── */}
+        {/* ── EFFECTS (FILTERS & PRIVACY) TAB ── */}
         {activeTab === 'filter' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Filter Mode</span>
+          <ToolbarRow ariaLabel="Image effects and privacy controls">
+            <ToolbarGroup label="Filters">
               <div className="w-52">
                 <GlideSelect
                   value={grayscale && (activeSettings?.scanEnhanceMode ?? 'none') === 'none' ? 'grayscale' : (activeSettings?.scanEnhanceMode ?? 'none')}
+                  ariaLabel="Filter mode"
                   onChange={(val) => {
                     if (val === 'grayscale') {
                       updateSetting('grayscale', true);
@@ -665,141 +669,105 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-
-            {activeSettings?.scanEnhanceMode === 'halftone' && (
-              <>
-                <span className="ribbon-divider" />
-                <div className="ribbon-group">
-                  <ScrubField
+              {activeSettings?.scanEnhanceMode === 'halftone' && (
+                <ToolbarPopover title="Halftone Options" triggerLabel="Dots" triggerIcon={<SlidersHorizontal />} triggerAriaLabel="Halftone options" width={236}>
+                  <ToolbarNumberInput
                     label="Dot Size"
                     suffix="px"
                     value={activeSettings?.halftoneDotSize ?? 10}
                     min={4}
                     max={40}
                     step={1}
-                    size="sm"
-                    accent="#ececed"
-                    chipColor="#151615"
                     onChange={v => updateSetting('halftoneDotSize', Math.round(v))}
-                    className="font-mono text-xs"
                   />
-                  <div className="ribbon-toggle-chip">
-                    <SquishSwitch
-                      checked={activeSettings?.halftoneInvert ?? false}
-                      onChange={checked => updateSetting('halftoneInvert', checked)}
-                      ariaLabel="Invert halftone dots"
-                      width={36}
-                      height={18}
-                      radius={9}
-                      trackColor="#27272a"
-                      trackOnColor="#f5f5f5"
-                      thumbColor="#71717a"
-                      thumbOnColor="#151615"
-                    />
-                    <span>Invert</span>
-                  </div>
-                </div>
-              </>
-            )}
+                  <ToolbarToggle
+                    checked={activeSettings?.halftoneInvert ?? false}
+                    onChange={checked => updateSetting('halftoneInvert', checked)}
+                    label="Invert dots"
+                    ariaLabel="Invert halftone dots"
+                  />
+                </ToolbarPopover>
+              )}
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Privacy Blur</span>
-              <WarmTooltip content="Auto-Detect Faces in Image" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  disabled={detectingFaces || !imageRef.current}
-                  onClick={async () => {
-                    const img = imageRef.current;
-                    if (!img) return;
-                    setDetectingFaces(true);
-                    try {
-                      const detected = await detectFacesInImage(img, {
-                        style: blurRegions[0]?.style ?? 'pixelate',
-                        strength: blurRegions[0]?.strength ?? 14,
-                      });
-                      if (detected.length > 0) {
-                        updateSetting('blurRegions', detected);
-                        notifyExportSuccess(
-                          `Detected ${detected.length} face region${detected.length === 1 ? '' : 's'}`,
-                          'Drag or resize any blur box on the preview.',
-                        );
-                      } else {
-                        notifyExportSuccess(
-                          'No faces detected automatically',
-                          'Use + Blur Box to place a movable blur region.',
-                        );
-                      }
-                    } finally {
-                      setDetectingFaces(false);
-                    }
-                  }}
-                  className="ribbon-action-btn"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>{detectingFaces ? 'Scanning...' : 'Detect Faces'}</span>
-                </button>
-              </WarmTooltip>
-
-              <WarmTooltip content="Add Manual Blur Box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextRegion: BlurRegion = {
-                      id: `manual-${Date.now().toString(36)}`,
-                      leftPct: 35,
-                      topPct: 35,
-                      widthPct: 30,
-                      heightPct: 25,
+            <ToolbarGroup label="Privacy">
+              <ToolbarButton
+                icon={<ShieldAlert />}
+                disabled={detectingFaces || !imageRef.current}
+                tooltip="Auto-detect faces in image"
+                onClick={async () => {
+                  const img = imageRef.current;
+                  if (!img) return;
+                  setDetectingFaces(true);
+                  try {
+                    const detected = await detectFacesInImage(img, {
                       style: blurRegions[0]?.style ?? 'pixelate',
                       strength: blurRegions[0]?.strength ?? 14,
-                    };
-                    updateSetting('blurRegions', [...blurRegions, nextRegion]);
-                  }}
-                  className="ribbon-action-btn"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Blur Box</span>
-                </button>
-              </WarmTooltip>
+                    });
+                    if (detected.length > 0) {
+                      updateSetting('blurRegions', detected);
+                      notifyExportSuccess(
+                        `Detected ${detected.length} face region${detected.length === 1 ? '' : 's'}`,
+                        'Drag or resize any blur box on the preview.',
+                      );
+                    } else {
+                      notifyExportSuccess(
+                        'No faces detected automatically',
+                        'Use + Blur Box to place a movable blur region.',
+                      );
+                    }
+                  } finally {
+                    setDetectingFaces(false);
+                  }
+                }}
+              >
+                <span>{detectingFaces ? 'Scanning...' : 'Detect Faces'}</span>
+              </ToolbarButton>
+
+              <ToolbarButton
+                icon={<Plus />}
+                tooltip="Add manual privacy blur box"
+                onClick={() => {
+                  const nextRegion: BlurRegion = {
+                    id: `manual-${Date.now().toString(36)}`,
+                    leftPct: 35,
+                    topPct: 35,
+                    widthPct: 30,
+                    heightPct: 25,
+                    style: blurRegions[0]?.style ?? 'pixelate',
+                    strength: blurRegions[0]?.strength ?? 14,
+                  };
+                  updateSetting('blurRegions', [...blurRegions, nextRegion]);
+                }}
+              >
+                <span>Blur Box</span>
+              </ToolbarButton>
 
               {blurRegions.length > 0 && (
                 <>
-                  <WarmTooltip content="Switch between pixelate and smooth blur" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                    <button
-                      type="button"
+                  <ToolbarPopover title="Blur Settings" triggerLabel={`Blur (${blurRegions.length})`} triggerIcon={<SlidersHorizontal />} triggerAriaLabel="Privacy blur settings" width={240}>
+                    <ToolbarButton
                       onClick={() => {
                         const nextStyle = (blurRegions[0]?.style ?? 'pixelate') === 'pixelate' ? 'blur' : 'pixelate';
-                        updateSetting(
-                          'blurRegions',
-                          blurRegions.map(r => ({ ...r, style: nextStyle })),
-                        );
+                        updateSetting('blurRegions', blurRegions.map(r => ({ ...r, style: nextStyle })));
                       }}
-                      className="ribbon-action-btn"
                     >
-                      <span>{(blurRegions[0]?.style ?? 'pixelate') === 'pixelate' ? 'Pixelate' : 'Blur'}</span>
-                    </button>
-                  </WarmTooltip>
-                  <ScrubField
-                    label="Strength"
-                    value={blurRegions[0]?.strength ?? 14}
-                    min={4}
-                    max={32}
-                    step={2}
-                    size="sm"
-                    accent="#ececed"
-                    chipColor="#151615"
-                    onChange={v => {
-                      const nextStrength = Math.round(v);
-                      updateSetting(
-                        'blurRegions',
-                        blurRegions.map(r => ({ ...r, strength: nextStrength })),
-                      );
-                    }}
-                    className="w-24 font-mono text-xs"
-                  />
+                      <span>Mode: {(blurRegions[0]?.style ?? 'pixelate') === 'pixelate' ? 'Pixelate' : 'Smooth Blur'}</span>
+                    </ToolbarButton>
+                    <ToolbarNumberInput
+                      label="Strength"
+                      value={blurRegions[0]?.strength ?? 14}
+                      min={4}
+                      max={32}
+                      step={2}
+                      onChange={v => {
+                        const nextStrength = Math.round(v);
+                        updateSetting('blurRegions', blurRegions.map(r => ({ ...r, strength: nextStrength })));
+                      }}
+                    />
+                  </ToolbarPopover>
                   <WarmTooltip content={`Hold to clear ${blurRegions.length} blur box${blurRegions.length === 1 ? '' : 'es'}`} side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
                     <span>
                       <HoldButton
@@ -816,7 +784,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                         doneLabel={null}
                         onHold={() => updateSetting('blurRegions', [])}
                         aria-label={`Hold to clear ${blurRegions.length} blur boxes`}
-                        className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
+                        className="!h-8 !w-8 !px-0 border border-[var(--hw-border)]"
                       >
                         {null}
                       </HoldButton>
@@ -824,31 +792,31 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   </WarmTooltip>
                 </>
               )}
-            </div>
-          </div>
+            </ToolbarGroup>
+          </ToolbarRow>
         )}
 
         {/* ── WATERMARK TAB ── */}
         {activeTab === 'watermark' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Text</span>
+          <ToolbarRow ariaLabel="Image watermark controls">
+            <ToolbarGroup label="Text">
               <input
                 type="text"
+                aria-label="Watermark text"
                 value={activeSettings?.watermarkText ?? ''}
                 onChange={e => updateSetting('watermarkText', e.target.value)}
                 placeholder="CONFIDENTIAL"
-                className="w-40 h-7 px-2 border border-[var(--hw-border)] bg-[#151615] text-xs font-mono text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-500"
+                className="w-48 h-8 px-2.5 border border-[var(--hw-border)] bg-[#151615] text-xs font-mono text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-500"
               />
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Position</span>
+            <ToolbarGroup label="Position">
               <div className="w-44">
                 <GlideSelect
                   value={activeSettings?.watermarkPosition ?? 'center'}
+                  ariaLabel="Watermark position"
                   onChange={(v) => updateSetting('watermarkPosition', v as FileSettings['watermarkPosition'])}
                   options={[
                     { value: 'center', label: 'Center' },
@@ -867,442 +835,187 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <ScrubField
+            <ToolbarGroup label="Style">
+              <ToolbarPopover
+                title="Watermark Style"
+                triggerLabel="Style"
+                triggerIcon={<SlidersHorizontal />}
+                triggerAriaLabel="Watermark style"
+                triggerTooltip="Opacity, size, angle & color"
+                width={260}
+              >
+                <ToolbarNumberInput
+                  label="Opacity"
+                  suffix="%"
+                  value={Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}
+                  min={5}
+                  max={100}
+                  step={5}
+                  onChange={v => updateSetting('watermarkOpacity', Math.round(v) / 100)}
+                />
+                <ToolbarNumberInput
+                  label="Size"
+                  suffix="px"
+                  value={activeSettings?.watermarkFontSize ?? 48}
+                  min={12}
+                  max={200}
+                  step={2}
+                  onChange={v => updateSetting('watermarkFontSize', Math.round(v))}
+                />
+                <ToolbarNumberInput
+                  label="Angle"
+                  suffix="°"
+                  value={activeSettings?.watermarkRotation ?? ((activeSettings?.watermarkPosition ?? 'center') === 'pattern' ? -30 : 0)}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  onChange={v => updateSetting('watermarkRotation', Math.round(v))}
+                />
+                <div className="ctb-popover-row">
+                  <span className="ctb-popover-row__label">Color</span>
+                  <ToolbarColorPicker
+                    label="Watermark"
+                    value={activeSettings?.watermarkColor ?? '#ffffff'}
+                    ariaLabel="Watermark color"
+                    onChange={c => updateSetting('watermarkColor', c)}
+                  />
+                </div>
+              </ToolbarPopover>
+            </ToolbarGroup>
+          </ToolbarRow>
+        )}
+
+        {/* ── ANNOTATE TAB (Contextual Text / Shape controls) ── */}
+        {activeTab === 'annotate' && (
+          <ToolbarRow ariaLabel="Image annotation controls">
+            <ToolbarGroup label="Insert">
+              <ToolbarIconButton icon={<MousePointer />} label="Select tool" tooltip="Select, move, resize, or double-click text to edit" active={canvasTool === 'select'} onClick={() => setCanvasTool('select')} />
+              <ToolbarIconButton icon={<Type />} label="Add Text" tooltip="Insert editable text box" active={canvasTool === 'text'} onClick={onAddText} onDoubleClick={() => setCanvasTool('text')} />
+              <ToolbarIconButton icon={<ImagePlus />} label="Upload Image" tooltip="Upload an image or logo overlay onto the canvas" onClick={onRequestOverlayImage} />
+              <ToolbarIconButton icon={<Highlighter />} label="Highlight tool" tooltip="Draw translucent highlight box" active={canvasTool === 'highlight'} onClick={() => setCanvasTool('highlight')} />
+            </ToolbarGroup>
+
+            <ToolbarSeparator />
+
+            <ToolbarGroup label="Shapes">
+              <ToolbarIconButton icon={<Square />} label="Rectangle tool" tooltip="Rectangle (hold Shift for square)" active={canvasTool === 'rectangle'} onClick={() => setCanvasTool('rectangle')} />
+              <ToolbarIconButton icon={<Circle />} label="Circle tool" tooltip="Circle / ellipse" active={canvasTool === 'circle'} onClick={() => setCanvasTool('circle')} />
+              <ToolbarIconButton icon={<Minus />} label="Line tool" tooltip="Straight line" active={canvasTool === 'line'} onClick={() => setCanvasTool('line')} />
+              <ToolbarIconButton icon={<ArrowRight />} label="Arrow tool" tooltip="Directional arrow" active={canvasTool === 'arrow'} onClick={() => setCanvasTool('arrow')} />
+            </ToolbarGroup>
+
+            <ToolbarSeparator />
+
+            <ToolbarGroup label="Style">
+              <ToolbarColorPicker
+                label="Stroke"
+                value={activeStrokeColor}
+                ariaLabel="Annotation stroke color"
+                onChange={v => updateAnnotationProp({ strokeColor: v })}
+              />
+              <ToolbarNumberInput
+                label="Width"
+                suffix="px"
+                value={activeStrokeWidth}
+                min={0}
+                max={24}
+                step={1}
+                onChange={v => updateAnnotationProp({ strokeWidth: Math.round(v) })}
+                className="w-24"
+              />
+              <ToolbarColorPicker
+                label="Fill"
+                value={activeFillColor}
+                allowTransparent
+                ariaLabel="Annotation fill color"
+                onChange={v => updateAnnotationProp({ fillColor: v })}
+              />
+              <ToolbarSliderPopover
                 label="Opacity"
-                suffix="%"
-                value={Math.round((activeSettings?.watermarkOpacity ?? 0.4) * 100)}
+                valueLabel={`${Math.round(activeOpacity * 100)}%`}
+                title="Annotation Opacity"
+                value={Math.round(activeOpacity * 100)}
                 min={5}
                 max={100}
                 step={5}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => updateSetting('watermarkOpacity', Math.round(v) / 100)}
-                className="font-mono text-xs"
+                suffix="%"
+                onChange={v => updateAnnotationProp({ opacity: Math.round(v) / 100 })}
               />
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <ScrubField
-                label="Size"
-                suffix="px"
-                value={activeSettings?.watermarkFontSize ?? 48}
-                min={12}
-                max={200}
-                step={2}
-                size="sm"
-                accent="#ececed"
-                chipColor="#151615"
-                onChange={v => updateSetting('watermarkFontSize', Math.round(v))}
-                className="font-mono text-xs"
-              />
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <WarmTooltip content="Tilt or rotate watermark angle (drag to scrub)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <div>
-                  <ScrubField
-                    label="Angle"
-                    suffix="°"
-                    value={activeSettings?.watermarkRotation ?? ((activeSettings?.watermarkPosition ?? 'center') === 'pattern' ? -30 : 0)}
-                    min={-180}
-                    max={180}
-                    step={5}
-                    size="sm"
-                    accent="#ececed"
-                    chipColor="#151615"
-                    onChange={v => updateSetting('watermarkRotation', Math.round(v))}
-                    className="w-24 font-mono text-xs"
-                  />
-                </div>
-              </WarmTooltip>
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Color</span>
-              <input
-                type="color"
-                value={activeSettings?.watermarkColor ?? '#ffffff'}
-                onChange={e => updateSetting('watermarkColor', e.target.value)}
-                className="w-7 h-7 border border-[var(--hw-border)] bg-[#151615] cursor-pointer p-0.5"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* ── ANNOTATE & SHAPES TAB (Edit Image like Edit PDF) ── */}
-        {activeTab === 'annotate' && (
-          <>
-            <div className="ribbon-toolbar-row">
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Insert & Draw</span>
-                <WarmTooltip content="Select, move, resize, or double-click text to edit" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Select tool"
-                    aria-pressed={canvasTool === 'select'}
-                    onClick={() => setCanvasTool('select')}
-                    className={`ribbon-icon-btn ${canvasTool === 'select' ? 'is-active' : ''}`}
-                  >
-                    <MousePointer className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Insert editable text box (or drag text frame on canvas)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Add Text"
-                    aria-pressed={canvasTool === 'text'}
-                    onClick={onAddText}
-                    onDoubleClick={() => setCanvasTool('text')}
-                    className={`ribbon-icon-btn ${canvasTool === 'text' ? 'is-active' : ''}`}
-                  >
-                    <Type className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Upload an image or logo overlay onto the canvas" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Upload Image"
-                    onClick={onRequestOverlayImage}
-                    className="ribbon-icon-btn"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw translucent highlight box" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Highlight tool"
-                    aria-pressed={canvasTool === 'highlight'}
-                    onClick={() => setCanvasTool('highlight')}
-                    className={`ribbon-icon-btn ${canvasTool === 'highlight' ? 'is-active' : ''}`}
-                  >
-                    <Highlighter className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw rectangle shape (hold Shift for square)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Rectangle tool"
-                    aria-pressed={canvasTool === 'rectangle'}
-                    onClick={() => setCanvasTool('rectangle')}
-                    className={`ribbon-icon-btn ${canvasTool === 'rectangle' ? 'is-active' : ''}`}
-                  >
-                    <Square className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw circle or ellipse (hold Shift for circle)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Circle tool"
-                    aria-pressed={canvasTool === 'circle'}
-                    onClick={() => setCanvasTool('circle')}
-                    className={`ribbon-icon-btn ${canvasTool === 'circle' ? 'is-active' : ''}`}
-                  >
-                    <Circle className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw straight line (hold Shift to snap 45°)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Line tool"
-                    aria-pressed={canvasTool === 'line'}
-                    onClick={() => setCanvasTool('line')}
-                    className={`ribbon-icon-btn ${canvasTool === 'line' ? 'is-active' : ''}`}
-                  >
-                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content="Draw directional arrow (hold Shift to snap 45°)" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <button
-                    type="button"
-                    aria-label="Arrow tool"
-                    aria-pressed={canvasTool === 'arrow'}
-                    onClick={() => setCanvasTool('arrow')}
-                    className={`ribbon-icon-btn ${canvasTool === 'arrow' ? 'is-active' : ''}`}
-                  >
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </WarmTooltip>
-              </div>
-
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Style</span>
-                <WarmTooltip content="Shape stroke color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Stroke"
-                      value={activeStrokeColor}
-                      ariaLabel="Annotation stroke color"
-                      onChange={v => updateAnnotationProp({ strokeColor: v })}
-                    />
+            {isTextContext ? (
+              <ToolbarGroup label="Text">
+                {annotationTextControls}
+              </ToolbarGroup>
+            ) : (
+              <ToolbarGroup label="Text">
+                <ToolbarPopover
+                  title="Text Formatting"
+                  triggerLabel="Text Style"
+                  triggerIcon={<Type />}
+                  triggerAriaLabel="Annotation text formatting"
+                  triggerTooltip="Font, size, color, emphasis, alignment & lists"
+                  width={324}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {annotationTextControls}
                   </div>
-                </WarmTooltip>
-                <WarmTooltip content="Stroke thickness in px" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Width"
-                      suffix="px"
-                      value={activeStrokeWidth}
-                      min={0}
-                      max={24}
-                      step={1}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => updateAnnotationProp({ strokeWidth: Math.round(v) })}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Shape or text background fill color" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ColorPopoverButton
-                      label="Fill"
-                      value={activeFillColor}
-                      allowTransparent
-                      ariaLabel="Annotation fill color"
-                      onChange={v => updateAnnotationProp({ fillColor: v })}
-                    />
-                  </div>
-                </WarmTooltip>
-                <WarmTooltip content="Object opacity percentage" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                  <div>
-                    <ScrubField
-                      label="Opacity"
-                      suffix="%"
-                      value={Math.round(activeOpacity * 100)}
-                      min={5}
-                      max={100}
-                      step={5}
-                      size="sm"
-                      accent="#ececed"
-                      chipColor="#151615"
-                      onChange={v => updateAnnotationProp({ opacity: Math.round(v) / 100 })}
-                      className="font-mono text-xs"
-                    />
-                  </div>
-                </WarmTooltip>
-              </div>
+                </ToolbarPopover>
+              </ToolbarGroup>
+            )}
 
-              <span className="ribbon-divider" aria-hidden="true" />
-
-              <div className="ribbon-group">
-                <span className="ribbon-group__label">Text</span>
-                <div className="w-32">
-                  <GlideSelect
-                    value={activeFontFamily}
-                    ariaLabel="Annotation font family"
-                    options={[
-                      { value: 'Helvetica', label: 'Helvetica' },
-                      { value: 'Arial', label: 'Arial' },
-                      { value: 'Times New Roman', label: 'Times Serif' },
-                      { value: 'Georgia', label: 'Georgia' },
-                      { value: 'Courier New', label: 'Courier Mono' },
-                    ]}
-                    onChange={v => {
-                      if (v) updateAnnotationProp({ fontFamily: v });
-                    }}
-                    surfaceColor="#151615"
-                    highlightColor="#242624"
-                    accentColor="#ececed"
-                    textColor="#ececed"
-                    size="sm"
-                    radius={0}
-                    className="w-full font-mono text-xs"
-                  />
-                </div>
-                <ScrubField
-                  label="Size"
-                  suffix="px"
-                  value={activeFontSize}
-                  min={8}
-                  max={140}
-                  step={1}
-                  size="sm"
-                  accent="#ececed"
-                  chipColor="#151615"
-                  onChange={v => updateAnnotationProp({ fontSize: Math.round(v) })}
-                  className="font-mono text-xs"
-                />
-                <ColorPopoverButton
-                  label="Text"
-                  value={activeTextColor}
-                  ariaLabel="Annotation text color"
-                  onChange={v => updateAnnotationProp({ textColor: v })}
-                />
-                <button
-                  type="button"
-                  aria-label="Bold text"
-                  aria-pressed={activeBold}
-                  onClick={() => updateAnnotationProp({ isBold: !activeBold })}
-                  className={`ribbon-icon-btn ${activeBold ? 'is-active' : ''}`}
-                >
-                  <Bold className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Italic text"
-                  aria-pressed={activeItalic}
-                  onClick={() => updateAnnotationProp({ isItalic: !activeItalic })}
-                  className={`ribbon-icon-btn ${activeItalic ? 'is-active' : ''}`}
-                >
-                  <Italic className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Underline text"
-                  aria-pressed={activeUnderline}
-                  onClick={() => updateAnnotationProp({ isUnderline: !activeUnderline })}
-                  className={`ribbon-icon-btn ${activeUnderline ? 'is-active' : ''}`}
-                >
-                  <Underline className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Strikethrough text"
-                  aria-pressed={activeStrikethrough}
-                  onClick={() => updateAnnotationProp({ isStrikethrough: !activeStrikethrough })}
-                  className={`ribbon-icon-btn ${activeStrikethrough ? 'is-active' : ''}`}
-                >
-                  <Strikethrough className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Align left"
-                  aria-pressed={activeTextAlign === 'left'}
-                  onClick={() => updateAnnotationProp({ textAlign: 'left' })}
-                  className={`ribbon-icon-btn ${activeTextAlign === 'left' ? 'is-active' : ''}`}
-                >
-                  <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Align center"
-                  aria-pressed={activeTextAlign === 'center'}
-                  onClick={() => updateAnnotationProp({ textAlign: 'center' })}
-                  className={`ribbon-icon-btn ${activeTextAlign === 'center' ? 'is-active' : ''}`}
-                >
-                  <AlignCenter className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Align right"
-                  aria-pressed={activeTextAlign === 'right'}
-                  onClick={() => updateAnnotationProp({ textAlign: 'right' })}
-                  className={`ribbon-icon-btn ${activeTextAlign === 'right' ? 'is-active' : ''}`}
-                >
-                  <AlignRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Bulleted list"
-                  onClick={() => onToggleList('bullet')}
-                  className="ribbon-icon-btn"
-                >
-                  <List className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Numbered list"
-                  onClick={() => onToggleList('number')}
-                  className="ribbon-icon-btn"
-                >
-                  <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-
-              {(selectedObject || canvasObjectCount > 0) && (
-                <>
-                  <span className="ribbon-divider" aria-hidden="true" />
-                  <div className="ribbon-group">
-                    <span className="ribbon-group__label">Objects ({canvasObjectCount})</span>
-                    {selectedObject && (
-                      <>
-                        <WarmTooltip content="Bring selected object forward" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            aria-label="Bring forward"
-                            onClick={() => onMoveSelectedLayer('up')}
-                            className="ribbon-icon-btn"
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </WarmTooltip>
-                        <WarmTooltip content="Send selected object backward" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            aria-label="Send backward"
-                            onClick={() => onMoveSelectedLayer('down')}
-                            className="ribbon-icon-btn"
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </WarmTooltip>
-                        <WarmTooltip content="Delete selected annotation" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                          <button
-                            type="button"
-                            aria-label="Delete selected annotation"
-                            onClick={onDeleteSelectedObject}
-                            className="ribbon-icon-btn hover:!border-[#ff4d2e] hover:!text-[#ff4d2e]"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </WarmTooltip>
-                      </>
-                    )}
-                    {canvasObjectCount > 0 && (
-                      <WarmTooltip content="Hold to clear all annotations" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                        <span>
-                          <HoldButton
-                            size="sm"
-                            radius={0}
-                            holdTime={400}
-                            resetAfter={250}
-                            backgroundColor="#181918"
-                            fillColor="#ff4d4d"
-                            textColor="#a8aba8"
-                            fillTextColor="#ffffff"
-                            icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                            doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                            doneLabel={null}
-                            onHold={onClearAllAnnotations}
-                            aria-label="Hold to clear all annotations"
-                            className="!h-7 !w-7 !px-0 border border-[var(--hw-border)]"
-                          >
-                            {null}
-                          </HoldButton>
-                        </span>
-                      </WarmTooltip>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </>
+            {(selectedObject || canvasObjectCount > 0) && (
+              <ToolbarGroup alignEnd label={`Objects (${canvasObjectCount})`}>
+                {selectedObject && (
+                  <>
+                    <ToolbarIconButton icon={<ArrowUp />} label="Bring forward" onClick={() => onMoveSelectedLayer('up')} />
+                    <ToolbarIconButton icon={<ArrowDown />} label="Send backward" onClick={() => onMoveSelectedLayer('down')} />
+                    <ToolbarIconButton icon={<Trash2 />} label="Delete selected annotation" danger onClick={onDeleteSelectedObject} />
+                  </>
+                )}
+                {canvasObjectCount > 0 && (
+                  <WarmTooltip content="Hold to clear all annotations" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                    <span>
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={400}
+                        resetAfter={250}
+                        backgroundColor="#181918"
+                        fillColor="#ff4d4d"
+                        textColor="#a8aba8"
+                        fillTextColor="#ffffff"
+                        icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                        doneIcon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                        doneLabel={null}
+                        onHold={onClearAllAnnotations}
+                        aria-label="Hold to clear all annotations"
+                        className="!h-8 !w-8 !px-0 border border-[var(--hw-border)]"
+                      >
+                        {null}
+                      </HoldButton>
+                    </span>
+                  </WarmTooltip>
+                )}
+              </ToolbarGroup>
+            )}
+          </ToolbarRow>
         )}
 
         {/* ── IMAGE TO PDF TAB ── */}
         {activeTab === 'image-to-pdf' && (
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Scan Filter</span>
+          <ToolbarRow ariaLabel="Images to PDF controls">
+            <ToolbarGroup label="Scan">
               <div className="w-40">
                 <GlideSelect
                   value={pdfFilter}
+                  ariaLabel="Scan filter"
                   onChange={value => setPdfFilter((value || 'smart-scan') as typeof pdfFilter)}
                   options={[
                     { value: 'smart-scan', label: 'Magic Color' },
@@ -1320,15 +1033,15 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Page Size</span>
+            <ToolbarGroup label="Page">
               <div className="w-32">
                 <GlideSelect
                   value={pdfPageSize}
+                  ariaLabel="Page size"
                   onChange={value => setPdfPageSize((value || 'fit') as typeof pdfPageSize)}
                   options={[
                     { value: 'fit', label: 'Fit Image' },
@@ -1344,15 +1057,10 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Orientation</span>
               <div className="w-32">
                 <GlideSelect
                   value={pdfOrientation}
+                  ariaLabel="Orientation"
                   onChange={value => setPdfOrientation((value || 'auto') as typeof pdfOrientation)}
                   options={[
                     { value: 'auto', label: 'Auto' },
@@ -1368,15 +1076,10 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
-
-            <span className="ribbon-divider" />
-
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Margin</span>
               <div className="w-28">
                 <GlideSelect
                   value={pdfMargin}
+                  ariaLabel="Margin"
                   onChange={value => setPdfMargin((value || 'none') as typeof pdfMargin)}
                   options={[
                     { value: 'none', label: 'None' },
@@ -1392,33 +1095,25 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                   className="w-full font-mono text-xs"
                 />
               </div>
-            </div>
+            </ToolbarGroup>
 
-            <span className="ribbon-divider" />
+            <ToolbarSeparator />
 
-            <div className="ribbon-group">
-              <WarmTooltip content="Rotate Selected Page Left" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
-                  className="ribbon-icon-btn"
-                  aria-label="Rotate left"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              </WarmTooltip>
-              <WarmTooltip content="Rotate Selected Page Right" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                <button
-                  type="button"
-                  onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
-                  className="ribbon-icon-btn"
-                  aria-label="Rotate right"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                </button>
-              </WarmTooltip>
-            </div>
-          </div>
+            <ToolbarGroup label="Rotation">
+              <ToolbarIconButton
+                icon={<RotateCcw />}
+                label="Rotate left"
+                tooltip="Rotate selected page left"
+                onClick={() => updateSetting('rotation', (rotation + 270) % 360)}
+              />
+              <ToolbarIconButton
+                icon={<RotateCw />}
+                label="Rotate right"
+                tooltip="Rotate selected page right"
+                onClick={() => updateSetting('rotation', (rotation + 90) % 360)}
+              />
+            </ToolbarGroup>
+          </ToolbarRow>
         )}
       </div>
     </WarmTooltipGroup>

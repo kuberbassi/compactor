@@ -919,7 +919,7 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                                 });
                               }}
                               title="Save current frame as PNG"
-                              className="ribbon-action-btn shrink-0"
+                              className="ctb-btn shrink-0"
                             >
                               <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                               <span className="hidden sm:inline">Grab Frame</span>

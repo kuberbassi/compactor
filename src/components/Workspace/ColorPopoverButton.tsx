@@ -252,6 +252,7 @@ export function ColorPopoverButton({
             id={popoverId}
             ref={popoverRef}
             role="dialog"
+            data-toolbar-portal="true"
             aria-label={`${label} color menu`}
             className="color-popover-panel"
             style={{ top: coords.top, left: coords.left }}

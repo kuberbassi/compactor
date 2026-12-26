@@ -13,6 +13,11 @@ import { FileUploader } from '../../../components/Common/FileUploader';
 import { formatBytes } from '../../../utils/image';
 import type { PdfFileInfo } from './LivePdfPreview';
 import SlideCommit from '../../../components/SlideCommit';
+import {
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../../components/toolbar';
 
 export interface MergePanelProps {
   multipleFiles: PdfFileInfo[];
@@ -67,56 +72,53 @@ export const MergePanel: React.FC<MergePanelProps> = ({
     >
       {/* Unified Ribbon Shelf */}
       <div className="workspace-shell__ribbon-shelf pdf-organizer__ribbon-shelf" role="toolbar" aria-label="Merge PDF ribbon">
-        <div className="ribbon-toolbar-strip">
-          <div className="ribbon-toolbar-row">
-            <div className="ribbon-group">
-              <span className="ribbon-group__label">Documents</span>
-              <label className="ribbon-action-btn cursor-pointer">
-                <input
-                  type="file"
-                  accept=".pdf"
-                  multiple
-                  className="sr-only"
-                  onChange={(e) => {
-                    if (e.target.files?.length) {
-                      onAddFiles(Array.from(e.target.files));
-                      e.target.value = '';
-                    }
-                  }}
-                />
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add PDFs</span>
-              </label>
-            </div>
-            <span className="ribbon-divider" aria-hidden="true" />
-            <span className="font-mono text-[11px] text-zinc-400">
-              Drag square tiles in the right sequence panel to set final merge order.
-            </span>
-            {multipleFiles.length > 0 && (
-              <div className="ribbon-group ml-auto">
-                <HoldButton
-                  size="sm"
-                  radius={0}
-                  holdTime={400}
-                  resetAfter={240}
-                  backgroundColor="#151615"
-                  fillColor="#ff4d4d"
-                  textColor="#a1a1aa"
-                  fillTextColor="#ffffff"
-                  icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                  doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
-                  doneLabel="Cleared"
-                  onHold={onClearQueue}
-                  aria-label="Clear all queued PDFs"
-                  title="Hold to clear all"
-                  className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
-                >
-                  Clear all
-                </HoldButton>
-              </div>
-            )}
-          </div>
-        </div>
+        <ToolbarRow>
+          <ToolbarGroup label="Documents">
+            <label className="ctb-btn cursor-pointer">
+              <input
+                type="file"
+                accept=".pdf"
+                multiple
+                className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files?.length) {
+                    onAddFiles(Array.from(e.target.files));
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add PDFs</span>
+            </label>
+          </ToolbarGroup>
+          <ToolbarSeparator />
+          <span className="font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+            Drag square tiles in the right sequence panel to set final merge order.
+          </span>
+          {multipleFiles.length > 0 && (
+            <ToolbarGroup alignEnd>
+              <HoldButton
+                size="sm"
+                radius={0}
+                holdTime={400}
+                resetAfter={240}
+                backgroundColor="#151615"
+                fillColor="#ff4d4d"
+                textColor="#a1a1aa"
+                fillTextColor="#ffffff"
+                icon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                doneIcon={<Trash2 className="w-3 h-3" aria-hidden="true" />}
+                doneLabel="Cleared"
+                onHold={onClearQueue}
+                aria-label="Clear all queued PDFs"
+                title="Hold to clear all"
+                className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)] shrink-0"
+              >
+                Clear all
+              </HoldButton>
+            </ToolbarGroup>
+          )}
+        </ToolbarRow>
       </div>
 
       {/* Main Stage (Left) + Right Drag-and-Drop Square Sequence Panel (Right) */}

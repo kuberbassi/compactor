@@ -4,8 +4,8 @@ import { PosterSettingsPanel } from '../pages/Rasterbator/components/PosterSetti
 import { VideoSettingsPanel } from '../pages/VideoCompressor/components/VideoSettingsPanel';
 import { computeViewportPanAxis } from '../hooks/useViewportPan';
 
-describe('PosterSettingsPanel transform labels', () => {
-  it('uses compact Rotate L/R and Flip H/V transform controls', () => {
+describe('PosterSettingsPanel compact icon transform controls', () => {
+  it('uses compact icon-only Rotate and Flip controls with accessible labels', () => {
     render(
       <PosterSettingsPanel
         activeTab="style"
@@ -41,10 +41,10 @@ describe('PosterSettingsPanel transform labels', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Rotate left' })).toHaveTextContent('Rotate L');
-    expect(screen.getByRole('button', { name: 'Rotate right' })).toHaveTextContent('Rotate R');
-    expect(screen.getByRole('button', { name: 'Flip horizontally' })).toHaveTextContent('Flip H');
-    expect(screen.getByRole('button', { name: 'Flip vertically' })).toHaveTextContent('Flip V');
+    expect(screen.getByRole('button', { name: 'Rotate left' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rotate right' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flip horizontally' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flip vertically' })).toBeInTheDocument();
   });
 });
 
@@ -120,9 +120,9 @@ describe('VideoSettingsPanel unified controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Rotate right' }));
     expect(setRotation).toHaveBeenCalledWith(180);
-    expect(screen.getByRole('button', { name: 'Rotate left' })).toHaveTextContent('Rotate L');
-    expect(screen.getByRole('button', { name: 'Flip horizontally' })).toHaveTextContent('Flip H');
-    expect(screen.getByRole('button', { name: 'Flip vertically' })).toHaveTextContent('Flip V');
+    expect(screen.getByRole('button', { name: 'Rotate left' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flip horizontally' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Flip vertically' })).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset (90°)' }));
     expect(setRotation).toHaveBeenCalledWith(0);

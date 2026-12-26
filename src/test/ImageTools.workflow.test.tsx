@@ -122,7 +122,10 @@ describe('ImageTools workflow', () => {
     expect(screen.getByRole('button', { name: 'Circle tool' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Arrow tool' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Annotation stroke color' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Annotation text formatting' }));
+    expect(screen.getByRole('dialog', { name: 'Text Formatting' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Bold text' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Text' }));
     expect(await screen.findByText('Objects (1)')).toBeVisible();

@@ -32,7 +32,12 @@ import HoldButton from '../../components/HoldButton';
 import GlideSelect from '../../components/GlideSelect';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
-import { WarmTooltip, WarmTooltipGroup } from '../../components/WarmTooltip';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../components/toolbar';
 import { useActionHistory } from '../../hooks/useActionHistory';
 import {
   computeFileHashes,
@@ -551,183 +556,171 @@ export function ArchiveHashTool({
 
           {/* Level 3: Ribbon Controls Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Archive and hash ribbon controls">
-            <WarmTooltipGroup delay={200} warmWindow={400}>
-              <div className="ribbon-toolbar-strip">
-                <div className="ribbon-toolbar-row">
-                  {activeTab === 'extract' && (
+            <ToolbarRow>
+              {activeTab === 'extract' && (
+                <>
+                  <ToolbarGroup label="Status">
+                    <span className="ctb-status-chip">
+                      <i
+                        className={`w-1.5 h-1.5 inline-block ${
+                          extracting ? 'bg-[#2ce583] animate-pulse' : zipFile ? 'bg-[#2ce583]' : 'bg-zinc-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {extracting
+                        ? `Unpacking ZIP (${Math.round(extractProgress)}%)`
+                        : zipFile
+                        ? `${zipEntries.length} ${zipEntries.length === 1 ? 'entry' : 'entries'}`
+                        : 'Ready for ZIP archive'}
+                    </span>
+                  </ToolbarGroup>
+                  {zipFile && (
                     <>
-                      <div className="ribbon-group">
-                        <span className="ribbon-group__label">Status</span>
-                        <span className="h-7 px-2.5 inline-flex items-center gap-1.5 border border-[var(--hw-border)] bg-[#151615] font-mono text-[11px] text-zinc-200 tabular-nums">
-                          <i
-                            className={`w-1.5 h-1.5 inline-block ${
-                              extracting ? 'bg-[#2ce583] animate-pulse' : zipFile ? 'bg-[#2ce583]' : 'bg-zinc-500'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          {extracting
-                            ? `Unpacking ZIP (${Math.round(extractProgress)}%)`
-                            : zipFile
-                            ? `${zipEntries.length} ${zipEntries.length === 1 ? 'entry' : 'entries'}`
-                            : 'Ready for ZIP archive'}
-                        </span>
-                      </div>
-                      {zipFile && (
-                        <>
-                          <span className="ribbon-divider" aria-hidden="true" />
-                          <div className="ribbon-group">
-                            <span className="ribbon-group__label">Filter</span>
-                            <div className="relative w-56">
-                              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                              <Input
-                                value={zipFilter}
-                                onChange={(e) => setZipFilter(e.target.value)}
-                                placeholder="Filter files inside ZIP..."
-                                className="h-7 w-full pl-8 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
-                              />
-                            </div>
-                          </div>
-                          <div className="ribbon-group ml-auto">
-                            <WarmTooltip content="Close current archive and pick another" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                              <button type="button" onClick={resetActiveTabSession} className="ribbon-action-btn">
-                                <span>Open Another ZIP</span>
-                              </button>
-                            </WarmTooltip>
-                          </div>
-                        </>
-                      )}
-                    </>
-                  )}
-
-                  {activeTab === 'create' && (
-                    <>
-                      <div className="ribbon-group">
-                        <span className="ribbon-group__label">Archive</span>
-                        <WarmTooltip content="Output .zip file name" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
+                      <ToolbarSeparator />
+                      <ToolbarGroup label="Filter">
+                        <div className="relative w-56">
+                          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                           <Input
-                            aria-label="Archive file name"
-                            value={archiveName}
-                            onChange={(e) => setArchiveName(e.target.value)}
-                            placeholder="archive.zip"
-                            className="h-7 w-44 px-2.5 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
+                            value={zipFilter}
+                            onChange={(e) => setZipFilter(e.target.value)}
+                            placeholder="Filter files inside ZIP..."
+                            className="h-8 w-full pl-8 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
                           />
-                        </WarmTooltip>
-                      </div>
-                      <span className="ribbon-divider" aria-hidden="true" />
-                      <div className="ribbon-group">
-                        <span className="ribbon-group__label">Deflate</span>
-                        <WarmTooltip content="ZIP compression ratio vs speed" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                          <div>
-                            <GlideSelect
-                              value={String(compressionLevel)}
-                              ariaLabel="Compression level"
-                              onChange={(val) =>
-                                setCompressionLevel(Number(val || 6) as ZipCompressionLevel)
-                              }
-                              options={[
-                                { value: '0', label: 'Store (0 - Fastest)' },
-                                { value: '1', label: 'Fast (1)' },
-                                { value: '6', label: 'Balanced (6 - Recommended)' },
-                                { value: '9', label: 'Maximum (9 - Smallest)' },
-                              ]}
-                              surfaceColor="#151615"
-                              highlightColor="#242624"
-                              accentColor="#ececed"
-                              textColor="#ececed"
-                              size="sm"
-                              radius={0}
-                              className="font-mono text-xs min-w-[13rem]"
-                            />
-                          </div>
-                        </WarmTooltip>
-                      </div>
-                      <div className="ribbon-group ml-auto">
-                        {createFiles.length > 0 && (
-                          <HoldButton
-                            size="sm"
-                            radius={0}
-                            holdTime={450}
-                            resetAfter={250}
-                            backgroundColor="#151615"
-                            fillColor="#ff4d4d"
-                            textColor="#a1a1aa"
-                            fillTextColor="#ffffff"
-                            icon={<Trash2 className="w-3 h-3" />}
-                            doneIcon={<Trash2 className="w-3 h-3" />}
-                            doneLabel="Cleared"
-                            onHold={resetActiveTabSession}
-                            className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)]"
-                          >
-                            Hold to Clear
-                          </HoldButton>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  {activeTab === 'hash' && (
-                    <>
-                      <div className="ribbon-group">
-                        <span className="ribbon-group__label">Engine</span>
-                        <span className="h-7 px-2.5 inline-flex items-center gap-1.5 border border-[var(--hw-border)] bg-[#151615] font-mono text-[11px] text-zinc-200 tabular-nums">
-                          <i
-                            className={`w-1.5 h-1.5 inline-block ${
-                              computingHash
-                                ? 'bg-[#2ce583] animate-pulse'
-                                : hashVerification?.status === 'match'
-                                ? 'bg-[#2ce583]'
-                                : hashVerification?.status === 'mismatch'
-                                ? 'bg-[#ff4d2e]'
-                                : digests
-                                ? 'bg-[#2ce583]'
-                                : 'bg-zinc-500'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          {computingHash
-                            ? `Hashing (${Math.round(hashProgress)}%)`
-                            : hashVerification?.status === 'match'
-                            ? `Verified (${hashVerification.algorithm})`
-                            : hashVerification?.status === 'mismatch'
-                            ? 'Checksum Mismatch'
-                            : digests
-                            ? 'SHA-256 · SHA-1 · SHA-512 Ready'
-                            : 'SHA-256 · SHA-1 · SHA-512'}
-                        </span>
-                      </div>
-                      {(hashFile || expectedHash) && (
-                        <div className="ribbon-group ml-auto">
-                          {expectedHash && (
-                            <button
-                              type="button"
-                              onClick={() => setExpectedHash('')}
-                              className="ribbon-reset-btn"
-                            >
-                              Clear Expected Hash
-                            </button>
-                          )}
-                          {digests && hashFile && (
-                            <WarmTooltip content="Export GNU standard .sha256 verification file" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                              <button type="button" onClick={handleDownloadSha256File} className="ribbon-action-btn inline-flex items-center gap-1.5">
-                                <Download className="h-3 w-3" aria-hidden="true" />
-                                <span>Save .sha256</span>
-                              </button>
-                            </WarmTooltip>
-                          )}
-                          {hashFile && (
-                            <WarmTooltip content="Load another file to hash and verify" side="bottom" surfaceColor="#1b1c1b" inkColor="#ececed" size="sm" radius={0}>
-                              <button type="button" onClick={resetActiveTabSession} className="ribbon-action-btn">
-                                <span>Check Another File</span>
-                              </button>
-                            </WarmTooltip>
-                          )}
                         </div>
-                      )}
+                      </ToolbarGroup>
+                      <ToolbarGroup alignEnd>
+                        <ToolbarButton
+                          tooltip="Close current archive and pick another"
+                          onClick={resetActiveTabSession}
+                        >
+                          <span>Open Another ZIP</span>
+                        </ToolbarButton>
+                      </ToolbarGroup>
                     </>
                   )}
-                </div>
-              </div>
-            </WarmTooltipGroup>
+                </>
+              )}
+
+              {activeTab === 'create' && (
+                <>
+                  <ToolbarGroup label="Archive">
+                    <Input
+                      aria-label="Archive file name"
+                      title="Output .zip file name"
+                      value={archiveName}
+                      onChange={(e) => setArchiveName(e.target.value)}
+                      placeholder="archive.zip"
+                      className="h-8 w-44 px-2.5 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
+                    />
+                  </ToolbarGroup>
+                  <ToolbarSeparator />
+                  <ToolbarGroup label="Deflate">
+                    <GlideSelect
+                      value={String(compressionLevel)}
+                      ariaLabel="Compression level"
+                      onChange={(val) =>
+                        setCompressionLevel(Number(val || 6) as ZipCompressionLevel)
+                      }
+                      options={[
+                        { value: '0', label: 'Store (0 - Fastest)' },
+                        { value: '1', label: 'Fast (1)' },
+                        { value: '6', label: 'Balanced (6 - Recommended)' },
+                        { value: '9', label: 'Maximum (9 - Smallest)' },
+                      ]}
+                      surfaceColor="#151615"
+                      highlightColor="#242624"
+                      accentColor="#ececed"
+                      textColor="#ececed"
+                      size="sm"
+                      radius={0}
+                      className="font-mono text-xs min-w-[13rem]"
+                    />
+                  </ToolbarGroup>
+                  {createFiles.length > 0 && (
+                    <ToolbarGroup alignEnd>
+                      <HoldButton
+                        size="sm"
+                        radius={0}
+                        holdTime={450}
+                        resetAfter={250}
+                        backgroundColor="#151615"
+                        fillColor="#ff4d4d"
+                        textColor="#a1a1aa"
+                        fillTextColor="#ffffff"
+                        icon={<Trash2 className="w-3 h-3" />}
+                        doneIcon={<Trash2 className="w-3 h-3" />}
+                        doneLabel="Cleared"
+                        onHold={resetActiveTabSession}
+                        className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)]"
+                      >
+                        Hold to Clear
+                      </HoldButton>
+                    </ToolbarGroup>
+                  )}
+                </>
+              )}
+
+              {activeTab === 'hash' && (
+                <>
+                  <ToolbarGroup label="Engine">
+                    <span className="ctb-status-chip">
+                      <i
+                        className={`w-1.5 h-1.5 inline-block ${
+                          computingHash
+                            ? 'bg-[#2ce583] animate-pulse'
+                            : hashVerification?.status === 'match'
+                            ? 'bg-[#2ce583]'
+                            : hashVerification?.status === 'mismatch'
+                            ? 'bg-[#ff4d2e]'
+                            : digests
+                            ? 'bg-[#2ce583]'
+                            : 'bg-zinc-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {computingHash
+                        ? `Hashing (${Math.round(hashProgress)}%)`
+                        : hashVerification?.status === 'match'
+                        ? `Verified (${hashVerification.algorithm})`
+                        : hashVerification?.status === 'mismatch'
+                        ? 'Checksum Mismatch'
+                        : digests
+                        ? 'SHA-256 · SHA-1 · SHA-512 Ready'
+                        : 'SHA-256 · SHA-1 · SHA-512'}
+                    </span>
+                  </ToolbarGroup>
+                  {(hashFile || expectedHash) && (
+                    <ToolbarGroup alignEnd>
+                      {expectedHash && (
+                        <ToolbarButton
+                          danger
+                          onClick={() => setExpectedHash('')}
+                        >
+                          Clear Expected Hash
+                        </ToolbarButton>
+                      )}
+                      {digests && hashFile && (
+                        <ToolbarButton
+                          tooltip="Export GNU standard .sha256 verification file"
+                          icon={<Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                          onClick={handleDownloadSha256File}
+                        >
+                          <span>Save .sha256</span>
+                        </ToolbarButton>
+                      )}
+                      {hashFile && (
+                        <ToolbarButton
+                          tooltip="Load another file to hash and verify"
+                          onClick={resetActiveTabSession}
+                        >
+                          <span>Check Another File</span>
+                        </ToolbarButton>
+                      )}
+                    </ToolbarGroup>
+                  )}
+                </>
+              )}
+            </ToolbarRow>
           </div>
 
           {/* Single-Stage Centered Hardware Canvas (matching Audio Joiner layout) */}

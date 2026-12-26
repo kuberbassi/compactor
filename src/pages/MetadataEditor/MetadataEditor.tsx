@@ -43,6 +43,12 @@ import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
 import CallChip from '../../components/CallChip';
 import SlideCommit from '../../components/SlideCommit';
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarRow,
+  ToolbarSeparator,
+} from '../../components/toolbar';
 import { useActionHistory } from '../../hooks/useActionHistory';
 
 const INPUT_FIELD_CLASS =
@@ -686,100 +692,93 @@ export function MetadataEditor({
           </div>
 
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Metadata ribbon controls">
-            <div className="ribbon-toolbar-strip">
-              <div className="ribbon-toolbar-row">
-                <div className="ribbon-group">
-                  <span className="ribbon-group__label">Status</span>
-                  <span className="h-7 px-2.5 inline-flex items-center gap-1.5 border border-[var(--hw-border)] bg-[#151615] font-mono text-[11px] text-zinc-200">
-                    <i
-                      className={`w-1.5 h-1.5 inline-block ${
-                        reading
-                          ? 'bg-[#2ce583] animate-pulse'
-                          : capabilities?.canWrite
-                          ? 'bg-[#2ce583]'
-                          : 'bg-amber-400'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {reading ? 'Reading headers...' : capabilities?.canWrite ? 'Editable' : 'Read-Only Format'}
-                  </span>
-                </div>
+            <ToolbarRow>
+              <ToolbarGroup label="Status">
+                <span className="ctb-status-chip">
+                  <i
+                    className={`w-1.5 h-1.5 inline-block ${
+                      reading
+                        ? 'bg-[#2ce583] animate-pulse'
+                        : capabilities?.canWrite
+                        ? 'bg-[#2ce583]'
+                        : 'bg-amber-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {reading ? 'Reading headers...' : capabilities?.canWrite ? 'Editable' : 'Read-Only Format'}
+                </span>
+              </ToolbarGroup>
 
-                {activeTab === 'inventory' && (
-                  <>
-                    <span className="ribbon-divider" />
-                    <div className="ribbon-group">
-                      <span className="ribbon-group__label">Search</span>
-                      <div className="relative w-56">
-                        <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                        <Input
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search tags, keys, values..."
-                          className="h-7 w-full pl-8 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
-                        />
-                      </div>
+              {activeTab === 'inventory' && (
+                <>
+                  <ToolbarSeparator />
+                  <ToolbarGroup label="Search">
+                    <div className="relative w-56">
+                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      <Input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search tags, keys, values..."
+                        className="h-8 w-full pl-8 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500"
+                      />
                     </div>
-                  </>
+                  </ToolbarGroup>
+                </>
+              )}
+
+              {activeTab === 'edit' && isAudioFile && !reading && (
+                <>
+                  <ToolbarSeparator />
+                  <ToolbarGroup label="Artwork">
+                    <ToolbarButton
+                      icon={<ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />}
+                      onClick={handleCoverClick}
+                    >
+                      <span>Change Cover</span>
+                    </ToolbarButton>
+                    {(coverUrl || newCoverPreview) && !removeCover && (
+                      <ToolbarButton danger onClick={handleRemoveCoverToggle}>
+                        Remove Cover
+                      </ToolbarButton>
+                    )}
+                  </ToolbarGroup>
+                </>
+              )}
+
+              <ToolbarGroup alignEnd>
+                {activeTab === 'edit' && capabilities?.canWrite && !reading && (
+                  <HoldButton
+                    size="sm"
+                    radius={0}
+                    holdTime={450}
+                    resetAfter={300}
+                    backgroundColor="#151615"
+                    fillColor="#ff4d4d"
+                    textColor="#a1a1aa"
+                    fillTextColor="#ffffff"
+                    icon={<Trash2 className="w-3 h-3" />}
+                    doneIcon={<Trash2 className="w-3 h-3" />}
+                    doneLabel="Cleared"
+                    onHold={clearAllFields}
+                    className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)]"
+                  >
+                    Hold to Clear
+                  </HoldButton>
                 )}
 
-                {activeTab === 'edit' && isAudioFile && !reading && (
-                  <>
-                    <span className="ribbon-divider" />
-                    <div className="ribbon-group">
-                      <span className="ribbon-group__label">Artwork</span>
-                      <button type="button" onClick={handleCoverClick} className="ribbon-action-btn">
-                        <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Change Cover</span>
-                      </button>
-                      {(coverUrl || newCoverPreview) && !removeCover && (
-                        <button
-                          type="button"
-                          onClick={handleRemoveCoverToggle}
-                          className="ribbon-reset-btn"
-                        >
-                          Remove Cover
-                        </button>
-                      )}
-                    </div>
-                  </>
+                {capabilities?.canStrip && !reading && (
+                  <ToolbarButton
+                    danger
+                    disabled={processing}
+                    icon={<ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => setShowRemovalModal(true)}
+                    className="!border-rose-500/35 !text-rose-300 hover:!bg-rose-500/15"
+                  >
+                    <span>Strip Identifying Metadata</span>
+                  </ToolbarButton>
                 )}
-
-                <div className="ribbon-group ml-auto">
-                  {activeTab === 'edit' && capabilities?.canWrite && !reading && (
-                    <HoldButton
-                      size="sm"
-                      radius={0}
-                      holdTime={450}
-                      resetAfter={300}
-                      backgroundColor="#151615"
-                      fillColor="#ff4d4d"
-                      textColor="#a1a1aa"
-                      fillTextColor="#ffffff"
-                      icon={<Trash2 className="w-3 h-3" />}
-                      doneIcon={<Trash2 className="w-3 h-3" />}
-                      doneLabel="Cleared"
-                      onHold={clearAllFields}
-                      className="!h-7 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)]"
-                    >
-                      Hold to Clear
-                    </HoldButton>
-                  )}
-
-                  {capabilities?.canStrip && !reading && (
-                    <button
-                      type="button"
-                      disabled={processing}
-                      onClick={() => setShowRemovalModal(true)}
-                      className="ribbon-action-btn !border-rose-500/35 !text-rose-300 hover:!bg-rose-500/15"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Strip Identifying Metadata</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+              </ToolbarGroup>
+            </ToolbarRow>
           </div>
 
           <input
