@@ -33,6 +33,7 @@ import GlideSelect from '../../components/GlideSelect';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
 import {
+  RibbonTabs,
   ToolbarButton,
   ToolbarGroup,
   ToolbarRow,
@@ -531,28 +532,22 @@ export function ArchiveHashTool({
       {hasSession && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
           {/* Level 2: Ribbon Operation Tabs */}
-          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Archive and hash workflow tabs">
-            {ARCHIVE_TABS.map((tab) => {
+          <RibbonTabs
+            ariaLabel="Archive and hash workflow tabs"
+            activeId={activeTab}
+            onChange={id => {
+              setActiveTab(id as ArchiveHashTab);
+              setErrorMessage(null);
+            }}
+            tabs={ARCHIVE_TABS.map(tab => {
               const Icon = tab.icon;
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setErrorMessage(null);
-                  }}
-                  className={`workspace-shell__ribbon-tab inline-flex items-center gap-1.5 ${isSelected ? 'is-active' : ''}`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
+              return {
+                id: tab.id,
+                label: tab.label,
+                icon: <Icon className="h-3.5 w-3.5" aria-hidden="true" />,
+              };
             })}
-          </div>
+          />
 
           {/* Level 3: Ribbon Controls Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Archive and hash ribbon controls">

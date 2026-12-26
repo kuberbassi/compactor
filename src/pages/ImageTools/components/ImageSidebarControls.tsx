@@ -14,11 +14,12 @@ import {
   ToolbarNumberInput,
   ToolbarPopover,
   ToolbarRow,
+  ToolbarSegmented,
   ToolbarSeparator,
   ToolbarSliderPopover,
   ToolbarToggle,
 } from '../../../components/toolbar';
-import WarmTooltip, { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import WarmTooltip from '../../../components/WarmTooltip';
 import HoldButton from '../../../components/HoldButton';
 import { notifyExportSuccess } from '../../../components/Common/ExportToastHost';
 import type {
@@ -174,6 +175,45 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
   const isTextContext = selectedObject?.type === 'text' || canvasTool === 'text';
 
+  const annotationStyleControls = (
+    <>
+      <ToolbarColorPicker
+        label="Stroke"
+        value={activeStrokeColor}
+        ariaLabel="Annotation stroke color"
+        onChange={v => updateAnnotationProp({ strokeColor: v })}
+      />
+      <ToolbarNumberInput
+        label="Width"
+        suffix="px"
+        value={activeStrokeWidth}
+        min={0}
+        max={24}
+        step={1}
+        onChange={v => updateAnnotationProp({ strokeWidth: Math.round(v) })}
+        className="w-24"
+      />
+      <ToolbarColorPicker
+        label="Fill"
+        value={activeFillColor}
+        allowTransparent
+        ariaLabel="Annotation fill color"
+        onChange={v => updateAnnotationProp({ fillColor: v })}
+      />
+      <ToolbarSliderPopover
+        label="Opacity"
+        valueLabel={`${Math.round(activeOpacity * 100)}%`}
+        title="Annotation Opacity"
+        value={Math.round(activeOpacity * 100)}
+        min={5}
+        max={100}
+        step={5}
+        suffix="%"
+        onChange={v => updateAnnotationProp({ opacity: Math.round(v) / 100 })}
+      />
+    </>
+  );
+
   const annotationTextControls = (
     <>
       <div className="w-32">
@@ -232,8 +272,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   );
 
   return (
-    <WarmTooltipGroup delay={120} warmWindow={400}>
-      <div className="ribbon-toolbar-strip">
+    <div className="w-full">
         {/* ── EDIT (COMPRESS & CONVERT) TAB ── */}
         {activeTab === 'compress' && (
           <ToolbarRow ariaLabel="Image edit controls">
@@ -281,22 +320,15 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
               </ToolbarGroup>
             ) : compressMethod === 'dpi' ? (
               <ToolbarGroup label="DPI">
-                <div className="flex items-center gap-1">
-                  {[72, 96, 150, 200, 300].map(presetDpi => (
-                    <button
-                      key={presetDpi}
-                      type="button"
-                      onClick={() => updateSetting('dpi', presetDpi)}
-                      className={`h-8 px-2 text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
-                        dpi === presetDpi
-                          ? 'bg-white text-zinc-950 border-white'
-                          : 'bg-[#151615] text-zinc-400 border-[var(--hw-border)] hover:text-white'
-                      }`}
-                    >
-                      {presetDpi}
-                    </button>
-                  ))}
-                </div>
+                <ToolbarSegmented
+                  ariaLabel="Image DPI preset"
+                  value={String(dpi)}
+                  onChange={v => updateSetting('dpi', Number(v))}
+                  options={[72, 96, 150, 200, 300].map(presetDpi => ({
+                    value: String(presetDpi),
+                    label: String(presetDpi),
+                  }))}
+                />
                 <ToolbarSeparator />
                 <ToolbarNumberInput
                   label="Quality"
@@ -910,64 +942,48 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
 
             <ToolbarSeparator />
 
-            <ToolbarGroup label="Style">
-              <ToolbarColorPicker
-                label="Stroke"
-                value={activeStrokeColor}
-                ariaLabel="Annotation stroke color"
-                onChange={v => updateAnnotationProp({ strokeColor: v })}
-              />
-              <ToolbarNumberInput
-                label="Width"
-                suffix="px"
-                value={activeStrokeWidth}
-                min={0}
-                max={24}
-                step={1}
-                onChange={v => updateAnnotationProp({ strokeWidth: Math.round(v) })}
-                className="w-24"
-              />
-              <ToolbarColorPicker
-                label="Fill"
-                value={activeFillColor}
-                allowTransparent
-                ariaLabel="Annotation fill color"
-                onChange={v => updateAnnotationProp({ fillColor: v })}
-              />
-              <ToolbarSliderPopover
-                label="Opacity"
-                valueLabel={`${Math.round(activeOpacity * 100)}%`}
-                title="Annotation Opacity"
-                value={Math.round(activeOpacity * 100)}
-                min={5}
-                max={100}
-                step={5}
-                suffix="%"
-                onChange={v => updateAnnotationProp({ opacity: Math.round(v) / 100 })}
-              />
-            </ToolbarGroup>
-
-            <ToolbarSeparator />
-
             {isTextContext ? (
-              <ToolbarGroup label="Text">
-                {annotationTextControls}
-              </ToolbarGroup>
+              <>
+                <ToolbarGroup label="Text">
+                  {annotationTextControls}
+                </ToolbarGroup>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Box">
+                  <ToolbarPopover
+                    title="Box & Opacity"
+                    triggerLabel="Style"
+                    triggerIcon={<SlidersHorizontal />}
+                    triggerAriaLabel="Annotation box style"
+                    triggerTooltip="Stroke, fill & opacity"
+                    width={268}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {annotationStyleControls}
+                    </div>
+                  </ToolbarPopover>
+                </ToolbarGroup>
+              </>
             ) : (
-              <ToolbarGroup label="Text">
-                <ToolbarPopover
-                  title="Text Formatting"
-                  triggerLabel="Text Style"
-                  triggerIcon={<Type />}
-                  triggerAriaLabel="Annotation text formatting"
-                  triggerTooltip="Font, size, color, emphasis, alignment & lists"
-                  width={324}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    {annotationTextControls}
-                  </div>
-                </ToolbarPopover>
-              </ToolbarGroup>
+              <>
+                <ToolbarGroup label="Style">
+                  {annotationStyleControls}
+                </ToolbarGroup>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Text">
+                  <ToolbarPopover
+                    title="Text Formatting"
+                    triggerLabel="Text Style"
+                    triggerIcon={<Type />}
+                    triggerAriaLabel="Annotation text formatting"
+                    triggerTooltip="Font, size, color, emphasis, alignment & lists"
+                    width={324}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {annotationTextControls}
+                    </div>
+                  </ToolbarPopover>
+                </ToolbarGroup>
+              </>
             )}
 
             {(selectedObject || canvasObjectCount > 0) && (
@@ -1115,7 +1131,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
             </ToolbarGroup>
           </ToolbarRow>
         )}
-      </div>
-    </WarmTooltipGroup>
+    </div>
   );
 };

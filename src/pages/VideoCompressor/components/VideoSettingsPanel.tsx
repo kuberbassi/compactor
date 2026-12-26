@@ -17,13 +17,14 @@ import {
   ToolbarButton,
   ToolbarGroup,
   ToolbarIconButton,
+  ToolbarPopover,
   ToolbarRow,
   ToolbarSegmented,
   ToolbarSeparator,
   ToolbarSliderPopover,
   ToolbarToggle,
 } from '../../../components/toolbar';
-import { WarmTooltipGroup } from '../../../components/WarmTooltip';
+import type { TrimTimelineHandle, TrimTimelineSnapshot } from '../../../components/Common/TrimTimeline';
 
 export type VideoTabId = 'compress' | 'trim' | 'format' | 'audio';
 
@@ -37,6 +38,10 @@ export interface VideoSettingsPanelProps {
   videoDuration: number;
   enableTrim: boolean;
   setEnableTrim: (val: boolean) => void;
+  trimSnapshot?: TrimTimelineSnapshot | null;
+  trimTimelineRef?: React.RefObject<TrimTimelineHandle | null>;
+  fastCut?: boolean;
+  onToggleFastCut?: () => void;
   compressionPreset: CompressionPreset;
   applyCompressionPreset: (val: CompressionPreset) => void;
   removeMetadata: boolean;
@@ -83,6 +88,10 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
   videoDuration: _videoDuration,
   enableTrim,
   setEnableTrim,
+  trimSnapshot,
+  trimTimelineRef,
+  fastCut = false,
+  onToggleFastCut,
   compressionPreset,
   applyCompressionPreset,
   removeMetadata,
@@ -119,13 +128,12 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
   browserProcessingLimitLabel,
 }) => {
   return (
-    <WarmTooltipGroup delay={120} warmWindow={400}>
-      <div className="ribbon-toolbar-strip">
-        {exceedsBrowserProcessingLimit && (
-          <div role="alert" className="px-3 py-1 border border-amber-400/30 bg-amber-400/10 text-[11px] font-mono text-amber-200">
-            File exceeds browser limit ({browserProcessingLimitLabel})
-          </div>
-        )}
+    <div className="w-full flex flex-col gap-1">
+      {exceedsBrowserProcessingLimit && (
+        <div role="alert" className="px-3 py-1 border border-amber-400/30 bg-amber-400/10 text-[11px] font-mono text-amber-200">
+          File exceeds browser limit ({browserProcessingLimitLabel})
+        </div>
+      )}
 
         {/* ═══ 1. COMPRESS TAB ══════════════════════════════════════════════ */}
         {activeTab === 'compress' && (
@@ -226,12 +234,74 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                 icon={<Scissors className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />}
               />
             </ToolbarGroup>
-            <ToolbarSeparator />
-            <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
-              {enableTrim
-                ? 'Use Range or Multi-Cut Sections in the timeline & side inspector below.'
-                : 'Toggle on to cut, stitch, or trim timestamp ranges.'}
-            </span>
+            {enableTrim && trimSnapshot && trimTimelineRef?.current && (
+              <>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Mode">
+                  <ToolbarSegmented
+                    ariaLabel="Trim mode"
+                    value={trimSnapshot.editorMode}
+                    onChange={nextMode => trimTimelineRef.current?.setEditorMode(nextMode)}
+                    options={[
+                      { value: 'range', label: 'Range' },
+                      { value: 'multi', label: `Sections (${trimSnapshot.segments.length})` },
+                    ]}
+                  />
+                </ToolbarGroup>
+                <ToolbarSeparator />
+                <ToolbarGroup label="Transitions">
+                  <ToolbarPopover
+                    title="Audio Transitions"
+                    triggerLabel={
+                      trimSnapshot.fadeIn || trimSnapshot.fadeOut
+                        ? `Fades (${[trimSnapshot.fadeIn && 'In', trimSnapshot.fadeOut && 'Out'].filter(Boolean).join('/')})`
+                        : 'Fades'
+                    }
+                    triggerAriaLabel="Video audio fade controls"
+                    triggerTooltip="Configure 1.5s audio fade in and fade out"
+                    width={240}
+                  >
+                    <div className="ctb-popover-section">
+                      <ToolbarToggle
+                        checked={trimSnapshot.fadeIn}
+                        onChange={() => trimTimelineRef.current?.toggleFadeIn()}
+                        label="Fade In (1.5s)"
+                        ariaLabel="Fade in, 1.5 seconds"
+                      />
+                      <ToolbarToggle
+                        checked={trimSnapshot.fadeOut}
+                        onChange={() => trimTimelineRef.current?.toggleFadeOut()}
+                        label="Fade Out (1.5s)"
+                        ariaLabel="Fade out, 1.5 seconds"
+                      />
+                    </div>
+                  </ToolbarPopover>
+                </ToolbarGroup>
+                {onToggleFastCut && (
+                  <>
+                    <ToolbarSeparator />
+                    <ToolbarGroup label="Cut Mode">
+                      <ToolbarToggle
+                        checked={fastCut}
+                        onChange={() => onToggleFastCut()}
+                        label="Lossless Fast Cut"
+                        ariaLabel="Lossless Fast Cut"
+                      />
+                    </ToolbarGroup>
+                  </>
+                )}
+              </>
+            )}
+            {(!enableTrim || !trimSnapshot) && (
+              <>
+                <ToolbarSeparator />
+                <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
+                  {enableTrim
+                    ? 'Use Range or Multi-Cut Sections in the timeline & side inspector below.'
+                    : 'Toggle on to cut, stitch, or trim timestamp ranges.'}
+                </span>
+              </>
+            )}
           </ToolbarRow>
         )}
 
@@ -450,7 +520,6 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
             )}
           </ToolbarRow>
         )}
-      </div>
-    </WarmTooltipGroup>
+    </div>
   );
 };

@@ -16,6 +16,7 @@ import { PosterPreviewStage } from './components/PosterPreviewStage';
 import { PosterResultCard } from './components/PosterResultCard';
 import SlideCommit from '../../components/SlideCommit';
 import AnimatedContent from '../../components/AnimatedContent';
+import { RibbonTabs } from '../../components/toolbar';
 import { useViewportPan } from '../../hooks/useViewportPan';
 import { useActionHistory } from '../../hooks/useActionHistory';
 
@@ -472,23 +473,12 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
       {/* Active Workspace State */}
       {file && !resultUrl && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
-          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Poster ribbon tabs">
-            {POSTER_TABS.map(tab => {
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''}`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <RibbonTabs
+            ariaLabel="Poster ribbon tabs"
+            activeId={activeTab}
+            onChange={id => setActiveTab(id as PosterTabId)}
+            tabs={POSTER_TABS.map(tab => ({ id: tab.id, label: tab.label }))}
+          />
 
           {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Poster ribbon controls">

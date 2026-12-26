@@ -40,6 +40,7 @@ import AnimatedContent from '../../components/AnimatedContent';
 import SlideCommit from '../../components/SlideCommit';
 import CallChip from '../../components/CallChip';
 import {
+  RibbonTabs,
   ToolbarGroup,
   ToolbarRow,
   ToolbarSeparator,
@@ -472,30 +473,25 @@ export const UniversalConverter: React.FC<UniversalConverterProps> = ({
       {!hasRun && items.length > 0 && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
           {/* Ribbon Category Tabs Bar */}
-          <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Converter category ribbon tabs">
-            {Object.keys(FORMAT_CATEGORIES).map(category => {
+          <RibbonTabs
+            ariaLabel="Converter category ribbon tabs"
+            activeId={targetCategory}
+            onChange={category => {
+              const categoryFormats = FORMAT_CATEGORIES[category as keyof typeof FORMAT_CATEGORIES];
+              setTargetCategory(category);
+              const first = categoryFormats?.find(format => supportedTargets.has(format));
+              if (first) setTargetFormat(first);
+            }}
+            tabs={Object.keys(FORMAT_CATEGORIES).map(category => {
               const categoryFormats = FORMAT_CATEGORIES[category as keyof typeof FORMAT_CATEGORIES];
               const hasSupported = categoryFormats.some(format => supportedTargets.has(format));
-              const isSelected = targetCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="tab"
-                  disabled={!hasSupported || processing}
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setTargetCategory(category);
-                    const first = categoryFormats?.find(format => supportedTargets.has(format));
-                    if (first) setTargetFormat(first);
-                  }}
-                  className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${!hasSupported ? 'opacity-40 pointer-events-none' : ''}`}
-                >
-                  {category.toUpperCase()}
-                </button>
-              );
+              return {
+                id: category,
+                label: category.toUpperCase(),
+                disabled: !hasSupported || processing,
+              };
             })}
-          </div>
+          />
 
           {/* Ribbon Controls Shelf */}
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Converter ribbon controls">

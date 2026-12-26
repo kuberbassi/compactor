@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, MoreHorizontal } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { ToolbarButton, ToolbarIconButton } from './ToolbarPrimitives';
+import { isTopmostToolbarPortal } from './portalUtils';
 import { ToolbarPopover } from './ToolbarPopover';
 
 export interface ToolbarDropdownItem {
@@ -48,6 +49,7 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const focusEdgeRef = useRef<'first' | 'last' | null>(null);
   const menuId = useId();
 
   useLayoutEffect(() => {
@@ -55,12 +57,13 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
     const position = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const estimatedH = items.length * 32 + 12;
-      const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
+      const actualW = Math.min(menuRef.current?.offsetWidth || menuWidth, window.innerWidth - 16);
+      const actualH = menuRef.current?.offsetHeight || items.length * 32 + 12;
+      const left = Math.max(8, Math.min(window.innerWidth - actualW - 8, rect.left));
       const top =
-        rect.bottom + estimatedH + 8 <= window.innerHeight
+        rect.bottom + actualH + 8 <= window.innerHeight
           ? rect.bottom + 4
-          : Math.max(8, rect.top - estimatedH - 4);
+          : Math.max(8, rect.top - actualH - 4);
       setCoords({ top, left });
     };
     position();
@@ -73,6 +76,17 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
   }, [open, items.length, menuWidth]);
 
   useEffect(() => {
+    if (!open || !focusEdgeRef.current) return;
+    const edge = focusEdgeRef.current;
+    focusEdgeRef.current = null;
+    const buttons = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+    );
+    if (buttons.length === 0) return;
+    (edge === 'last' ? buttons[buttons.length - 1] : buttons[0])?.focus();
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -81,20 +95,29 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented || !isTopmostToolbarPortal(menuRef.current)) return;
+        event.preventDefault();
         event.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
+      } else if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'Home' ||
+        event.key === 'End'
+      ) {
+        if (!isTopmostToolbarPortal(menuRef.current)) return;
         const buttons = Array.from(
           menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
         );
         if (buttons.length === 0) return;
+        event.preventDefault();
         const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const nextIdx =
-          event.key === 'ArrowDown'
-            ? (idx + 1) % buttons.length
-            : (idx - 1 + buttons.length) % buttons.length;
+        let nextIdx = 0;
+        if (event.key === 'ArrowDown') nextIdx = (idx + 1) % buttons.length;
+        else if (event.key === 'ArrowUp') nextIdx = idx <= 0 ? buttons.length - 1 : idx - 1;
+        else if (event.key === 'Home') nextIdx = 0;
+        else nextIdx = buttons.length - 1;
         buttons[nextIdx]?.focus();
       }
     };
@@ -105,6 +128,14 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      focusEdgeRef.current = event.key === 'ArrowUp' ? 'last' : 'first';
+      setOpen(true);
+    }
+  };
 
   const hasActiveChild = active || items.some(item => item.active);
 
@@ -122,7 +153,11 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           preserveSelection={preserveSelection}
-          onClick={() => setOpen(prev => !prev)}
+          onKeyDown={handleTriggerKeyDown}
+          onClick={event => {
+            focusEdgeRef.current = event.detail === 0 ? 'first' : null;
+            setOpen(prev => !prev);
+          }}
           className={className}
         />
       ) : (
@@ -137,7 +172,11 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           preserveSelection={preserveSelection}
-          onClick={() => setOpen(prev => !prev)}
+          onKeyDown={handleTriggerKeyDown}
+          onClick={event => {
+            focusEdgeRef.current = event.detail === 0 ? 'first' : null;
+            setOpen(prev => !prev);
+          }}
           className={className}
         >
           <span>{label}</span>
@@ -189,18 +228,24 @@ export const ToolbarDropdown: React.FC<ToolbarDropdownProps> = ({
 
 export interface ToolbarOverflowProps {
   title?: string;
+  label?: string;
+  className?: string;
   children: React.ReactNode;
 }
 
 export const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
   title = 'More tools',
+  label,
+  className,
   children,
 }) => (
   <ToolbarPopover
     title={title}
+    triggerLabel={label}
     triggerIcon={<MoreHorizontal className="w-4 h-4" aria-hidden="true" />}
-    triggerAriaLabel={title}
+    triggerAriaLabel={label ?? title}
     triggerTooltip={title}
+    triggerClassName={className}
     width={260}
   >
     {children}

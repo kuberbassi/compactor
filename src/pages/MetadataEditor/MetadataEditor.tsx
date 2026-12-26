@@ -44,6 +44,7 @@ import { ResultDownloadButton } from '../../components/Common/ResultDownloadButt
 import CallChip from '../../components/CallChip';
 import SlideCommit from '../../components/SlideCommit';
 import {
+  RibbonTabs,
   ToolbarButton,
   ToolbarGroup,
   ToolbarRow,
@@ -672,24 +673,15 @@ export function MetadataEditor({
       {/* Active Ribbon Workbench (stays mounted seamlessly while reading headers or saving) */}
       {file && !result && (
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
-          <div className="workspace-shell__ribbon-tabs-bar" aria-label="Metadata view tabs">
-            <button
-              type="button"
-              aria-pressed={activeTab === 'edit'}
-              onClick={() => setActiveTab('edit')}
-              className={`workspace-shell__ribbon-tab ${activeTab === 'edit' ? 'is-active' : ''}`}
-            >
-              Common Fields
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeTab === 'inventory'}
-              onClick={() => setActiveTab('inventory')}
-              className={`workspace-shell__ribbon-tab ${activeTab === 'inventory' ? 'is-active' : ''}`}
-            >
-              All Tags Inventory ({entries.length})
-            </button>
-          </div>
+          <RibbonTabs
+            ariaLabel="Metadata view tabs"
+            activeId={activeTab}
+            onChange={id => setActiveTab(id as 'edit' | 'inventory')}
+            tabs={[
+              { id: 'edit', label: 'Common Fields' },
+              { id: 'inventory', label: `All Tags Inventory (${entries.length})` },
+            ]}
+          />
 
           <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Metadata ribbon controls">
             <ToolbarRow>

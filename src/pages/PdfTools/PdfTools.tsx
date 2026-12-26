@@ -38,6 +38,7 @@ import type { CompressionPreset } from '../../utils/batch';
 import { formatBytes } from '../../utils/image';
 import { getOptimalConcurrency, runParallelPool } from '../../utils/parallelPool';
 import { FileText } from 'lucide-react';
+import { RibbonTabs } from '../../components/toolbar';
 import { pathForTool } from '../../config/toolRoutes';
 
 interface PdfToolsProps {
@@ -1216,23 +1217,16 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ toolId, onGoHome, onUploadSu
         <div className={`tool-upload-frame pdf-tool-workspace grid grid-cols-1 gap-6 items-start ${isSidebarCollapsed ? 'is-collapsed' : ''}`}>
           <div className={`pdf-tool-main ${hasPdfSession && activePdfSection === 'pdf-organize' ? 'space-y-0' : 'space-y-6'} min-w-0 w-full`}>
             {hasPdfSession && activePdfSection === 'pdf-organize' && (singleFile || multipleFiles.length > 0 || imageFiles.length > 0 || activeTool === 'pdf-jpg-to-pdf') && (
-              <div className="workspace-shell__ribbon-tabs-bar pdf-tools__mode-ribbon" role="tablist" aria-label="PDF tools ribbon">
-                {PDF_TOOLS_RIBBON_TABS.map(tab => {
-                  const isTabActive = (tab.matches as readonly string[]).includes(activeTool);
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isTabActive}
-                      onClick={() => selectWorkflowTool(tab.id)}
-                      className={`workspace-shell__ribbon-tab ${isTabActive ? 'is-active' : ''}`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <RibbonTabs
+                className="pdf-tools__mode-ribbon"
+                ariaLabel="PDF tools ribbon"
+                activeId={
+                  PDF_TOOLS_RIBBON_TABS.find(tab => (tab.matches as readonly string[]).includes(activeTool))?.id ??
+                  activeTool
+                }
+                onChange={selectWorkflowTool}
+                tabs={PDF_TOOLS_RIBBON_TABS.map(tab => ({ id: tab.id, label: tab.label }))}
+              />
             )}
             {errorMessage && (
               <ErrorBanner

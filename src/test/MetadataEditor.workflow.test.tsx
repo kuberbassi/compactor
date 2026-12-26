@@ -204,7 +204,7 @@ describe('MetadataEditor Component Workflow', () => {
     });
 
     // Switch to inventory tab
-    const inventoryTab = screen.getByRole('button', { name: /All Tags Inventory/i });
+    const inventoryTab = screen.getByRole('tab', { name: /All Tags Inventory/i });
     fireEvent.click(inventoryTab);
 
     expect(screen.getByText('Discovered Tag Inventory')).toBeInTheDocument();

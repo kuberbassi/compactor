@@ -4,6 +4,7 @@ import { Badge } from '../ui/badge';
 import { isTauriDesktop } from '../../platform/runtime';
 import AnimatedContent from '../AnimatedContent';
 import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
+import { RibbonTabs } from '../toolbar';
 
 export interface WorkspaceRibbonTab {
   id: string;
@@ -139,24 +140,12 @@ export function WorkspaceShell({
 
       {/* ── Level 2: Native Desktop Ribbon Tabs (File, Home, Edit, View, Export) ── */}
       {ribbonTabs && ribbonTabs.length > 0 && (
-        <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Workspace ribbon tabs">
-          {ribbonTabs.map(tab => {
-            const isSelected = tab.id === currentTab;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => onRibbonTabChange?.(tab.id)}
-                className={`workspace-shell__ribbon-tab inline-flex items-center gap-1.5 ${isSelected ? 'is-active' : ''}`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <RibbonTabs
+          tabs={ribbonTabs}
+          activeId={currentTab ?? ''}
+          onChange={id => onRibbonTabChange?.(id)}
+          ariaLabel="Workspace ribbon tabs"
+        />
       )}
 
       {/* ── Level 3: Active Ribbon Shelf / Tool Group Controls ── */}

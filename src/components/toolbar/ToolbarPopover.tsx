@@ -2,16 +2,8 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
 import ScrubField from '../ScrubField';
+import { isInsideToolbarPortal, isTopmostToolbarPortal } from './portalUtils';
 import { ToolbarButton } from './ToolbarPrimitives';
-
-function isInsideToolbarPortal(node: Node | null): boolean {
-  if (!(node instanceof Element)) return false;
-  return Boolean(
-    node.closest('[data-toolbar-portal="true"]') ||
-      node.closest('[data-slot="select-content"]') ||
-      node.closest('[role="listbox"]'),
-  );
-}
 
 export interface ToolbarPopoverProps {
   title: string;
@@ -59,6 +51,7 @@ export const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const openedByKeyboardRef = useRef(false);
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const panelId = useId();
 
@@ -75,13 +68,28 @@ export const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
       setCoords({ top, left });
     };
     reposition();
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && panelRef.current
+        ? new ResizeObserver(reposition)
+        : null;
+    if (resizeObserver && panelRef.current) resizeObserver.observe(panelRef.current);
     window.addEventListener('resize', reposition);
     window.addEventListener('scroll', reposition, true);
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', reposition);
       window.removeEventListener('scroll', reposition, true);
     };
   }, [open, width]);
+
+  useEffect(() => {
+    if (!open || !openedByKeyboardRef.current) return;
+    openedByKeyboardRef.current = false;
+    const firstFocusable = panelRef.current?.querySelector<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    );
+    firstFocusable?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,11 +105,12 @@ export const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (!isTopmostToolbarPortal(panelRef.current)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -124,7 +133,10 @@ export const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
         aria-label={triggerAriaLabel ?? triggerLabel ?? title}
         tooltip={triggerTooltip ?? title}
         preserveSelection={preserveSelection}
-        onClick={() => setOpen(prev => !prev)}
+        onClick={event => {
+          openedByKeyboardRef.current = event.detail === 0;
+          setOpen(prev => !prev);
+        }}
         className={triggerClassName}
       >
         {triggerLabel && <span>{triggerLabel}</span>}

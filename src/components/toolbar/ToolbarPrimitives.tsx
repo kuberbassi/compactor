@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { WarmTooltip } from '../WarmTooltip';
+import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 import ScrubField from '../ScrubField';
 import SquishSwitch from '../SquishSwitch';
 import './toolbar.css';
@@ -13,9 +13,11 @@ export interface ToolbarRowProps {
 }
 
 export const ToolbarRow: React.FC<ToolbarRowProps> = ({ children, className, ariaLabel }) => (
-  <div className={cn('ctb-row', className)} aria-label={ariaLabel}>
-    {children}
-  </div>
+  <WarmTooltipGroup delay={140} warmWindow={400}>
+    <div className={cn('ctb-row', className)} aria-label={ariaLabel}>
+      {children}
+    </div>
+  </WarmTooltipGroup>
 );
 
 export interface ToolbarGroupProps {
@@ -324,8 +326,15 @@ export const ToolbarNumberInput: React.FC<ToolbarNumberInputProps> = ({
   );
 };
 
+export interface RibbonTabItem {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+}
+
 export interface RibbonTabsProps {
-  tabs: ReadonlyArray<{ id: string; label: string; icon?: React.ReactNode }>;
+  tabs: ReadonlyArray<RibbonTabItem>;
   activeId: string;
   onChange: (id: string) => void;
   ariaLabel: string;
@@ -338,23 +347,62 @@ export const RibbonTabs: React.FC<RibbonTabsProps> = ({
   onChange,
   ariaLabel,
   className,
-}) => (
-  <div className={cn('workspace-shell__ribbon-tabs-bar', className)} role="tablist" aria-label={ariaLabel}>
-    {tabs.map(tab => {
-      const selected = tab.id === activeId;
-      return (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={selected}
-          onClick={() => onChange(tab.id)}
-          className={cn('workspace-shell__ribbon-tab inline-flex items-center gap-1.5', selected && 'is-active')}
-        >
-          {tab.icon}
-          <span>{tab.label}</span>
-        </button>
-      );
-    })}
-  </div>
-);
+}) => {
+  const tabRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    const enabledIndices = tabs
+      .map((tab, idx) => (tab.disabled ? -1 : idx))
+      .filter(idx => idx >= 0);
+    if (enabledIndices.length === 0) return;
+    const pos = enabledIndices.indexOf(currentIndex);
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = enabledIndices[(pos + 1) % enabledIndices.length];
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = enabledIndices[(pos - 1 + enabledIndices.length) % enabledIndices.length];
+    } else if (event.key === 'Home') {
+      nextIndex = enabledIndices[0];
+    } else if (event.key === 'End') {
+      nextIndex = enabledIndices[enabledIndices.length - 1];
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetTab = tabs[nextIndex];
+    if (targetTab) {
+      onChange(targetTab.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
+
+  return (
+    <div className={cn('workspace-shell__ribbon-tabs-bar', className)} role="tablist" aria-label={ariaLabel}>
+      {tabs.map((tab, index) => {
+        const selected = tab.id === activeId;
+        return (
+          <button
+            key={tab.id}
+            ref={el => {
+              tabRefs.current[index] = el;
+            }}
+            type="button"
+            role="tab"
+            disabled={tab.disabled}
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            onKeyDown={e => handleKeyDown(e, index)}
+            onClick={() => onChange(tab.id)}
+            className={cn(
+              'workspace-shell__ribbon-tab inline-flex items-center gap-1.5',
+              selected && 'is-active',
+              tab.disabled && 'opacity-40 pointer-events-none',
+            )}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};

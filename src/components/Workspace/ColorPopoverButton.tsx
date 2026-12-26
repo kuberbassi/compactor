@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pipette } from 'lucide-react';
+import { isTopmostToolbarPortal } from '../toolbar/portalUtils';
 
 const PRESET_SWATCHES = [
   '#111827',
@@ -121,8 +122,8 @@ export function ColorPopoverButton({
     const updatePos = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const popW = 224;
-      const popH = 264;
+      const popW = Math.min(popoverRef.current?.offsetWidth || 224, window.innerWidth - 16);
+      const popH = popoverRef.current?.offsetHeight || 264;
       const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
       const top =
         rect.bottom + popH + 8 <= window.innerHeight
@@ -152,7 +153,12 @@ export function ColorPopoverButton({
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (!isTopmostToolbarPortal(popoverRef.current)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

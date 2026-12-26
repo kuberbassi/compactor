@@ -2750,7 +2750,7 @@
 }
 
 .pdf-editor-shell .workspace-shell__ribbon-shelf {
-  min-height: 74px !important;
+  min-height: 44px !important;
 }
 
 .pdf-editor-shell .workspace-shell__ribbon-shelf > div {
@@ -3041,195 +3041,7 @@
   display: grid !important;
 }
 
-/* MS Word Style Horizontal Ribbon Shelf Controls */
-.ribbon-toolbar-strip {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 0.25rem;
-  min-height: 36px;
-  padding-block: 0.25rem;
-}
-
-.ribbon-toolbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-height: 30px;
-  gap: 0.35rem 0.45rem;
-  width: 100%;
-}
-
-.ribbon-group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.ribbon-group__label {
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--hw-muted);
-  white-space: nowrap;
-}
-
-.ribbon-group--advanced .ribbon-group__label {
-  color: color-mix(in srgb, var(--hw-muted) 72%, transparent);
-}
-
-.ribbon-group--advanced {
-  opacity: .82;
-}
-
-.ribbon-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--hw-border);
-  margin: 0 0.25rem;
-  flex: none;
-}
-
-.ribbon-icon-btn {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--hw-border);
-  background: #151615;
-  color: #b8bcb8;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.ribbon-icon-btn:hover {
-  color: #ffffff;
-  border-color: var(--hw-border-strong);
-  background: #232523;
-}
-
-.ribbon-icon-btn.is-active {
-  background: #ececed;
-  color: #151615;
-  border-color: #ececed;
-}
-
-.ribbon-action-btn {
-  height: 28px;
-  padding: 0 0.65rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border: 1px solid var(--hw-border);
-  background: #151615;
-  color: #d4d6d4;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s ease;
-  white-space: nowrap;
-}
-
-.ribbon-action-btn:hover {
-  color: #ffffff;
-  border-color: var(--hw-border-strong);
-  background: #232523;
-}
-
-.ribbon-action-btn.is-active {
-  background: #ececed;
-  color: #151615;
-  border-color: #ececed;
-}
-
-.ribbon-toggle-chip {
-  height: 28px;
-  padding: 0 0.25rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 0;
-  background: transparent;
-  color: #d4d6d4;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 500;
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-  transition: color 0.14s ease;
-}
-
-.ribbon-toggle-chip:hover {
-  color: #ffffff;
-}
-
-.ribbon-segmented {
-  height: 28px;
-  padding: 2px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid var(--hw-border);
-  background: #151615;
-}
-
-.ribbon-segmented__item {
-  height: 100%;
-  padding: 0 0.625rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--hw-muted);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-
-.ribbon-segmented__item:hover:not(.is-active) {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.ribbon-segmented__item.is-active {
-  background: #ececed;
-  color: #151615;
-  font-weight: 700;
-}
-
-.ribbon-reset-btn {
-  height: 28px;
-  padding: 0 0.625rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(244, 63, 94, 0.32);
-  background: rgba(244, 63, 94, 0.14);
-  color: #fda4af;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.ribbon-reset-btn:hover {
-  background: rgba(244, 63, 94, 0.24);
-  border-color: rgba(244, 63, 94, 0.45);
-}
+/* Legacy .ribbon-* control styles removed; shared controls live in src/components/toolbar/toolbar.css */
 
 /* Video inspector controls share a single primary height. Tiny time-step and
    per-section actions remain compact because they are secondary controls. */
@@ -4069,7 +3881,6 @@
 /* Unified Sitewide Hover Transitions & Motion Polish */
 .workspace-shell__ribbon-tab,
 .workspace-icon-button,
-.ribbon-action-btn,
 .tool-card-v2,
 .dashboard-v2__filters button,
 .dashboard-v2__recent button,
@@ -4085,19 +3896,11 @@
 }
 
 .workspace-icon-button:hover:not(:disabled),
-.ribbon-action-btn:hover:not(:disabled):not(.is-active),
 .footer-v2__top-btn:hover,
 .footer-v2__meta-links nav a:hover,
 .result-workbench-card__btn-secondary:hover {
   border-color: var(--hw-border-strong) !important;
   color: #ffffff !important;
-}
-
-.ribbon-action-btn.is-active:hover:not(:disabled),
-.ribbon-icon-btn.is-active:hover:not(:disabled) {
-  background: #ffffff !important;
-  color: #151615 !important;
-  border-color: #ffffff !important;
 }
 
 .upload-dropzone__primary:hover {
@@ -4152,7 +3955,6 @@
 }
 
 .tool-card-v2:hover,
-.ribbon-action-btn:hover:not(:disabled),
 .workspace-shell__ribbon-tab:hover {
   will-change: transform;
 }

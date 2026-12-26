@@ -97,7 +97,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
   };
 
   return (
-    <div className="ribbon-toolbar-strip">
+    <>
       {/* ═══ 1. PAGE SETUP TAB ═══════════════════════════════════════════════ */}
       {activeTab === 'grid' && (
         <ToolbarRow ariaLabel="Poster page setup controls">
@@ -275,6 +275,6 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
           </ToolbarGroup>
         </ToolbarRow>
       )}
-    </div>
+    </>
   );
 };

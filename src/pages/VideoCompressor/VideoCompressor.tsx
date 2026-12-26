@@ -35,6 +35,7 @@ import { VideoResultCard } from './components/VideoResultCard';
 import SlideCommit from '../../components/SlideCommit';
 import AnimatedContent from '../../components/AnimatedContent';
 import HoldButton from '../../components/HoldButton';
+import { RibbonTabs } from '../../components/toolbar';
 import { useActionHistory } from '../../hooks/useActionHistory';
 
 export type VideoMode = 'compress' | 'gif' | 'mute' | 'to-audio' | 'to-text' | 'whatsapp' | 'instagram' | 'tiktok' | 'x' | 'discord' | 'telegram' | 'facebook' | 'youtube' | 'convert';
@@ -658,27 +659,18 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
         <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
           {!processing && (
             <>
-              <div className="workspace-shell__ribbon-tabs-bar" role="tablist" aria-label="Video ribbon tabs">
-                {VIDEO_TABS.map(tab => {
-                  const isSelected = activeTab === tab.id;
-                  const isDisabled = extractAudio
+              <RibbonTabs
+                ariaLabel="Video ribbon tabs"
+                activeId={activeTab}
+                onChange={id => setActiveTab(id as VideoTabId)}
+                tabs={VIDEO_TABS.map(tab => ({
+                  id: tab.id,
+                  label: tab.label,
+                  disabled: extractAudio
                     ? tab.id === 'compress' || tab.id === 'format'
-                    : createsGif && (tab.id === 'compress' || tab.id === 'audio');
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      disabled={isDisabled}
-                      aria-selected={isSelected}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`workspace-shell__ribbon-tab ${isSelected ? 'is-active' : ''} ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+                    : createsGif && (tab.id === 'compress' || tab.id === 'audio'),
+                }))}
+              />
 
               {/* MS Word Style Horizontal Ribbon Toolbar Shelf */}
               <div className="workspace-shell__ribbon-shelf" role="toolbar" aria-label="Video ribbon controls">
@@ -693,6 +685,10 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                     videoDuration={videoDuration}
                     enableTrim={enableTrim}
                     setEnableTrim={setEnableTrim}
+                    trimSnapshot={trimSnapshot}
+                    trimTimelineRef={trimTimelineRef}
+                    fastCut={fastStreamCut}
+                    onToggleFastCut={() => setFastStreamCut(prev => !prev)}
                     compressionPreset={compressionPreset}
                     applyCompressionPreset={applyCompressionPreset}
                     removeMetadata={removeMetadata}

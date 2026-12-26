@@ -8,6 +8,7 @@ export {
   ToolbarSegmented,
   ToolbarSeparator,
   ToolbarToggle,
+  type RibbonTabItem,
   type RibbonTabsProps,
   type ToolbarButtonProps,
   type ToolbarGroupProps,
@@ -18,6 +19,7 @@ export {
   type ToolbarSegmentedProps,
   type ToolbarToggleProps,
 } from './ToolbarPrimitives';
+export { isInsideToolbarPortal, isTopmostToolbarPortal } from './portalUtils';
 export {
   ToolbarPopover,
   ToolbarSliderPopover,
