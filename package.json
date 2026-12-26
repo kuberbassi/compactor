@@ -1,7 +1,7 @@
 {
   "name": "compactor",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "packageManager": "npm@11.9.0",
   "engines": {
     "node": ">=24 <25",
@@ -79,7 +79,7 @@
     "html2canvas": "^1.4.1",
     "imagetracerjs": "^1.2.6",
     "lucide-react": "^1.25.0",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.13.1",
     "marked": "^18.0.11",
     "motion": "^12.43.0",
     "pdf-lib": "^1.17.1",
@@ -112,7 +112,11 @@
     "playwright": "^1.63.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
-    "vite": "^8.1.1",
+    "vite": "^8.3.5",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "source-map-js": "^1.2.2",
+    "undici": "^7.30.1"
   }
 }

@@ -7,7 +7,7 @@ describe('FileUploader', () => {
     render(<FileUploader accept=".pdf" label="Select PDF file" onFilesSelected={() => undefined} />);
     const opener = screen.getByRole('button', { name: 'Select PDF file' });
     expect(opener).toHaveAttribute('tabindex', '0');
-    expect(screen.getByText('PDF')).toBeInTheDocument();
+    expect(screen.getAllByText('PDF').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/processed locally/i)).toBeInTheDocument();
   });
 

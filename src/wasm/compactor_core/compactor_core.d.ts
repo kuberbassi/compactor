@@ -51,6 +51,11 @@ export function encodePng(rgba: Uint8Array | number[], width: number, height: nu
 export function extractPdfPages(bytes: Uint8Array | number[], indices_zero_based: Uint32Array | number[]): Uint8Array;
 
 /**
+ * Compiles encoded JPEG/PNG/WebP images directly into a multi-page PDF via shared Rust core.
+ */
+export function imagesToPdfBytes(concatenated: Uint8Array | number[], lengths: Uint32Array | number[], page_size: string, orientation: string, margin_pts: number): Uint8Array;
+
+/**
  * Packed result of safe ZIP inspection (binary framed to avoid JSON allocation overhead).
  * Binary layout: `[u32 count][for each entry: u32 nameLen, nameUtf8, u32 dataLen, dataBytes]`.
  */
@@ -98,6 +103,7 @@ export interface InitOutput {
     readonly encodeJpeg: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly encodePng: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly extractPdfPages: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly imagesToPdfBytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly inspectZipBytes: (a: number, b: number) => [number, number, number, number];
     readonly mergePdfBytes: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly pdfPageCount: (a: number, b: number) => [number, number, number];

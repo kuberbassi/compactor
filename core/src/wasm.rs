@@ -9,8 +9,9 @@ use crate::image_ops::{
     encode_jpeg_rgba, process_image_bytes, CropPct, ImageTransformOptions, OutputFormat, ScanFilter,
 };
 use crate::pdf_ops::{
-    compress_pdf_structural, crop_pdf_margins, extract_pdf_pages, merge_pdfs, pdf_page_count,
-    reorganize_pdf, rotate_all_pages,
+    compress_pdf_structural, crop_pdf_margins, extract_pdf_pages, images_to_pdf, merge_pdfs,
+    pdf_page_count, reorganize_pdf, rotate_all_pages, PdfImageLayoutOptions, PdfOrientation,
+    PdfPageSize,
 };
 use crate::png_encode::{encode_rgba, Effort, PngOptions};
 
@@ -283,4 +284,44 @@ pub fn inspect_zip_bytes_wasm(zip_bytes: &[u8]) -> Result<Vec<u8>, JsError> {
         packed.extend_from_slice(&entry.data);
     }
     Ok(packed)
+}
+
+/// Compiles encoded JPEG/PNG/WebP images directly into a multi-page PDF via shared Rust core.
+#[wasm_bindgen(js_name = imagesToPdfBytes)]
+pub fn images_to_pdf_bytes_wasm(
+    concatenated: &[u8],
+    lengths: &[u32],
+    page_size: &str,
+    orientation: &str,
+    margin_pts: f32,
+) -> Result<Vec<u8>, JsError> {
+    let mut slices: Vec<&[u8]> = Vec::with_capacity(lengths.len());
+    let mut offset = 0usize;
+    for &len in lengths {
+        let len = len as usize;
+        if offset + len > concatenated.len() {
+            return Err(JsError::new("Image slice length exceeds input buffer"));
+        }
+        slices.push(&concatenated[offset..offset + len]);
+        offset += len;
+    }
+    let page_size_enum = match page_size.trim().to_ascii_lowercase().as_str() {
+        "a4" => PdfPageSize::A4,
+        "letter" => PdfPageSize::Letter,
+        _ => PdfPageSize::Fit,
+    };
+    let orientation_enum = match orientation.trim().to_ascii_lowercase().as_str() {
+        "portrait" => PdfOrientation::Portrait,
+        "landscape" => PdfOrientation::Landscape,
+        _ => PdfOrientation::Auto,
+    };
+    images_to_pdf(
+        &slices,
+        PdfImageLayoutOptions {
+            page_size: page_size_enum,
+            orientation: orientation_enum,
+            margin_pts,
+        },
+    )
+    .map_err(|e| JsError::new(&e.to_string()))
 }

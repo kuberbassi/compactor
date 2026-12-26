@@ -1,0 +1,68 @@
+name: Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "core/**"
+      - "mobile-ffi/**"
+      - "android/**"
+      - "scripts/build-android-rust.sh"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "mobile-ffi/**"
+      - "android/**"
+      - "scripts/build-android-rust.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  android-native:
+    name: Build Rust .so libs, UniFFI bindings & debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018"
+
+      - name: Set up Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Build Android Rust native libs & UniFFI Kotlin bindings
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+          PROFILE: release
+        run: bash scripts/build-android-rust.sh
+
+      - name: Verify native libraries for all target ABIs
+        run: |
+          test -f android/app/src/main/jniLibs/arm64-v8a/libcompactor_mobile.so
+          test -f android/app/src/main/jniLibs/armeabi-v7a/libcompactor_mobile.so
+          test -f android/app/src/main/jniLibs/x86_64/libcompactor_mobile.so
+          ls -lh android/app/src/main/jniLibs/*/libcompactor_mobile.so
+
+      - name: Upload native libs & bindings artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-rust-bindings
+          path: |
+            android/app/src/main/jniLibs
+            android/app/src/main/java/uniffi

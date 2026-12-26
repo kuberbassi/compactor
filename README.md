@@ -5,7 +5,7 @@
 <h1 align="center">Compactor</h1>
 
 <p align="center">
-  <b>Local file processing with WebAssembly, PDF tools and desktop integration</b>
+  <b>Local-first file processing across Desktop, Android, and Web — powered by one shared Rust core</b>
 </p>
 
 <p align="center">
@@ -22,12 +22,16 @@
 
 ---
 
-## Local processing engines
+## Multi-Platform Ecosystem (v0.2.0)
 
-**Compactor** runs completely inside your browser. No files, media, or documents are ever uploaded to any backend server.
+**Compactor** runs completely locally with zero server uploads, sharing one canonical Rust processing core ([`core/`](core/)) across three platform applications:
+
+- **Desktop (`src-tauri/` + React)** — Native Tauri 2 workbench with unrestricted-by-product-limit file handling, direct-to-disk exports, native FFmpeg/FFprobe, LibreOffice integration, and full PDF/media editors.
+- **Android (`android/` + Kotlin / Jetpack Compose)** — Native Material 3 mobile app calling `compactor-core` via UniFFI (`mobile-ffi/`) for offline image, PDF, ZIP, and checksum workflows, plus Share-to-Compactor intents and local history.
+- **Web (`src/` + React / TypeScript / Vite)** — Browser-first workspace across 44 routes using WebAssembly (`@ffmpeg/ffmpeg`, `compactor-core` WASM), Web Workers, PDF.js, PDF-Lib, and Tesseract OCR.
 
 - **Zero Server Uploads** — Your videos, photos, and documents never leave your device.
-- **Client-Side WASM Engines** — FFmpeg WASM, PDF.js, PDF-Lib, Rubberband, and Tesseract OCR run locally in web workers.
+- **One Shared Rust Core** — Image, PDF, archive, and hash algorithms live in `core/` and are compiled to native Desktop, Android `.so`, and Web WASM targets.
 - **Strict Verification** — Real file conversion and compression. Unsupported formats (like PDF-to-Word) are explicitly disabled rather than producing fake or low-fidelity files.
 
 ---
@@ -113,13 +117,16 @@ npm run check:production
 
 ## 📚 Documentation
 
-Detailed architectural and operational documentation is located in [`docs/`](docs/):
+Detailed architectural, platform, and operational documentation is located in [`docs/`](docs/):
 
-- [`docs/production-readiness.md`](docs/production-readiness.md) — Release gate standards, browser verification, and operational guidance.
-- [`docs/code-quality.md`](docs/code-quality.md) — Architecture principles, engineering invariants, and modularity guidelines.
-- [`docs/mobile-support.md`](docs/mobile-support.md) — Responsive breakpoint contract and device support matrix.
-- [`docs/maintenance.md`](docs/maintenance.md) — Dependency hygiene, routine maintenance, and update workflows.
-- [`docs/seo-routing.md`](docs/seo-routing.md) — Prerendered static routes, clean URL resolution, and sitemap parity.
+- [`AGENTS.md`](AGENTS.md) — AI agent architecture rules, constraints, and verification commands.
+- [`docs/architecture/OVERVIEW.md`](docs/architecture/OVERVIEW.md) — Multi-platform architecture and repository layout.
+- [`docs/architecture/SHARED_RUST_CORE.md`](docs/architecture/SHARED_RUST_CORE.md) — Shared Rust core (`core/`) and UniFFI (`mobile-ffi/`) contract.
+- [`docs/platforms/DESKTOP.md`](docs/platforms/DESKTOP.md), [`docs/platforms/ANDROID.md`](docs/platforms/ANDROID.md), [`docs/platforms/WEB.md`](docs/platforms/WEB.md) — Platform guides and honest capability boundaries.
+- [`docs/development/BUILD_AND_TEST.md`](docs/development/BUILD_AND_TEST.md) — Exact build and test commands across Web, Desktop, Rust, and Android.
+- [`docs/development/RELEASE_PROCESS.md`](docs/development/RELEASE_PROCESS.md) — Release pipelines, signing, and verification checklists.
+- [`docs/development/AGENT_SKILLS.md`](docs/development/AGENT_SKILLS.md) — Repo-local specialist skills under `.agents/skills/`.
+- [`plans/README.md`](plans/README.md) — Implementation status, dependency audit report, and roadmap.
 
 ---
 

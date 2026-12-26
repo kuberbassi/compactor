@@ -6,11 +6,216 @@
 
 use std::collections::BTreeMap;
 
-use lopdf::{Document, Object, ObjectId};
+use image::GenericImageView;
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
+use miniz_oxide::deflate::compress_to_vec_zlib;
 
 use crate::{CoreError, CoreResult};
 
 const MAX_PDF_PAGES: usize = 25_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfPageSize {
+    #[default]
+    Fit,
+    A4,
+    Letter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfOrientation {
+    #[default]
+    Auto,
+    Portrait,
+    Landscape,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PdfImageLayoutOptions {
+    pub page_size: PdfPageSize,
+    pub orientation: PdfOrientation,
+    pub margin_pts: f32,
+}
+
+fn parse_jpeg_dimensions_and_components(bytes: &[u8]) -> Option<(u32, u32, u8)> {
+    if bytes.len() < 4 || bytes[0] != 0xff || bytes[1] != 0xd8 {
+        return None;
+    }
+    let mut i = 2usize;
+    while i + 4 <= bytes.len() {
+        if bytes[i] != 0xff {
+            return None;
+        }
+        let marker = bytes[i + 1];
+        i += 2;
+        if marker == 0xd8 || marker == 0xd9 || marker == 0x01 || (0xd0..=0xd7).contains(&marker) {
+            continue;
+        }
+        if i + 2 > bytes.len() {
+            return None;
+        }
+        let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+        if seg_len < 2 || i + seg_len > bytes.len() {
+            return None;
+        }
+        if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            if seg_len < 8 {
+                return None;
+            }
+            let h = u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]) as u32;
+            let w = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+            let comps = bytes[i + 7];
+            return (w > 0 && h > 0 && (comps == 1 || comps == 3)).then_some((w, h, comps));
+        }
+        i += seg_len;
+    }
+    None
+}
+
+fn composite_image_to_rgb8(img: &image::DynamicImage) -> (u32, u32, Vec<u8>) {
+    let (w, h) = img.dimensions();
+    let rgba = img.to_rgba8();
+    let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+    for px in rgba.chunks_exact(4) {
+        let a = px[3] as u16;
+        if a == 255 {
+            rgb.extend_from_slice(&px[..3]);
+        } else if a == 0 {
+            rgb.extend_from_slice(&[255, 255, 255]);
+        } else {
+            let inv = 255 - a;
+            rgb.push(((px[0] as u16 * a + 255 * inv) / 255) as u8);
+            rgb.push(((px[1] as u16 * a + 255 * inv) / 255) as u8);
+            rgb.push(((px[2] as u16 * a + 255 * inv) / 255) as u8);
+        }
+    }
+    (w, h, rgb)
+}
+
+/// Compiles encoded JPEG/PNG/WebP images directly into a multi-page PDF.
+/// JPEGs are embedded losslessly as `/DCTDecode` streams without re-encoding; other formats are
+/// alpha-composited over white and embedded as zlib `/FlateDecode` RGB streams.
+pub fn images_to_pdf(images: &[&[u8]], options: PdfImageLayoutOptions) -> CoreResult<Vec<u8>> {
+    if images.is_empty() {
+        return Err(CoreError::InvalidInput("No images provided for PDF creation".into()));
+    }
+    if images.len() > MAX_PDF_PAGES {
+        return Err(CoreError::InvalidInput(format!(
+            "Image count exceeds safety limit of {MAX_PDF_PAGES} pages."
+        )));
+    }
+
+    let margin = options.margin_pts.clamp(0.0, 144.0);
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let mut kids: Vec<Object> = Vec::with_capacity(images.len());
+
+    for (idx, bytes) in images.iter().enumerate() {
+        if bytes.is_empty() {
+            return Err(CoreError::InvalidInput(format!("Image #{} is empty", idx + 1)));
+        }
+
+        let (img_w, img_h, xobject_stream) =
+            if let Some((w, h, comps)) = parse_jpeg_dimensions_and_components(bytes) {
+                let cs = if comps == 1 { "DeviceGray" } else { "DeviceRGB" };
+                let dict = dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Image",
+                    "Width" => w as i64,
+                    "Height" => h as i64,
+                    "ColorSpace" => cs,
+                    "BitsPerComponent" => 8,
+                    "Filter" => "DCTDecode",
+                };
+                (w, h, Stream::new(dict, bytes.to_vec()))
+            } else {
+                let decoded = image::load_from_memory(bytes).map_err(|e| {
+                    CoreError::InvalidInput(format!("Failed to decode image #{}: {e}", idx + 1))
+                })?;
+                let (w, h, rgb) = composite_image_to_rgb8(&decoded);
+                let compressed = compress_to_vec_zlib(&rgb, 6);
+                let dict = dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Image",
+                    "Width" => w as i64,
+                    "Height" => h as i64,
+                    "ColorSpace" => "DeviceRGB",
+                    "BitsPerComponent" => 8,
+                    "Filter" => "FlateDecode",
+                };
+                (w, h, Stream::new(dict, compressed))
+            };
+
+        let raw_w = img_w as f32;
+        let raw_h = img_h as f32;
+        let (mut page_w, mut page_h) = match options.page_size {
+            PdfPageSize::Fit => (raw_w + margin * 2.0, raw_h + margin * 2.0),
+            PdfPageSize::A4 => (595.28f32, 841.89f32),
+            PdfPageSize::Letter => (612.0f32, 792.0f32),
+        };
+
+        if options.page_size != PdfPageSize::Fit {
+            let is_landscape = match options.orientation {
+                PdfOrientation::Landscape => true,
+                PdfOrientation::Portrait => false,
+                PdfOrientation::Auto => raw_w > raw_h,
+            };
+            if (is_landscape && page_w < page_h) || (!is_landscape && page_w > page_h) {
+                std::mem::swap(&mut page_w, &mut page_h);
+            }
+        }
+
+        let draw_area_w = (page_w - margin * 2.0).max(10.0);
+        let draw_area_h = (page_h - margin * 2.0).max(10.0);
+        let img_aspect = raw_w / raw_h;
+        let area_aspect = draw_area_w / draw_area_h;
+        let (draw_w, draw_h) = if img_aspect > area_aspect {
+            (draw_area_w, draw_area_w / img_aspect)
+        } else {
+            (draw_area_h * img_aspect, draw_area_h)
+        };
+        let x = margin + (draw_area_w - draw_w) / 2.0;
+        let y = margin + (draw_area_h - draw_h) / 2.0;
+
+        let image_id = doc.add_object(xobject_stream);
+        let content = format!(
+            "q\n{draw_w:.3} 0 0 {draw_h:.3} {x:.3} {y:.3} cm\n/Im0 Do\nQ\n"
+        );
+        let content_id = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        let resources = dictionary! {
+            "XObject" => dictionary! {
+                "Im0" => image_id,
+            },
+        };
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), page_w.into(), page_h.into()],
+            "Resources" => resources,
+            "Contents" => content_id,
+        });
+        kids.push(Object::Reference(page_id));
+    }
+
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => kids,
+            "Count" => images.len() as i64,
+        }),
+    );
+    let catalog_id = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    doc.trailer.set("Root", catalog_id);
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out)
+        .map_err(|e| CoreError::Encode(format!("Failed to serialize image PDF: {e}")))?;
+    Ok(out)
+}
 
 /// Returns the number of pages in a PDF buffer.
 pub fn pdf_page_count(bytes: &[u8]) -> CoreResult<u32> {
@@ -409,5 +614,37 @@ mod tests {
             .as_array()
             .unwrap();
         assert_eq!(first_crop.len(), 4);
+    }
+
+    #[test]
+    fn compiles_jpeg_and_png_images_into_pdf() {
+        let png = crate::png_encode::encode_rgba(
+            &vec![200u8; 16 * 8 * 4],
+            16,
+            8,
+            crate::png_encode::PngOptions::default(),
+        )
+        .unwrap();
+        let jpg = crate::image_ops::encode_jpeg_rgba(&vec![100u8; 8 * 16 * 4], 8, 16, 85, None)
+            .unwrap();
+
+        let pdf = images_to_pdf(
+            &[&png, &jpg],
+            PdfImageLayoutOptions {
+                page_size: PdfPageSize::A4,
+                orientation: PdfOrientation::Auto,
+                margin_pts: 20.0,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(pdf_page_count(&pdf).unwrap(), 2);
+        let doc = Document::load_mem(&pdf).unwrap();
+        let pages = doc.get_pages();
+        let p1 = read_page_box(&doc, pages[&1], doc.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap());
+        let p2 = read_page_box(&doc, pages[&2], doc.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap());
+        // First image is landscape (16x8), second is portrait (8x16)
+        assert!(p1[2] > p1[3], "Landscape image should use landscape A4");
+        assert!(p2[3] > p2[2], "Portrait image should use portrait A4");
     }
 }

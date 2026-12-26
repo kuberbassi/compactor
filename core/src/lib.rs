@@ -4,6 +4,8 @@
 //! acceleration via the `parallel` feature), and Android UniFFI.
 
 pub mod archive_ops;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fs_ops;
 pub mod hash_ops;
 pub mod image_ops;
 pub mod pdf_ops;

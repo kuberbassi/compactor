@@ -38,7 +38,7 @@
     "publisher": "Kuber Bassi",
     "copyright": "Copyright (c) 2026 Kuber Bassi",
     "homepage": "https://kuberbassi.com",
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "licenseFile": "../LICENSE",
     "category": "Utility",
     "shortDescription": "Local-first media, PDF, archive, and document workbench",

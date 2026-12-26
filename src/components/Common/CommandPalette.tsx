@@ -73,7 +73,11 @@ export function CommandPalette({ open, onClose, onSelectTool }: CommandPalettePr
   }, [open, query, onClose]);
 
   useEffect(() => {
-    if (open) document.querySelector('.command-palette__results .is-primary-result')?.scrollIntoView({ block: 'nearest' });
+    if (!open) return;
+    const el = document.querySelector('.command-palette__results .is-primary-result');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest' });
+    }
   }, [activeIndex, open]);
 
   if (!open) return null;

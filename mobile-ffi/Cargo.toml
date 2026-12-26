@@ -1,6 +1,6 @@
 [package]
 name = "compactor-mobile"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
@@ -11,5 +11,5 @@ name = "compactor_mobile"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-compactor-core = { path = "../core" }
+compactor-core = { path = "../core", features = ["zopfli", "parallel"] }
 uniffi = { version = "0.28", features = ["cli"] }
