@@ -3,6 +3,8 @@ package app.compactor.android.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.compactor.android.CompactorApplication
 import app.compactor.android.core.NativeCoreAdapter
+import app.compactor.android.data.SaveResult
 import app.compactor.android.data.UriStorageHelper
 import app.compactor.android.domain.OutputArtifact
 import app.compactor.android.domain.PickedFile
@@ -69,11 +72,32 @@ fun CompactorAppRoot(
     var pendingForImages by remember { mutableStateOf<List<PickedFile>>(emptyList()) }
     var pendingForPdf by remember { mutableStateOf<List<PickedFile>>(emptyList()) }
     var pendingForArchive by remember { mutableStateOf<List<PickedFile>>(emptyList()) }
+    var pendingSaveAs by remember { mutableStateOf<OutputArtifact?>(null) }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+    ) { targetUri ->
+        val art = pendingSaveAs
+        pendingSaveAs = null
+        if (targetUri == null || art == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = UriStorageHelper.saveArtifactToUri(context, art, targetUri)
+            snackbarHostState.showSnackbar(
+                when (result) {
+                    is SaveResult.Saved -> "Saved ${art.fileName}"
+                    is SaveResult.Failed -> result.reason
+                    SaveResult.NeedsSafFallback -> "Unable to write ${art.fileName}"
+                },
+            )
+        }
+    }
 
     LaunchedEffect(incomingSharedFiles) {
         if (incomingSharedFiles.isNotEmpty()) {
             val allImages = incomingSharedFiles.all { it.mimeType.startsWith("image/") }
-            val anyPdf = incomingSharedFiles.any { it.mimeType == "application/pdf" || it.name.endsWith(".pdf", true) }
+            val anyPdf = incomingSharedFiles.any {
+                it.mimeType == "application/pdf" || it.name.endsWith(".pdf", true)
+            }
             when {
                 allImages -> {
                     pendingForImages = incomingSharedFiles
@@ -92,18 +116,30 @@ fun CompactorAppRoot(
         }
     }
 
+    val requestSaveAs: (OutputArtifact) -> Unit = { artifact ->
+        pendingSaveAs = artifact
+        saveAsLauncher.launch(UriStorageHelper.sanitizeFileName(artifact.fileName))
+    }
+
     val saveArtifact: (OutputArtifact) -> Unit = { artifact ->
-        val savedUri = UriStorageHelper.saveArtifactToDownloads(context, artifact)
         scope.launch {
-            snackbarHostState.showSnackbar(
-                if (savedUri != null) "Saved ${artifact.fileName} to Downloads/Compactor"
-                else "Unable to save ${artifact.fileName} to Downloads",
-            )
+            when (val res = UriStorageHelper.saveArtifactToDownloads(context, artifact)) {
+                is SaveResult.Saved ->
+                    snackbarHostState.showSnackbar("Saved ${artifact.fileName} to ${res.destinationLabel}")
+                SaveResult.NeedsSafFallback ->
+                    requestSaveAs(artifact)
+                is SaveResult.Failed ->
+                    snackbarHostState.showSnackbar(res.reason)
+            }
         }
     }
 
     val shareArtifact: (OutputArtifact) -> Unit = { artifact ->
-        UriStorageHelper.shareArtifact(context, artifact)
+        if (!UriStorageHelper.shareArtifact(context, artifact)) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Unable to share ${artifact.fileName}")
+            }
+        }
     }
 
     val notifyJob: (String, String) -> Unit = { title, body ->
@@ -165,6 +201,7 @@ fun CompactorAppRoot(
                     incomingFiles = pendingForImages,
                     onConsumeIncoming = { pendingForImages = emptyList() },
                     onSaveArtifact = saveArtifact,
+                    onSaveAsArtifact = requestSaveAs,
                     onShareArtifact = shareArtifact,
                     onNotifyJob = notifyJob,
                 )
@@ -173,6 +210,7 @@ fun CompactorAppRoot(
                     incomingFiles = pendingForPdf,
                     onConsumeIncoming = { pendingForPdf = emptyList() },
                     onSaveArtifact = saveArtifact,
+                    onSaveAsArtifact = requestSaveAs,
                     onShareArtifact = shareArtifact,
                     onNotifyJob = notifyJob,
                 )
@@ -181,6 +219,7 @@ fun CompactorAppRoot(
                     incomingFiles = pendingForArchive,
                     onConsumeIncoming = { pendingForArchive = emptyList() },
                     onSaveArtifact = saveArtifact,
+                    onSaveAsArtifact = requestSaveAs,
                     onShareArtifact = shareArtifact,
                     onNotifyJob = notifyJob,
                 )

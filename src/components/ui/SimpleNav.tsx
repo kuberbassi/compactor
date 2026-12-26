@@ -4,7 +4,7 @@ import { BrandMark } from '../Common/BrandMark';
 import HoldButton from '../HoldButton';
 import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 import { pathForTool } from '../../config/toolRoutes';
-import { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities } from '../../utils/desktopBridge';
+import { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities } from '../../platform/runtime';
 import { 
   ChevronDown, 
   Video, 

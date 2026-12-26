@@ -3,7 +3,7 @@ import { ArrowUp, ArrowUpRight, Globe, LockKeyhole, Mail, ShieldCheck } from 'lu
 import { BrandMark } from './BrandMark';
 import StrokeText from '../StrokeText';
 import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
-import { getDesktopCapabilities, isTauriDesktop } from '../../utils/desktopBridge';
+import { getDesktopCapabilities, isTauriDesktop } from '../../platform/runtime';
 
 interface FooterProps { onNavigate?: (href: string) => void }
 

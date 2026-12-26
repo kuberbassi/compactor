@@ -6,7 +6,7 @@ import {
   FileText
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 
 export interface RibbonTab {
   id: string;

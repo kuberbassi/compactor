@@ -6,6 +6,8 @@
 import { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities } from '../utils/desktopBridge';
 import { getBrowserVideoProcessingLimitBytes } from '../utils/mediaFiles';
 
+export { getDesktopCapabilities, isTauriDesktop, type DesktopCapabilities };
+
 export type CompactorPlatform = 'desktop' | 'web';
 
 export interface PlatformRuntime {

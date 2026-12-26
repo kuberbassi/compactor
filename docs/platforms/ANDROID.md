@@ -22,30 +22,34 @@ compactor-core (shared pure-Rust engine)
 
 ### P0 Foundation & Core Tools
 - **Images**: Multi-file Photo Picker / SAF selection, quality slider, resize (`maxWidth`), rotate, grayscale, document scan filters (`original`, `smart-scan`, `whiteboard`, `bw`, `vibrant`), format output (`preserve`, JPEG, PNG, WebP), bounded sequential batch queue with progress/cancellation/partial-success, MediaStore Downloads save, and `FileProvider` Share Sheet.
-- **PDF Tools**: Compress (+ metadata strip), Merge (ordered), Split/Extract page indices, Rotate All, Crop Margins, Page Count, and Images to PDF (`fit`, `a4`, `letter`).
+- **PDF Tools**: Compress (+ metadata strip), Merge (ordered), Split/Extract page indices, Rotate All, Crop Margins, Page Count, and Images to PDF (`fit`, `a4`, `letter`) — all calling file-backed `compactor-core` APIs (`pdfPageCountFile`, `extractPdfPagesFile`, `rotateAllPdfPagesFile`, `cropPdfMarginsFile`, `reorganizePdfFile`, `compressPdfFile`, `mergePdfPaths`, `imagesToPdfPaths`).
 - **Archive & Checksum**: Create ZIP (multi-file streaming via `createZipFromFiles`), Extract ZIP safely into app cache (`extractZipToDir`) with ZIP-slip rejection, and SHA-256 / SHA-1 / SHA-512 file verification (`hashFile`).
 - **Mobile-Native Integrations**:
-  - `ACTION_SEND` / `ACTION_SEND_MULTIPLE` share-to-Compactor intent filters.
+  - `ACTION_SEND` / `ACTION_SEND_MULTIPLE` share-to-Compactor intent filters with `clipData` URI fallback and defensive `contentResolver.query` + MIME extension inference.
+  - Android 10+ `MediaStore.Downloads` export off the main thread (`Dispatchers.IO`) + automatic Android 8–9 (API 26–28) / fallback SAF **Save As** (`ACTION_CREATE_DOCUMENT`) picker and explicit `Save As` + `Share` buttons.
   - Persistent local JSON history (`HistoryStore` backed by `AtomicFile`).
+  - `WorkManager` background image queue (`CompactorImageWorker` with `dataSync` foreground service type) and 24-hour stale cache cleanup on startup.
+  - Adaptive vector launcher icons (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `mipmap-anydpi-v26/`) matching `public/logo.svg`.
   - Notification channel (`compactor_jobs`) for processing status.
   - Offline-first execution with zero internet permission required in `AndroidManifest.xml`.
 
-### P1 Roadmap (Not Yet Implemented)
+### P1 Roadmap (Separate from P0 Release Scope)
 - Audio conversion/compression & video processing (requires evaluating Android `MediaCodec`/`Media3` licensing, codec support, and binary size; desktop FFmpeg/LibreOffice are **not** bundled).
 - Metadata editor.
-- Foreground service + `WorkManager` persistence for multi-minute background queues.
-- App icon vector/adaptive launcher mipmaps replacing the placeholder system icon.
-- Physical-device matrix validation and signed Release APK/AAB.
+- Physical-device matrix validation (including unusual content providers and Android 8–9 SAF flow) and signed Release APK/AAB.
 
 ## Build Prerequisites & Commands
 - **Required**: JDK 21, Android SDK (`platforms;android-36`, `build-tools;36.0.0`, `ndk;27.2.12479018`), Rust targets `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`.
 - **Build `.so` libs + UniFFI Kotlin bindings** (must run `uniffi-bindgen` with cwd `mobile-ffi/`, handled by the scripts):
   - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/build-android-rust.ps1 -Profile release`
   - Linux/macOS: `bash scripts/build-android-rust.sh`
-- **Build Debug APK**: Open `android/` in Android Studio or run Gradle 8.14.3 with JDK 21 and `ANDROID_HOME` set (`:app:assembleDebug`).
-- **Verified Debug APK Output**: `android/app/build/outputs/apk/debug/app-debug.apk` (28,031,031 bytes) compiled cleanly with all 3 ABIs packaged (`lib/arm64-v8a/libcompactor_mobile.so` 3.95 MB, `lib/armeabi-v7a/libcompactor_mobile.so` 2.68 MB, `lib/x86_64/libcompactor_mobile.so` 3.98 MB).
-- **API 26–28 note**: `MediaStore.Downloads` export requires Android 10 (API 29+); on API 26–28 users can still export via `FileProvider` Share Sheet.
+- **Build & Test APKs**: Open `android/` in Android Studio or run Gradle 8.14.3 with JDK 21 and `ANDROID_HOME` set (`:app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`).
+- **Verified Outputs**:
+  - JUnit (`BatchQueueAndParsingTest`): **5 passed, 0 failed**.
+  - `app-debug.apk`: `28,577,540` bytes (`SHA256: 3203cf0f354d49d8d494c7f2ee26f1514284f1525ce0ccc78588a5f2e7b596f1`).
+  - `app-release-unsigned.apk`: `12,511,537` bytes (`SHA256: 1473d597a3c0410856aca424811c34c8e90fbeec9ec3f46fb6ad296cf7d8d008`, R8 minified & resource shrunk, all 3 ABIs packaged: `arm64-v8a` 4.00 MB, `armeabi-v7a` 2.70 MB, `x86_64` 4.02 MB).
+- **API 26–28 note**: `MediaStore.Downloads` export requires Android 10 (API 29+); on API 26–28 `Save` seamlessly falls back to the SAF `CreateDocument` ("Save As") picker, and both **Save As** and **Share** remain explicitly available on every output.
 
 ## Important Honesty Note
-- Cross-compilation, UniFFI binding generation, and `:app:assembleDebug` packaging were executed and verified, **not** runtime execution on a physical Android phone or emulator (`adb devices` returned empty).
-- Release APK/AAB signing, Play Store readiness, and custom adaptive launcher mipmaps remain pending.
+- Cross-compilation, UniFFI binding generation, JVM unit tests, `:app:assembleDebug`, and unsigned R8 `:app:assembleRelease` packaging were executed and verified, **not** runtime execution on a physical Android phone or emulator (`adb devices` returned empty).
+- Release APK/AAB signing and Play Store readiness remain pending.

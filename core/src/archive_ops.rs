@@ -32,9 +32,9 @@ pub struct ZipExtractedEntry {
     pub data: Vec<u8>,
 }
 
-/// Strips drive prefixes, leading slashes, and directory traversal segments (`.`, `..`).
+/// Strips drive prefixes, leading slashes, NUL/colon ADS tokens, and directory traversal segments (`.`, `..`).
 pub fn sanitize_archive_path(raw: &str) -> String {
-    let normalized = raw.replace('\\', "/");
+    let normalized = raw.replace('\\', "/").replace('\0', "");
     let without_drive = if normalized.len() >= 2
         && normalized.as_bytes()[0].is_ascii_alphabetic()
         && normalized.as_bytes()[1] == b':'
@@ -44,10 +44,21 @@ pub fn sanitize_archive_path(raw: &str) -> String {
         &normalized[..]
     };
 
-    let clean_parts: Vec<&str> = without_drive
+    let clean_parts: Vec<String> = without_drive
         .trim_start_matches('/')
         .split('/')
-        .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
+        .filter_map(|seg| {
+            let cleaned: String = seg
+                .chars()
+                .filter(|c| !c.is_control() && *c != ':')
+                .collect();
+            let trimmed = cleaned.trim_end_matches(['.', ' ']);
+            if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+                None
+            } else {
+                Some(cleaned)
+            }
+        })
         .collect();
     clean_parts.join("/")
 }

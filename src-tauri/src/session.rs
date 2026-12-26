@@ -49,6 +49,15 @@ fn dropped_sources() -> &'static Mutex<(VecDeque<String>, HashMap<String, PathBu
     DROPPED_SOURCE_PATHS.get_or_init(|| Mutex::new((VecDeque::new(), HashMap::new())))
 }
 
+fn fnv1a_64_hex(input: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in input {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
 pub fn source_key_for_path(path: &Path) -> Option<(String, PathBuf)> {
     let canonical = fs::canonicalize(path).ok()?;
     let meta = fs::metadata(&canonical).ok()?;
@@ -56,7 +65,8 @@ pub fn source_key_for_path(path: &Path) -> Option<(String, PathBuf)> {
         return None;
     }
     let name = canonical.file_name()?.to_str()?.to_ascii_lowercase();
-    Some((format!("{name}:{}", meta.len()), canonical))
+    let path_tag = fnv1a_64_hex(canonical.to_string_lossy().as_bytes());
+    Some((format!("{name}:{}:{path_tag}", meta.len()), canonical))
 }
 
 pub fn register_source_path(path: &Path) -> Option<NativeSourceFileInfo> {
@@ -335,14 +345,27 @@ mod tests {
         fs::write(&file_path, b"1234567890").unwrap();
 
         let (key, canonical) = source_key_for_path(&file_path).expect("valid file key");
-        assert_eq!(key, "clip.mp4:10");
+        assert!(key.starts_with("clip.mp4:10:"), "unexpected key: {key}");
         assert!(canonical.exists());
 
+        // Same filename and exact byte length in a different directory must NOT collide.
+        let other_dir = TempWorkDir::new("ffmpeg").unwrap();
+        let other_path = other_dir.path().join("clip.mp4");
+        fs::write(&other_path, b"abcdefghij").unwrap();
+        let (other_key, other_canonical) =
+            source_key_for_path(&other_path).expect("valid second file key");
+        assert_ne!(key, other_key);
+
         let registered = register_source_path(&file_path).expect("registered");
+        let registered_other = register_source_path(&other_path).expect("registered other");
         assert_eq!(registered.source_key, key);
         assert_eq!(registered.size, 10);
         assert_eq!(registered.ext, "mp4");
         assert_eq!(resolve_dropped_source_path(&key), Some(canonical));
+        assert_eq!(
+            resolve_dropped_source_path(&registered_other.source_key),
+            Some(other_canonical)
+        );
         assert!(resolve_dropped_source_path("missing.mp4:99").is_none());
         assert!(source_key_for_path(dir.path()).is_none());
     }

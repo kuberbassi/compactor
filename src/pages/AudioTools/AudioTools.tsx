@@ -11,7 +11,7 @@ import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { WorkspaceShell } from '../../components/Workspace/WorkspaceShell';
 import { ErrorBanner } from '../../components/Common/ErrorBanner';
 import AnimatedContent from '../../components/AnimatedContent';
-import { getDesktopCapabilities, isTauriDesktop } from '../../utils/desktopBridge';
+import { getDesktopCapabilities, isTauriDesktop } from '../../platform/runtime';
 
 import { compressAudio, getFFmpeg, terminateFFmpeg, beginFFmpegJob, endFFmpegJob } from '../../utils/ffmpeg';
 import { formatBytes } from '../../utils/image';

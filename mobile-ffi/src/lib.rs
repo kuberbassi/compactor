@@ -5,10 +5,15 @@ use compactor_core::archive_ops::{create_zip, inspect_zip, ZipInputEntry};
 use compactor_core::fs_ops::{
     compress_pdf_file as core_compress_pdf_file,
     create_zip_from_files as core_create_zip_from_files,
+    crop_pdf_margins_file as core_crop_pdf_margins_file,
+    extract_pdf_pages_file as core_extract_pdf_pages_file,
     extract_zip_to_dir as core_extract_zip_to_dir, hash_file as core_hash_file,
     images_to_pdf_files as core_images_to_pdf_files,
     merge_pdf_files as core_merge_pdf_files_paths,
+    pdf_page_count_file as core_pdf_page_count_file,
     process_image_file as core_process_image_file,
+    reorganize_pdf_file as core_reorganize_pdf_file,
+    rotate_all_pdf_pages_file as core_rotate_all_pdf_pages_file,
 };
 use compactor_core::hash_ops::compute_hashes;
 use compactor_core::image_ops::{
@@ -247,6 +252,11 @@ pub fn pdf_page_count(bytes: Vec<u8>) -> Result<u32, MobileCoreError> {
 }
 
 #[uniffi::export]
+pub fn pdf_page_count_file(path: String) -> Result<u32, MobileCoreError> {
+    Ok(core_pdf_page_count_file(Path::new(&path))?)
+}
+
+#[uniffi::export]
 pub fn reorganize_pdf(
     bytes: Vec<u8>,
     page_commands: Vec<MobilePageCommand>,
@@ -259,8 +269,38 @@ pub fn reorganize_pdf(
 }
 
 #[uniffi::export]
+pub fn reorganize_pdf_file(
+    input_path: String,
+    output_path: String,
+    page_commands: Vec<MobilePageCommand>,
+) -> Result<u64, MobileCoreError> {
+    let cmds: Vec<(u32, i32)> = page_commands
+        .into_iter()
+        .map(|c| (c.page_number, c.rotation_degrees))
+        .collect();
+    Ok(core_reorganize_pdf_file(
+        Path::new(&input_path),
+        Path::new(&output_path),
+        &cmds,
+    )?)
+}
+
+#[uniffi::export]
 pub fn rotate_all_pdf_pages(bytes: Vec<u8>, degrees: i32) -> Result<Vec<u8>, MobileCoreError> {
     Ok(core_rotate_all_pages(&bytes, degrees)?)
+}
+
+#[uniffi::export]
+pub fn rotate_all_pdf_pages_file(
+    input_path: String,
+    output_path: String,
+    degrees: i32,
+) -> Result<u64, MobileCoreError> {
+    Ok(core_rotate_all_pdf_pages_file(
+        Path::new(&input_path),
+        Path::new(&output_path),
+        degrees,
+    )?)
 }
 
 #[uniffi::export]
@@ -272,8 +312,34 @@ pub fn extract_pdf_pages(
 }
 
 #[uniffi::export]
+pub fn extract_pdf_pages_file(
+    input_path: String,
+    output_path: String,
+    indices_zero_based: Vec<u32>,
+) -> Result<u64, MobileCoreError> {
+    Ok(core_extract_pdf_pages_file(
+        Path::new(&input_path),
+        Path::new(&output_path),
+        &indices_zero_based,
+    )?)
+}
+
+#[uniffi::export]
 pub fn crop_pdf_margins(bytes: Vec<u8>, margin_pct: f32) -> Result<Vec<u8>, MobileCoreError> {
     Ok(core_crop_pdf_margins(&bytes, margin_pct)?)
+}
+
+#[uniffi::export]
+pub fn crop_pdf_margins_file(
+    input_path: String,
+    output_path: String,
+    margin_pct: f32,
+) -> Result<u64, MobileCoreError> {
+    Ok(core_crop_pdf_margins_file(
+        Path::new(&input_path),
+        Path::new(&output_path),
+        margin_pct,
+    )?)
 }
 
 #[uniffi::export]

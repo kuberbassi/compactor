@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowLeft, Undo2, Redo2, ShieldCheck, Save } from 'lucide-react';
 import { Badge } from '../ui/badge';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 import AnimatedContent from '../AnimatedContent';
 import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 

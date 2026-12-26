@@ -10,7 +10,8 @@ description: Architecture, security, IPC, and subprocess safety rules for Compac
 - `src-tauri/src/session.rs`: Active session PID + cancellation flags (`ACTIVE_SESSIONS`), canonical source registry, `TempWorkDir`, path sanitization.
 - `src-tauri/src/binaries.rs`: Safe absolute-path executable discovery (`find_ffmpeg`, `find_ffprobe`, `find_libreoffice`), HW encoder detection, concurrency semaphores.
 - `src-tauri/src/office.rs`: Single LibreOffice runner enforcing `office_semaphore()`, `wait_with_timeout(180s)`, and PID tracking.
-- `src-tauri/src/ffmpeg.rs`: Argument validation (`validate_ffmpeg_args`), HW decode selection, progress emission, cancellation-safe multi-cut muxing, native open/save dialogs.
+- `src-tauri/src/ffmpeg_security.rs`: Argument validation (`validate_ffmpeg_args`), slot sanitization, HW decode selection, and `build_ffmpeg_command`.
+- `src-tauri/src/ffmpeg.rs`: Progress emission, cancellation-safe multi-cut muxing, native open/save dialogs.
 - `src-tauri/src/core_commands.rs`: Binary IPC (`tauri::ipc::Request`/`Response`) wrappers delegating to `compactor-core`.
 
 ## Security Invariants

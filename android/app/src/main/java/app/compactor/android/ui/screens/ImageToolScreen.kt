@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.compactor.android.CompactorApplication
 import app.compactor.android.core.NativeCoreAdapter
 import app.compactor.android.data.UriStorageHelper
+import app.compactor.android.domain.BatchQueueRunner
 import app.compactor.android.domain.ImageJobOptions
 import app.compactor.android.domain.JobStatus
 import app.compactor.android.domain.OutputArtifact
@@ -47,25 +48,20 @@ import app.compactor.android.domain.QueueItemState
 import app.compactor.android.domain.formatBytes
 import app.compactor.android.theme.CompactorColors
 import app.compactor.android.ui.components.QueueStatusCard
-import kotlinx.coroutines.CancellationException
+import app.compactor.android.work.CompactorImageWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
-
-private fun extensionForMime(mime: String, fallbackName: String): String = when (mime.lowercase()) {
-    "image/jpeg" -> "jpg"
-    "image/png" -> "png"
-    "image/webp" -> "webp"
-    else -> fallbackName.substringAfterLast('.', "jpg")
-}
 
 @Composable
 fun ImageToolScreen(
     incomingFiles: List<PickedFile>,
     onConsumeIncoming: () -> Unit,
     onSaveArtifact: (OutputArtifact) -> Unit,
+    onSaveAsArtifact: (OutputArtifact) -> Unit,
     onShareArtifact: (OutputArtifact) -> Unit,
     onNotifyJob: (title: String, body: String) -> Unit,
 ) {
@@ -121,76 +117,79 @@ fun ImageToolScreen(
             formatMime = formatMime,
             scanFilter = scanFilter,
         )
-        val initialQueue = selectedFiles.map {
-            QueueItemState(id = UUID.randomUUID().toString(), name = it.name, status = JobStatus.PENDING)
-        }
-        queue = initialQueue
         val filesSnapshot = selectedFiles.toList()
 
         activeJob = scope.launch {
-            var succeeded = 0
             val exportDir = UriStorageHelper.exportDir(context)
-            filesSnapshot.forEachIndexed { idx, file ->
-                ensureActive()
-                queue = queue.toMutableList().also {
-                    it[idx] = it[idx].copy(status = JobStatus.RUNNING, message = "Processing…")
-                }
-                val workDir = UriStorageHelper.workDir(context)
-                try {
-                    val srcFile = File(workDir, UriStorageHelper.sanitizeFileName(file.name))
-                    val inBytes = UriStorageHelper.copyUriToFile(context, file.uri, srcFile)
-                    val tempOut = File(workDir, "out_${idx}")
-                    val res = NativeCoreAdapter.processImage(srcFile, tempOut, opts)
-                    val ext = extensionForMime(res.mime, file.name)
-                    val base = file.name.substringBeforeLast('.').ifBlank { "image" }
-                    val outName = "${base}_compactor.${ext}"
-                    val finalFile = File(exportDir, "${UUID.randomUUID().toString().take(8)}_${outName}")
-                    tempOut.copyTo(finalFile, overwrite = true)
-
-                    val artifact = OutputArtifact(
-                        fileName = outName,
-                        localPath = finalFile.absolutePath,
-                        mimeType = res.mime,
-                        originalBytes = inBytes,
-                        outputBytes = res.bytesWritten.toLong(),
-                        detail = "${res.width}×${res.height}",
-                    )
-                    app.historyStore.record(
-                        tool = "Image",
-                        fileName = outName,
-                        originalBytes = inBytes,
-                        outputBytes = artifact.outputBytes,
-                        detail = artifact.detail,
-                    )
-                    succeeded += 1
-                    queue = queue.toMutableList().also {
-                        it[idx] = it[idx].copy(
-                            status = JobStatus.SUCCEEDED,
-                            message = "${res.width}×${res.height} · ${res.mime}",
-                            output = artifact,
-                        )
-                    }
-                } catch (ce: CancellationException) {
-                    queue = queue.mapIndexed { i, q ->
-                        if (i >= idx && q.status != JobStatus.SUCCEEDED && q.status != JobStatus.FAILED) {
-                            q.copy(status = JobStatus.CANCELLED, message = "Cancelled")
-                        } else {
-                            q
+            val finalStates = BatchQueueRunner.runSequential(
+                items = filesSnapshot,
+                nameOf = { it.name },
+                onStateChanged = { queue = it },
+                formatError = NativeCoreAdapter::formatError,
+                processItem = { idx, file ->
+                    val workDir = UriStorageHelper.workDir(context)
+                    try {
+                        val srcFile = File(workDir, UriStorageHelper.sanitizeFileName(file.name))
+                        val inBytes = withContext(Dispatchers.IO) {
+                            UriStorageHelper.copyUriToFile(context, file.uri, srcFile)
                         }
-                    }
-                    throw ce
-                } catch (err: Throwable) {
-                    queue = queue.toMutableList().also {
-                        it[idx] = it[idx].copy(
-                            status = JobStatus.FAILED,
-                            message = NativeCoreAdapter.formatError(err),
+                        val tempOut = File(workDir, "out_$idx")
+                        val res = NativeCoreAdapter.processImage(srcFile, tempOut, opts)
+                        val ext = BatchQueueRunner.extensionForMime(res.mime, file.name)
+                        val base = file.name.substringBeforeLast('.').ifBlank { "image" }
+                        val outName = "${base}_compactor.$ext"
+                        val finalFile = File(exportDir, "${UUID.randomUUID().toString().take(8)}_$outName")
+                        withContext(Dispatchers.IO) {
+                            tempOut.copyTo(finalFile, overwrite = true)
+                        }
+                        val artifact = OutputArtifact(
+                            fileName = outName,
+                            localPath = finalFile.absolutePath,
+                            mimeType = res.mime,
+                            originalBytes = inBytes,
+                            outputBytes = res.bytesWritten.toLong(),
+                            detail = "${res.width}×${res.height} · ${res.mime}",
                         )
+                        app.historyStore.record(
+                            tool = "Image",
+                            fileName = outName,
+                            originalBytes = inBytes,
+                            outputBytes = artifact.outputBytes,
+                            detail = "${res.width}×${res.height}",
+                        )
+                        artifact
+                    } finally {
+                        workDir.deleteRecursively()
                     }
-                } finally {
-                    workDir.deleteRecursively()
+                },
+            )
+            val succeeded = finalStates.count { it.status == JobStatus.SUCCEEDED }
+            onNotifyJob("Images complete", "$succeeded of ${filesSnapshot.size} image(s) processed locally.")
+        }
+    }
+
+    fun enqueueBackground() {
+        if (selectedFiles.isEmpty() || isRunning) return
+        val opts = ImageJobOptions(
+            quality = quality.toInt(),
+            maxWidth = maxWidth,
+            rotation = rotation,
+            grayscale = grayscale,
+            formatMime = formatMime,
+            scanFilter = scanFilter,
+        )
+        val snapshot = selectedFiles.toList()
+        scope.launch {
+            val workDir = UriStorageHelper.workDir(context)
+            val staged = withContext(Dispatchers.IO) {
+                snapshot.mapIndexed { idx, file ->
+                    val target = File(workDir, "${idx}_${UriStorageHelper.sanitizeFileName(file.name)}")
+                    UriStorageHelper.copyUriToFile(context, file.uri, target)
+                    file.name to target
                 }
             }
-            onNotifyJob("Images complete", "$succeeded of ${filesSnapshot.size} image(s) processed locally.")
+            CompactorImageWorker.enqueue(context, staged, opts)
+            onNotifyJob("Queued in background", "${staged.size} image(s) scheduled via WorkManager.")
         }
     }
 
@@ -391,6 +390,13 @@ fun ImageToolScreen(
                     ) {
                         Text("Cancel")
                     }
+                } else if (selectedFiles.size >= 2) {
+                    OutlinedButton(
+                        onClick = ::enqueueBackground,
+                        border = BorderStroke(1.dp, CompactorColors.Border),
+                    ) {
+                        Text("Run in BG")
+                    }
                 }
             }
         }
@@ -399,6 +405,7 @@ fun ImageToolScreen(
             QueueStatusCard(
                 items = queue,
                 onSave = onSaveArtifact,
+                onSaveAs = onSaveAsArtifact,
                 onShare = onShareArtifact,
             )
         }

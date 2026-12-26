@@ -3,12 +3,15 @@ package app.compactor.android.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.ButtonDefaults
@@ -64,14 +67,18 @@ fun PrivacyBanner(engineVersion: String, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QueueStatusCard(
     items: List<QueueItemState>,
     onSave: (OutputArtifact) -> Unit,
+    onSaveAs: (OutputArtifact) -> Unit,
     onShare: (OutputArtifact) -> Unit,
 ) {
     if (items.isEmpty()) return
-    val done = items.count { it.status == JobStatus.SUCCEEDED || it.status == JobStatus.FAILED || it.status == JobStatus.CANCELLED }
+    val done = items.count {
+        it.status == JobStatus.SUCCEEDED || it.status == JobStatus.FAILED || it.status == JobStatus.CANCELLED
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LinearProgressIndicator(
             progress = { if (items.isEmpty()) 0f else done.toFloat() / items.size.toFloat() },
@@ -128,15 +135,14 @@ fun QueueStatusCard(
                         )
                     }
                     item.output?.let { out ->
-                        Row(
+                        Text(
+                            text = "${formatBytes(out.originalBytes)} → ${formatBytes(out.outputBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(
-                                text = "${formatBytes(out.originalBytes)} → ${formatBytes(out.outputBytes)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.weight(1f),
-                            )
                             OutlinedButton(
                                 onClick = { onSave(out) },
                                 border = BorderStroke(1.dp, CompactorColors.Border),
@@ -144,6 +150,14 @@ fun QueueStatusCard(
                             ) {
                                 Icon(Icons.Outlined.Download, contentDescription = null)
                                 Text(" Save")
+                            }
+                            OutlinedButton(
+                                onClick = { onSaveAs(out) },
+                                border = BorderStroke(1.dp, CompactorColors.Border),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CompactorColors.Primary),
+                            ) {
+                                Icon(Icons.Outlined.FolderOpen, contentDescription = null)
+                                Text(" Save As")
                             }
                             OutlinedButton(
                                 onClick = { onShare(out) },

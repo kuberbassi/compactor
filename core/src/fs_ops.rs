@@ -7,14 +7,20 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::archive_ops::{create_zip, inspect_zip, sanitize_archive_path, ZipInputEntry};
 use crate::hash_ops::{HashDigestSet, HasherSession};
 use crate::image_ops::{process_image_bytes, ImageTransformOptions};
-use crate::pdf_ops::{compress_pdf_structural, images_to_pdf, merge_pdfs, PdfImageLayoutOptions};
+use crate::pdf_ops::{
+    compress_pdf_structural, crop_pdf_margins, extract_pdf_pages, images_to_pdf, merge_pdfs,
+    pdf_page_count, reorganize_pdf, rotate_all_pages, PdfImageLayoutOptions,
+};
 use crate::{CoreError, CoreResult};
 
 const HASH_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES: u64 = 512 * 1024 * 1024;
+static TMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessedImageFileMeta {
@@ -36,14 +42,16 @@ fn ensure_parent_dir(path: &Path) -> CoreResult<()> {
 
 fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> CoreResult<u64> {
     ensure_parent_dir(path)?;
+    let seq = TMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_name = format!(
-        ".{}.compactor.tmp",
+        ".{}.{}.{seq}.compactor.tmp",
         path.file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("output")
+            .unwrap_or("output"),
+        std::process::id(),
     );
     let tmp_path = path.with_file_name(tmp_name);
-    {
+    let write_res = (|| {
         let mut writer = BufWriter::new(
             File::create(&tmp_path)
                 .map_err(|e| CoreError::Encode(format!("Failed creating temp file: {e}")))?,
@@ -54,14 +62,20 @@ fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> CoreResult<u64> {
         writer
             .flush()
             .map_err(|e| CoreError::Encode(format!("Failed flushing output file: {e}")))?;
+        Ok::<(), CoreError>(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
     if path.exists() {
         let _ = fs::remove_file(path);
     }
     if let Err(_rename_err) = fs::rename(&tmp_path, path) {
-        fs::copy(&tmp_path, path)
-            .map_err(|e| CoreError::Encode(format!("Failed moving output into place: {e}")))?;
+        let copy_res = fs::copy(&tmp_path, path)
+            .map_err(|e| CoreError::Encode(format!("Failed moving output into place: {e}")));
         let _ = fs::remove_file(&tmp_path);
+        copy_res?;
     }
     Ok(bytes.len() as u64)
 }
@@ -124,6 +138,56 @@ pub fn compress_pdf_file(
 ) -> CoreResult<u64> {
     let input = read_bounded_file(input_path, MAX_SINGLE_FILE_BYTES)?;
     let out = compress_pdf_structural(&input, remove_metadata)?;
+    write_bytes_atomically(output_path, &out)
+}
+
+/// Counts pages in a PDF file on disk without copying buffers through FFI boundaries.
+pub fn pdf_page_count_file(path: &Path) -> CoreResult<u32> {
+    let input = read_bounded_file(path, MAX_SINGLE_FILE_BYTES)?;
+    pdf_page_count(&input)
+}
+
+/// Reorders, filters, and rotates pages in a PDF file on disk.
+pub fn reorganize_pdf_file(
+    input_path: &Path,
+    output_path: &Path,
+    page_commands: &[(u32, i32)],
+) -> CoreResult<u64> {
+    let input = read_bounded_file(input_path, MAX_SINGLE_FILE_BYTES)?;
+    let out = reorganize_pdf(&input, page_commands)?;
+    write_bytes_atomically(output_path, &out)
+}
+
+/// Rotates every page in a PDF file on disk by `degrees`.
+pub fn rotate_all_pdf_pages_file(
+    input_path: &Path,
+    output_path: &Path,
+    degrees: i32,
+) -> CoreResult<u64> {
+    let input = read_bounded_file(input_path, MAX_SINGLE_FILE_BYTES)?;
+    let out = rotate_all_pages(&input, degrees)?;
+    write_bytes_atomically(output_path, &out)
+}
+
+/// Extracts specific 0-based page indices from a PDF file on disk.
+pub fn extract_pdf_pages_file(
+    input_path: &Path,
+    output_path: &Path,
+    zero_based_indices: &[u32],
+) -> CoreResult<u64> {
+    let input = read_bounded_file(input_path, MAX_SINGLE_FILE_BYTES)?;
+    let out = extract_pdf_pages(&input, zero_based_indices)?;
+    write_bytes_atomically(output_path, &out)
+}
+
+/// Crops margins off every page in a PDF file on disk by `margin_pct`.
+pub fn crop_pdf_margins_file(
+    input_path: &Path,
+    output_path: &Path,
+    margin_pct: f32,
+) -> CoreResult<u64> {
+    let input = read_bounded_file(input_path, MAX_SINGLE_FILE_BYTES)?;
+    let out = crop_pdf_margins(&input, margin_pct)?;
     write_bytes_atomically(output_path, &out)
 }
 
@@ -220,6 +284,17 @@ pub fn extract_zip_to_dir(zip_path: &Path, dest_dir: &Path) -> CoreResult<Vec<St
                 entry.name
             )));
         }
+        ensure_parent_dir(&target)?;
+        if let Some(parent) = target.parent() {
+            let canonical_parent = fs::canonicalize(parent)
+                .map_err(|e| CoreError::Encode(format!("Failed verifying parent dir: {e}")))?;
+            if !canonical_parent.starts_with(&canonical_root) {
+                return Err(CoreError::InvalidInput(format!(
+                    "Blocked symlink traversal outside destination for '{}'",
+                    entry.name
+                )));
+            }
+        }
         write_bytes_atomically(&target, &entry.data)?;
         written_paths.push(safe_rel);
     }
@@ -256,12 +331,77 @@ mod tests {
         );
         assert_eq!(digest.total_bytes, 3);
 
-        let size = create_zip_from_files(&[("../nested/hello.txt".into(), input)], &zip_out, 6)
-            .unwrap();
+        let size = create_zip_from_files(
+            &[
+                ("../nested/hello.txt".into(), input.clone()),
+                ("C:\\sub\\evil:ads.txt".into(), input),
+            ],
+            &zip_out,
+            6,
+        )
+        .unwrap();
         assert!(size > 0);
         let extracted = extract_zip_to_dir(&zip_out, &extract_dir).unwrap();
-        assert_eq!(extracted, vec!["nested/hello.txt"]);
+        assert_eq!(extracted, vec!["nested/hello.txt", "sub/evilads.txt"]);
         assert_eq!(fs::read(extract_dir.join("nested/hello.txt")).unwrap(), b"abc");
+        assert_eq!(fs::read(extract_dir.join("sub/evilads.txt")).unwrap(), b"abc");
+        assert!(read_bounded_file(&extract_dir, MAX_SINGLE_FILE_BYTES).is_err());
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn round_trips_file_backed_pdf_operations() {
+        let dir = make_temp_dir("pdf-fs");
+        let img1 = dir.join("p1.png");
+        let img2 = dir.join("p2.png");
+        let png_bytes = {
+            let mut img = image::RgbaImage::new(16, 16);
+            for p in img.pixels_mut() {
+                *p = image::Rgba([44, 229, 131, 255]);
+            }
+            let mut buf = Vec::new();
+            image::DynamicImage::ImageRgba8(img)
+                .write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+                .unwrap();
+            buf
+        };
+        fs::write(&img1, &png_bytes).unwrap();
+        fs::write(&img2, &png_bytes).unwrap();
+
+        let pdf_a = dir.join("a.pdf");
+        let pdf_comp = dir.join("comp.pdf");
+        let pdf_ext = dir.join("ext.pdf");
+        let pdf_rot = dir.join("rot.pdf");
+        let pdf_crop = dir.join("crop.pdf");
+        let pdf_reorg = dir.join("reorg.pdf");
+        let pdf_merged = dir.join("merged.pdf");
+
+        images_to_pdf_files(
+            &[img1, img2],
+            &pdf_a,
+            PdfImageLayoutOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_a).unwrap(), 2);
+
+        compress_pdf_file(&pdf_a, &pdf_comp, true).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_comp).unwrap(), 2);
+
+        extract_pdf_pages_file(&pdf_comp, &pdf_ext, &[1]).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_ext).unwrap(), 1);
+
+        rotate_all_pdf_pages_file(&pdf_ext, &pdf_rot, 90).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_rot).unwrap(), 1);
+
+        crop_pdf_margins_file(&pdf_rot, &pdf_crop, 5.0).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_crop).unwrap(), 1);
+
+        reorganize_pdf_file(&pdf_comp, &pdf_reorg, &[(2, 90), (1, 0)]).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_reorg).unwrap(), 2);
+
+        merge_pdf_files(&[pdf_ext, pdf_reorg], &pdf_merged).unwrap();
+        assert_eq!(pdf_page_count_file(&pdf_merged).unwrap(), 3);
 
         let _ = fs::remove_dir_all(dir);
     }

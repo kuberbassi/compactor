@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import app.compactor.android.CompactorApplication
 import app.compactor.android.core.NativeCoreAdapter
 import app.compactor.android.data.UriStorageHelper
+import app.compactor.android.domain.BatchQueueRunner
 import app.compactor.android.domain.JobStatus
 import app.compactor.android.domain.OutputArtifact
 import app.compactor.android.domain.PdfAction
@@ -57,29 +58,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
-private fun parseOneBasedPageRange(raw: String): List<Int> {
-    val indices = mutableListOf<Int>()
-    raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { part ->
-        val dash = part.indexOf('-')
-        if (dash > 0) {
-            val start = part.substring(0, dash).trim().toIntOrNull()
-            val end = part.substring(dash + 1).trim().toIntOrNull()
-            if (start != null && end != null && start >= 1 && end >= start) {
-                for (p in start..end) indices.add(p - 1)
-            }
-        } else {
-            val page = part.toIntOrNull()
-            if (page != null && page >= 1) indices.add(page - 1)
-        }
-    }
-    return indices
-}
-
 @Composable
 fun PdfToolScreen(
     incomingFiles: List<PickedFile>,
     onConsumeIncoming: () -> Unit,
     onSaveArtifact: (OutputArtifact) -> Unit,
+    onSaveAsArtifact: (OutputArtifact) -> Unit,
     onShareArtifact: (OutputArtifact) -> Unit,
     onNotifyJob: (title: String, body: String) -> Unit,
 ) {
@@ -177,7 +161,7 @@ fun PdfToolScreen(
 
                     PdfAction.EXTRACT -> {
                         val f = filesSnapshot.first()
-                        val indices = parseOneBasedPageRange(pageRangeInput)
+                        val indices = BatchQueueRunner.parseOneBasedPageRange(pageRangeInput)
                         if (indices.isEmpty()) {
                             throw IllegalArgumentException("Enter valid 1-based pages (e.g. 1-3, 5).")
                         }
@@ -474,7 +458,12 @@ fun PdfToolScreen(
         }
 
         item {
-            QueueStatusCard(items = queue, onSave = onSaveArtifact, onShare = onShareArtifact)
+            QueueStatusCard(
+                items = queue,
+                onSave = onSaveArtifact,
+                onSaveAs = onSaveAsArtifact,
+                onShare = onShareArtifact,
+            )
         }
     }
 }

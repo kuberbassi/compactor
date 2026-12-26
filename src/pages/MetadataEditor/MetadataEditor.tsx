@@ -7,7 +7,7 @@ import HoldButton from '../../components/HoldButton';
 import { formatBytes } from '../../utils/image';
 import { getFileFormatLabel } from '../../utils/conversionCapabilities';
 import { getBrowserVideoProcessingLimitBytes } from '../../utils/mediaFiles';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 import {
   readAnyMetadata,
   writeAnyMetadata,

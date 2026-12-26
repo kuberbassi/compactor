@@ -10,7 +10,7 @@ import { formatBytes } from '../../utils/image';
 import { encodePngWithRust } from '../../utils/rustCore';
 import { getFileFormatLabel } from '../../utils/conversionCapabilities';
 import { getBrowserVideoProcessingLimitBytes, isGifFile } from '../../utils/mediaFiles';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 import { downloadResult, isEditableShortcutTarget, loadSetting, saveSetting } from '../../utils/batch';
 import { notifyExportSuccess } from '../../components/Common/ExportToastHost';
 import type { CompressionPreset } from '../../utils/batch';

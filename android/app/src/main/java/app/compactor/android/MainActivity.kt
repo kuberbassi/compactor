@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        val uris: List<Uri> = when (intent.action) {
+        val collected = LinkedHashSet<Uri>()
+        when (intent.action) {
             Intent.ACTION_SEND -> {
                 val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -66,22 +67,29 @@ class MainActivity : ComponentActivity() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-                listOfNotNull(uri)
+                if (uri != null) collected.add(uri)
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
                 }
+                collected.addAll(list)
             }
-
-            else -> emptyList()
         }
-        if (uris.isNotEmpty()) {
-            incomingFiles = uris.map { UriStorageHelper.inspectUri(this, it) }
+
+        // Many modern Android share sheets populate clipData instead of (or alongside) EXTRA_STREAM.
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { collected.add(it) }
+            }
+        }
+
+        if (collected.isNotEmpty()) {
+            incomingFiles = collected.map { UriStorageHelper.inspectUri(this, it) }
         }
     }
 }

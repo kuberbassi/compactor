@@ -61,6 +61,7 @@ fun ArchiveHashScreen(
     incomingFiles: List<PickedFile>,
     onConsumeIncoming: () -> Unit,
     onSaveArtifact: (OutputArtifact) -> Unit,
+    onSaveAsArtifact: (OutputArtifact) -> Unit,
     onShareArtifact: (OutputArtifact) -> Unit,
     onNotifyJob: (title: String, body: String) -> Unit,
 ) {
@@ -313,7 +314,12 @@ fun ArchiveHashScreen(
                     }
                 }
                 item {
-                    QueueStatusCard(items = queue, onSave = onSaveArtifact, onShare = onShareArtifact)
+                    QueueStatusCard(
+                        items = queue,
+                        onSave = onSaveArtifact,
+                        onSaveAs = onSaveAsArtifact,
+                        onShare = onShareArtifact,
+                    )
                 }
             }
 
@@ -346,6 +352,7 @@ fun ArchiveHashScreen(
                                 Text(formatBytes(art.outputBytes), style = MaterialTheme.typography.labelSmall)
                             }
                             OutlinedButton(onClick = { onSaveArtifact(art) }) { Text("Save") }
+                            OutlinedButton(onClick = { onSaveAsArtifact(art) }) { Text("Save As") }
                             OutlinedButton(onClick = { onShareArtifact(art) }) { Text("Share") }
                         }
                     }

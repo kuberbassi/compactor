@@ -8,7 +8,7 @@ import type { ProcessedCountSnapshot } from '../utils/counterStorage';
 import { isDirectToolSearchMatch, searchTools } from '../utils/toolSearch';
 import type { ToolItem } from './Dashboard/types';
 import { animateToolCardsIn, mountDashboardMotion } from '../utils/motion';
-import { isTauriDesktop } from '../utils/desktopBridge';
+import { isTauriDesktop } from '../platform/runtime';
 import AnimatedContent from '../components/AnimatedContent';
 import { HeroCompressionBench } from '../components/Common/HeroCompressionBench';
 import { ScrollRuler } from '../components/Common/ScrollRuler';

@@ -58,3 +58,20 @@ jobs:
         with:
           args: ${{ matrix.args }}
           includeDebug: false
+
+      - name: Generate SHA-256 checksums for built installers
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          files=(src-tauri/target/release/bundle/**/*.{exe,msi,deb,rpm,AppImage,dmg,tar.gz})
+          if [ ${#files[@]} -gt 0 ]; then
+            sha256sum "${files[@]}" > "desktop-${{ matrix.platform }}-sha256.txt"
+            cat "desktop-${{ matrix.platform }}-sha256.txt"
+          fi
+
+      - name: Upload checksum manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-checksums-${{ matrix.platform }}
+          path: desktop-${{ matrix.platform }}-sha256.txt
+          if-no-files-found: ignore

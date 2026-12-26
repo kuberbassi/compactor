@@ -23,9 +23,9 @@ permissions:
 
 jobs:
   android-native:
-    name: Build Rust .so libs, UniFFI bindings & debug APK
+    name: Build Rust .so libs, UniFFI bindings, test & package APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -46,6 +46,11 @@ jobs:
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
+      - name: Run Rust unit tests for core and mobile-ffi
+        run: |
+          cargo test --manifest-path core/Cargo.toml --features parallel
+          cargo test --manifest-path mobile-ffi/Cargo.toml
+
       - name: Build Android Rust native libs & UniFFI Kotlin bindings
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
@@ -59,10 +64,27 @@ jobs:
           test -f android/app/src/main/jniLibs/x86_64/libcompactor_mobile.so
           ls -lh android/app/src/main/jniLibs/*/libcompactor_mobile.so
 
-      - name: Upload native libs & bindings artifact
+      - name: Set up Gradle 8.14.3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Run Android unit tests, debug APK & unsigned release APK
+        working-directory: android
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Generate SHA-256 checksums for APK artifacts
+        run: |
+          sha256sum android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk > android-apk-sha256.txt
+          cat android-apk-sha256.txt
+
+      - name: Upload native libs, bindings, APKs & checksums
         uses: actions/upload-artifact@v4
         with:
-          name: android-rust-bindings
+          name: android-build-artifacts
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/java/uniffi
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android-apk-sha256.txt

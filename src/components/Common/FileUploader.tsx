@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useRef, useState } from 'react';
 import { FileUp, AlertCircle, ClipboardPaste, HardDrive } from 'lucide-react';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 import AnimatedContent from '../AnimatedContent';
 import { WarmTooltip, WarmTooltipGroup } from '../WarmTooltip';
 

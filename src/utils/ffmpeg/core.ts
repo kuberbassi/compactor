@@ -7,6 +7,7 @@ import {
   registerManagedResource,
   touchManagedResource,
 } from '../resourceManager';
+import { isMultithreadedWasmSupported } from '../../platform/runtime';
 
 const FFMPEG_RESOURCE_ID = 'ffmpeg-wasm';
 const FFMPEG_IDLE_TIMEOUT_MS = 45_000;
@@ -76,10 +77,7 @@ export const getFFmpeg = async (
     }
   });
 
-  const canUseMtCore =
-    typeof self !== 'undefined' &&
-    Boolean((self as { crossOriginIsolated?: boolean }).crossOriginIsolated) &&
-    typeof SharedArrayBuffer !== 'undefined';
+  const canUseMtCore = isMultithreadedWasmSupported();
 
   let loadedMt = false;
   if (canUseMtCore) {

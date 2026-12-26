@@ -1,6 +1,7 @@
 mod binaries;
 mod core_commands;
 mod ffmpeg;
+mod ffmpeg_security;
 mod office;
 mod session;
 

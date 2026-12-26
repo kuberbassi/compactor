@@ -13,21 +13,22 @@ import uniffi.compactor_mobile.MobileZipFileEntry
 import uniffi.compactor_mobile.compressPdfFile
 import uniffi.compactor_mobile.coreVersion
 import uniffi.compactor_mobile.createZipFromFiles
-import uniffi.compactor_mobile.cropPdfMargins
-import uniffi.compactor_mobile.extractPdfPages
+import uniffi.compactor_mobile.cropPdfMarginsFile
+import uniffi.compactor_mobile.extractPdfPagesFile
 import uniffi.compactor_mobile.extractZipToDir
 import uniffi.compactor_mobile.hashFile
 import uniffi.compactor_mobile.imagesToPdfPaths
 import uniffi.compactor_mobile.mergePdfPaths
-import uniffi.compactor_mobile.pdfPageCount
+import uniffi.compactor_mobile.pdfPageCountFile
 import uniffi.compactor_mobile.processImageFile
-import uniffi.compactor_mobile.reorganizePdf
-import uniffi.compactor_mobile.rotateAllPdfPages
+import uniffi.compactor_mobile.reorganizePdfFile
+import uniffi.compactor_mobile.rotateAllPdfPagesFile
 import java.io.File
 
 /**
  * Thin Kotlin coroutine adapter over the UniFFI-generated `uniffi.compactor_mobile` bindings.
- * All image, PDF, archive, and hashing algorithms execute exclusively inside `compactor-core`.
+ * All image, PDF, archive, and hashing algorithms execute exclusively inside `compactor-core`
+ * using file-backed APIs to avoid double-buffering whole files across the JVM heap.
  */
 object NativeCoreAdapter {
     fun engineVersion(): String = runCatching { coreVersion() }.getOrDefault("unavailable")
@@ -76,7 +77,7 @@ object NativeCoreAdapter {
     }
 
     suspend fun countPdfPages(inputFile: File): Int = withContext(Dispatchers.IO) {
-        pdfPageCount(inputFile.readBytes()).toInt()
+        pdfPageCountFile(inputFile.absolutePath).toInt()
     }
 
     suspend fun extractPages(
@@ -84,12 +85,11 @@ object NativeCoreAdapter {
         outputFile: File,
         zeroBasedIndices: List<Int>,
     ): Long = withContext(Dispatchers.IO) {
-        val result = extractPdfPages(
-            inputFile.readBytes(),
+        extractPdfPagesFile(
+            inputFile.absolutePath,
+            outputFile.absolutePath,
             zeroBasedIndices.map { it.toUInt() },
-        )
-        outputFile.writeBytes(result)
-        result.size.toLong()
+        ).toLong()
     }
 
     suspend fun rotatePdf(
@@ -97,9 +97,7 @@ object NativeCoreAdapter {
         outputFile: File,
         degrees: Int,
     ): Long = withContext(Dispatchers.IO) {
-        val result = rotateAllPdfPages(inputFile.readBytes(), degrees)
-        outputFile.writeBytes(result)
-        result.size.toLong()
+        rotateAllPdfPagesFile(inputFile.absolutePath, outputFile.absolutePath, degrees).toLong()
     }
 
     suspend fun cropPdf(
@@ -107,9 +105,7 @@ object NativeCoreAdapter {
         outputFile: File,
         marginPct: Float,
     ): Long = withContext(Dispatchers.IO) {
-        val result = cropPdfMargins(inputFile.readBytes(), marginPct)
-        outputFile.writeBytes(result)
-        result.size.toLong()
+        cropPdfMarginsFile(inputFile.absolutePath, outputFile.absolutePath, marginPct).toLong()
     }
 
     suspend fun reorganizePdfFile(
@@ -117,14 +113,13 @@ object NativeCoreAdapter {
         outputFile: File,
         commands: List<Pair<Int, Int>>,
     ): Long = withContext(Dispatchers.IO) {
-        val result = reorganizePdf(
-            inputFile.readBytes(),
+        reorganizePdfFile(
+            inputFile.absolutePath,
+            outputFile.absolutePath,
             commands.map { (pageNum, rotDeg) ->
                 MobilePageCommand(pageNumber = pageNum.toUInt(), rotationDegrees = rotDeg)
             },
-        )
-        outputFile.writeBytes(result)
-        result.size.toLong()
+        ).toLong()
     }
 
     suspend fun compileImagesToPdf(

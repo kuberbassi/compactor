@@ -5,7 +5,7 @@ import { ToolModeSwitcher } from '../../components/Common/ToolModeSwitcher';
 import { ResultDownloadButton } from '../../components/Common/ResultDownloadButton';
 import HoldButton from '../../components/HoldButton';
 import { formatBytes } from '../../utils/image';
-import { isTauriDesktop } from '../../utils/desktopBridge';
+import { isTauriDesktop } from '../../platform/runtime';
 import {
   getCommonSupportedTargets,
   getFileExtension,
