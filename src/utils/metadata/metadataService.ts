@@ -1,6 +1,10 @@
 import { fetchFile } from '@ffmpeg/util';
-import { getFFmpeg } from '../ffmpeg/core';
-import { getDesktopCapabilities, runFfmpegWithDesktop } from '../desktopBridge';
+import { beginFFmpegJob, endFFmpegJob, getFFmpeg, terminateFFmpeg } from '../ffmpeg/core';
+import {
+  getDesktopCapabilities,
+  probeMediaMetadataWithDesktop,
+  runFfmpegWithDesktop,
+} from '../desktopBridge';
 import { getBrowserVideoProcessingLimitBytes } from '../mediaFiles';
 import { extractBoundedMediaProbeBytes } from './largeFileProbe';
 import type {
@@ -13,7 +17,7 @@ import {
   getMetadataFormatCategory,
   getFormatKey,
 } from './types';
-import { parseAllFFmpegTags, buildMediaTagEntries } from './parser';
+import { parseAllFFmpegTags, buildMediaTagEntries, type RawParsedTag } from './parser';
 import {
   readImageMetadata,
   writeJpegMetadata,
@@ -35,6 +39,69 @@ const safeDelete = async (ffmpeg: any, name: string) => {
   await ffmpeg.deleteFile(name).catch(() => undefined);
 };
 
+const METADATA_PROBE_TIMEOUT_MS = 15_000;
+
+export function parseFfprobeJsonToRawTags(jsonText: string): RawParsedTag[] {
+  const parsed = JSON.parse(jsonText) as {
+    format?: {
+      duration?: string;
+      bit_rate?: string;
+      format_name?: string;
+      tags?: Record<string, unknown>;
+    };
+    streams?: Array<{
+      index?: number;
+      codec_type?: string;
+      codec_name?: string;
+      tags?: Record<string, unknown>;
+    }>;
+  };
+  const tags: RawParsedTag[] = [];
+  if (parsed.format?.tags) {
+    for (const [key, val] of Object.entries(parsed.format.tags)) {
+      if (val !== undefined && val !== null) {
+        tags.push({ key, value: String(val), isStreamLevel: false });
+      }
+    }
+  }
+  if (parsed.format?.duration) {
+    const secs = Number(parsed.format.duration);
+    if (Number.isFinite(secs) && secs >= 0) {
+      tags.push({ key: 'duration', value: `${secs.toFixed(2)}s`, isStreamLevel: false });
+    }
+  }
+  if (parsed.format?.bit_rate) {
+    const kbps = Math.round(Number(parsed.format.bit_rate) / 1000);
+    if (Number.isFinite(kbps) && kbps > 0) {
+      tags.push({ key: 'bitrate', value: `${kbps} kbps`, isStreamLevel: false });
+    }
+  }
+  for (const stream of parsed.streams ?? []) {
+    const streamIndex = typeof stream.index === 'number' ? stream.index : undefined;
+    const streamType = stream.codec_type?.toLowerCase();
+    if (stream.tags) {
+      for (const [key, val] of Object.entries(stream.tags)) {
+        if (val !== undefined && val !== null) {
+          tags.push({
+            key,
+            value: String(val),
+            streamIndex,
+            streamType,
+            isStreamLevel: true,
+          });
+        }
+      }
+    }
+  }
+  return tags;
+}
+
+const throwIfAborted = (signal?: AbortSignal) => {
+  if (signal?.aborted) {
+    throw new DOMException('Metadata probe cancelled.', 'AbortError');
+  }
+};
+
 /**
  * Universal client-side metadata reader for Audio, Video, and Image files.
  */
@@ -42,11 +109,13 @@ export const readAnyMetadata = async (
   file: File,
   onLog: (msg: string) => void = () => {},
   onProgress: (percent: number) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<MetadataReadResult> => {
   const category = getMetadataFormatCategory(file);
   const capabilities = getCapabilitiesForFile(file.name);
   const containerFormat = getFormatKey(file.name);
 
+  throwIfAborted(signal);
   onProgress(12);
 
   // If it's an image file handled by exifr
@@ -54,6 +123,7 @@ export const readAnyMetadata = async (
     onLog('Reading image metadata client-side via exifr...');
     onProgress(42);
     const { entries, friendlyValues } = await readImageMetadata(file);
+    throwIfAborted(signal);
     onProgress(100);
     return {
       formatCategory: 'image',
@@ -67,92 +137,163 @@ export const readAnyMetadata = async (
     };
   }
 
-  // Audio / Video media probed via FFmpeg (using bounded header slicing for multi-GB files)
+  // Audio / Video media probed via native Desktop ffprobe first, then lightweight single-threaded WASM FFmpeg.
   if (capabilities.readEngine === 'ffmpeg') {
-    onLog(file.size > 64 * 1024 * 1024 ? 'Probing large media headers without loading payload...' : 'Initializing media container probe...');
-    onProgress(20);
-    const { bytes: probeBytes, isBoundedSlice } = await extractBoundedMediaProbeBytes(file, containerFormat);
-    onProgress(40);
-    const ffmpeg = await getFFmpeg(onLog);
-    onProgress(60);
     const inputExt = containerFormat || 'mp3';
-    const inputName = createJobName('meta_probe_in', inputExt);
-    const coverName = createJobName('meta_cover_extract', 'jpg');
+    const desktopCaps = await getDesktopCapabilities();
+    throwIfAborted(signal);
 
-    let accumulatedLogs = '';
-    const logListener = ({ message }: { message: string }) => {
-      accumulatedLogs += message + '\n';
-    };
-
-    ffmpeg.on('log', logListener);
-
-    try {
-      await ffmpeg.writeFile(inputName, probeBytes);
-
-      try {
-        await ffmpeg.exec(['-i', inputName]);
-      } catch {
-        // -i exit code is non-zero when no output is specified; this is normal
-      }
-
-      const rawTags = parseAllFFmpegTags(accumulatedLogs);
-      onProgress(80);
-      const { entries, friendlyValues } = buildMediaTagEntries(
-        rawTags,
-        containerFormat,
-        capabilities.canWrite
-      );
-
-      let coverUrl: string | null = null;
-      let coverBlob: Blob | null = null;
-
-      // Extract cover art if audio format with potential artwork
-      if (capabilities.canEditCoverArt && !isBoundedSlice) {
+    if (desktopCaps.isDesktop && desktopCaps.hasFfprobe) {
+      onLog('Probing media headers natively via ffprobe...');
+      onProgress(25);
+      const ffprobeJson = await probeMediaMetadataWithDesktop(file, inputExt, {
+        signal,
+        onProgress,
+      });
+      throwIfAborted(signal);
+      if (ffprobeJson) {
+        onProgress(80);
         try {
-          onLog('Inspecting file for embedded album artwork...');
-          onProgress(90);
-          const exitCode = await ffmpeg.exec([
-            '-i',
-            inputName,
-            '-an',
-            '-vcodec',
-            'mjpeg',
-            '-frames:v',
-            '1',
-            '-f',
-            'image2',
-            '-y',
-            coverName,
-          ]);
-          if (exitCode === 0) {
-            const data = await ffmpeg.readFile(coverName);
-            if (data instanceof Uint8Array && data.byteLength > 0) {
-              coverBlob = new Blob([data as BlobPart], { type: 'image/jpeg' });
-              coverUrl = URL.createObjectURL(coverBlob);
-              onLog('Cover art detected and loaded.');
-            }
-          }
-        } catch {
-          // No attached picture
+          const rawTags = parseFfprobeJsonToRawTags(ffprobeJson);
+          const { entries, friendlyValues } = buildMediaTagEntries(
+            rawTags,
+            containerFormat,
+            capabilities.canWrite,
+          );
+          onProgress(100);
+          return {
+            formatCategory: category,
+            containerFormat,
+            entries,
+            friendlyValues,
+            coverUrl: null,
+            coverBlob: null,
+            capabilities,
+            hasMetadata: entries.length > 0,
+            rawLog: ffprobeJson,
+          };
+        } catch (parseErr) {
+          onLog(
+            `Native ffprobe JSON could not be parsed, falling back to WASM probe (${parseErr instanceof Error ? parseErr.message : String(parseErr)})...`,
+          );
         }
       }
+    }
 
-      onProgress(100);
-      return {
-        formatCategory: category,
-        containerFormat,
-        entries,
-        friendlyValues,
-        coverUrl,
-        coverBlob,
-        capabilities,
-        hasMetadata: entries.length > 0,
-        rawLog: accumulatedLogs,
+    onLog(
+      file.size > 64 * 1024 * 1024
+        ? 'Probing large media headers without loading payload...'
+        : 'Initializing media container probe...',
+    );
+    onProgress(20);
+    const { bytes: probeBytes, isBoundedSlice } = await extractBoundedMediaProbeBytes(file, containerFormat);
+    throwIfAborted(signal);
+    onProgress(40);
+
+    beginFFmpegJob();
+    const onAbortTerminate = () => {
+      void terminateFFmpeg();
+    };
+    if (signal) {
+      if (signal.aborted) {
+        endFFmpegJob();
+        throw new DOMException('Metadata probe cancelled.', 'AbortError');
+      }
+      signal.addEventListener('abort', onAbortTerminate, { once: true });
+    }
+    try {
+      // Use lightweight single-threaded core for header inspection to avoid spawning 32 pthread workers.
+      const ffmpeg = await getFFmpeg(onLog, undefined, { preferSingleThreaded: true });
+      throwIfAborted(signal);
+      onProgress(60);
+      const inputName = createJobName('meta_probe_in', inputExt);
+      const coverName = createJobName('meta_cover_extract', 'jpg');
+
+      let accumulatedLogs = '';
+      const logListener = ({ message }: { message: string }) => {
+        accumulatedLogs += message + '\n';
       };
+
+      ffmpeg.on('log', logListener);
+
+      try {
+        await ffmpeg.writeFile(inputName, probeBytes);
+        throwIfAborted(signal);
+
+        try {
+          await ffmpeg.exec(['-i', inputName], METADATA_PROBE_TIMEOUT_MS);
+        } catch {
+          // -i exit code is non-zero when no output is specified; this is normal
+        }
+        throwIfAborted(signal);
+
+        const rawTags = parseAllFFmpegTags(accumulatedLogs);
+        onProgress(80);
+        const { entries, friendlyValues } = buildMediaTagEntries(
+          rawTags,
+          containerFormat,
+          capabilities.canWrite,
+        );
+
+        let coverUrl: string | null = null;
+        let coverBlob: Blob | null = null;
+
+        // Optional secondary probe: cover art extraction must never block or fail primary metadata.
+        if (capabilities.canEditCoverArt && !isBoundedSlice && !signal?.aborted) {
+          try {
+            onLog('Inspecting file for embedded album artwork...');
+            onProgress(90);
+            const exitCode = await ffmpeg.exec(
+              [
+                '-i',
+                inputName,
+                '-an',
+                '-vcodec',
+                'mjpeg',
+                '-frames:v',
+                '1',
+                '-f',
+                'image2',
+                '-y',
+                coverName,
+              ],
+              METADATA_PROBE_TIMEOUT_MS,
+            );
+            if (exitCode === 0 && !signal?.aborted) {
+              const data = await ffmpeg.readFile(coverName);
+              if (data instanceof Uint8Array && data.byteLength > 0) {
+                coverBlob = new Blob([data as BlobPart], { type: 'image/jpeg' });
+                coverUrl = URL.createObjectURL(coverBlob);
+                onLog('Cover art detected and loaded.');
+              }
+            }
+          } catch {
+            // No attached picture or optional artwork probe timed out
+          }
+        }
+
+        onProgress(100);
+        return {
+          formatCategory: category,
+          containerFormat,
+          entries,
+          friendlyValues,
+          coverUrl,
+          coverBlob,
+          capabilities,
+          hasMetadata: entries.length > 0,
+          rawLog: accumulatedLogs,
+        };
+      } finally {
+        ffmpeg.off('log', logListener);
+        await safeDelete(ffmpeg, inputName);
+        await safeDelete(ffmpeg, coverName);
+      }
     } finally {
-      ffmpeg.off('log', logListener);
-      await safeDelete(ffmpeg, inputName);
-      await safeDelete(ffmpeg, coverName);
+      if (signal) {
+        signal.removeEventListener('abort', onAbortTerminate);
+      }
+      endFFmpegJob();
     }
   }
 

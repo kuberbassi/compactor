@@ -90,6 +90,7 @@ export default defineConfig({
     exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util', '@ffmpeg/core', '@ffmpeg/core-mt'],
   },
   build: {
+    assetsInlineLimit: (filePath) => (filePath.includes('ffmpeg-core') ? false : undefined),
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {

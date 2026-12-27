@@ -112,6 +112,8 @@ export function MetadataEditor({
   const coverInputRef = useRef<HTMLInputElement>(null);
   const coverCropImgRef = useRef<HTMLImageElement>(null);
   const activeReadJobIdRef = useRef(0);
+  const readAbortRef = useRef<AbortController | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
   const isRestoringHistoryRef = useRef(false);
   const hadSessionRef = useRef(false);
 
@@ -192,11 +194,15 @@ export function MetadataEditor({
     if (newCoverPreview) URL.revokeObjectURL(newCoverPreview);
     if (result?.url) URL.revokeObjectURL(result.url);
 
+    readAbortRef.current?.abort();
+    const controller = new AbortController();
+    readAbortRef.current = controller;
     const jobId = ++activeReadJobIdRef.current;
 
     setFile(selectedFile);
     setResult(null);
     setErrorMessage(null);
+    setReadFailed(false);
     setNewCoverFile(null);
     setNewCoverPreview(null);
     setCoverUrl(null);
@@ -224,6 +230,7 @@ export function MetadataEditor({
             setReadProgress(pct);
           }
         },
+        controller.signal,
       );
 
       if (activeReadJobIdRef.current !== jobId) return;
@@ -259,10 +266,13 @@ export function MetadataEditor({
       }
     } catch (e: unknown) {
       if (activeReadJobIdRef.current !== jobId) return;
+      if (e instanceof DOMException && e.name === 'AbortError') return;
       console.error(e);
+      setReadFailed(true);
       setErrorMessage(`Failed to read file metadata: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       if (activeReadJobIdRef.current === jobId) {
+        if (readAbortRef.current === controller) readAbortRef.current = null;
         setReading(false);
       }
     }
@@ -542,9 +552,12 @@ export function MetadataEditor({
     if (pendingCoverCrop?.url) URL.revokeObjectURL(pendingCoverCrop.url);
     if (result?.url) URL.revokeObjectURL(result.url);
 
+    readAbortRef.current?.abort();
+    readAbortRef.current = null;
     activeReadJobIdRef.current += 1;
     setFile(null);
     setReading(false);
+    setReadFailed(false);
     setProcessing(false);
     setResult(null);
     setEntries([]);
@@ -661,7 +674,7 @@ export function MetadataEditor({
             }
             toolTitle="Metadata Inspector"
             toolDescription="Inspect camera EXIF, audio ID3, and container headers on any file size, edit tags safely, or strip identifying data."
-            toolEngine={isTauriDesktop() ? 'Native Stream + EXIF' : 'Bounded Header Probe + EXIF'}
+            toolEngine={isTauriDesktop() ? 'Native ffprobe / WASM + EXIF' : 'Header Probe + EXIF'}
             onFilesSelected={handleFileSelected}
             label="Upload media or image file to inspect & edit metadata"
             subLabel="Drag & drop MP3, M4A, FLAC, WAV, OGG, OPUS, MP4, MOV, MKV, JPG, PNG, WEBP"
@@ -789,8 +802,11 @@ export function MetadataEditor({
                 {errorMessage && (
                   <ErrorBanner
                     message={errorMessage}
-                    onDismiss={() => setErrorMessage(null)}
-                    onRetry={saveMetadata}
+                    onDismiss={() => {
+                      setErrorMessage(null);
+                      setReadFailed(false);
+                    }}
+                    onRetry={readFailed && file ? () => void handleFileSelected([file]) : saveMetadata}
                   />
                 )}
 
@@ -812,22 +828,46 @@ export function MetadataEditor({
                           Scanning container atoms & metadata dictionary
                         </h3>
                       </div>
-                      <CallChip
-                        icon="terminal"
-                        name="probe"
-                        argument={statusText || 'Reading file headers...'}
-                        status="running"
-                        progress={readProgress}
-                        size={28}
-                        radius={0}
-                        surfaceColor="#151615"
-                        color="#ececed"
-                        progressColor="#2ce583"
-                        className="font-mono text-xs border border-[#2ce583]/35"
-                        style={{ width: 320, minWidth: 290, maxWidth: '100%' }}
-                      />
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <CallChip
+                          icon="terminal"
+                          name="probe"
+                          argument={statusText || 'Reading file headers...'}
+                          status="running"
+                          progress={readProgress}
+                          size={28}
+                          radius={0}
+                          surfaceColor="#151615"
+                          color="#ececed"
+                          progressColor="#2ce583"
+                          className="font-mono text-xs border border-[#2ce583]/35"
+                          style={{ width: 320, minWidth: 260, maxWidth: '100%' }}
+                        />
+                        <ToolbarButton
+                          tooltip="Cancel header inspection"
+                          aria-label="Cancel metadata probe"
+                          onClick={() => {
+                            readAbortRef.current?.abort();
+                            readAbortRef.current = null;
+                            activeReadJobIdRef.current += 1;
+                            setReading(false);
+                            setReadFailed(true);
+                            setStatusText('Probe cancelled');
+                            setErrorMessage('Metadata inspection was cancelled. Retry when ready.');
+                          }}
+                        >
+                          Cancel
+                        </ToolbarButton>
+                      </div>
                     </div>
-                    <div className="h-1 w-full bg-[#141514] border border-[var(--hw-border)] overflow-hidden" aria-hidden="true">
+                    <div
+                      className="h-1 w-full bg-[#141514] border border-[var(--hw-border)] overflow-hidden"
+                      role="progressbar"
+                      aria-label="Header inspection progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(readProgress)}
+                    >
                       <div
                         className="h-full bg-[#2ce583] transition-[width] duration-150 ease-out"
                         style={{ width: `${Math.max(4, Math.round(readProgress))}%` }}

@@ -571,6 +571,134 @@ pub async fn native_probe_media_duration(
 }
 
 #[tauri::command]
+pub async fn native_probe_media_metadata(
+    session_id: String,
+    input_ext: String,
+    source_key: Option<String>,
+) -> Result<String, String> {
+    if is_session_cancelled(&session_id) {
+        return Err("Metadata probe was cancelled.".to_string());
+    }
+    let clean_in = sanitize_ext(&input_ext)?;
+    let dir = session_dir_from_id(&session_id)?;
+    let input_path = source_key
+        .as_deref()
+        .and_then(resolve_dropped_source_path)
+        .unwrap_or_else(|| dir.join(format!("input.{clean_in}")));
+
+    let _permit = ffmpeg_semaphore()
+        .acquire()
+        .await
+        .map_err(|e| format!("FFmpeg execution semaphore closed: {e}"))?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::time::{Duration, Instant};
+
+        const MAX_PROBE_PIPE_BYTES: u64 = 8 * 1024 * 1024;
+        const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+
+        if is_session_cancelled(&session_id) {
+            return Err("Metadata probe was cancelled.".to_string());
+        }
+
+        let ffprobe = find_ffprobe()
+            .ok_or_else(|| "Native ffprobe was not found on this machine.".to_string())?;
+        let mut cmd = Command::new(&ffprobe);
+        configure_quiet_command(&mut cmd);
+        let mut child = cmd
+            .args([
+                "-v",
+                "error",
+                "-print_format",
+                "json",
+                "-show_format",
+                "-show_streams",
+            ])
+            .arg(&input_path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to launch ffprobe: {e}"))?;
+
+        register_active_pid(&session_id, child.id());
+        let _pid_guard = ActiveProcessGuard {
+            session_id: session_id.clone(),
+        };
+
+        let stdout_handle = child.stdout.take().map(|out| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = out.take(MAX_PROBE_PIPE_BYTES).read_to_end(&mut buf);
+                buf
+            })
+        });
+        let stderr_handle = child.stderr.take().map(|err| {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let _ = err.take(MAX_PROBE_PIPE_BYTES).read_to_end(&mut buf);
+                buf
+            })
+        });
+
+        let deadline = Instant::now() + PROBE_TIMEOUT;
+        let mut timed_out = false;
+        let status = loop {
+            if is_session_cancelled(&session_id) {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            match child.try_wait() {
+                Ok(Some(exit_status)) => break Some(Ok(exit_status)),
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        timed_out = true;
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => break Some(Err(e)),
+            }
+        };
+
+        let stdout_bytes = stdout_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+        let stderr_bytes = stderr_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+
+        let was_cancelled = is_session_cancelled(&session_id);
+        drop(_pid_guard);
+        clear_session_state(&session_id);
+
+        if was_cancelled {
+            return Err("Metadata probe was cancelled.".to_string());
+        }
+        if timed_out {
+            return Err("Native ffprobe metadata inspection timed out after 15s.".to_string());
+        }
+
+        let status = status
+            .ok_or_else(|| "Metadata probe terminated unexpectedly.".to_string())?
+            .map_err(|e| format!("Failed waiting for ffprobe: {e}"))?;
+        if !status.success() {
+            let stderr = String::from_utf8_lossy(&stderr_bytes);
+            return Err(format!(
+                "Could not read media metadata with ffprobe: {}",
+                stderr.trim()
+            ));
+        }
+
+        Ok(String::from_utf8_lossy(&stdout_bytes).into_owned())
+    })
+    .await
+    .map_err(|e| format!("Worker thread failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn native_read_temp_chunk(
     session_id: String,
     output_ext: String,

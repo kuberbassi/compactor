@@ -123,6 +123,7 @@ pub fn run() {
             ffmpeg::native_run_ffmpeg_session,
             ffmpeg::native_lossless_multi_cut_session,
             ffmpeg::native_probe_media_duration,
+            ffmpeg::native_probe_media_metadata,
             ffmpeg::native_read_temp_chunk,
             ffmpeg::native_open_source_with_dialog,
             ffmpeg::native_save_session_output_with_dialog,

@@ -910,6 +910,73 @@ export async function runFfmpegWithDesktop(
   return res?.blob ?? null;
 }
 
+export async function probeMediaMetadataWithDesktop(
+  file: Blob,
+  inputExt: string,
+  options?: { signal?: AbortSignal; onProgress?: (percent: number) => void },
+): Promise<string | null> {
+  const caps = await getDesktopCapabilities();
+  if (!caps.isDesktop || !caps.hasFfprobe) return null;
+
+  let sessionId: string | null = null;
+  let onAbort: (() => void) | null = null;
+  try {
+    if (options?.signal?.aborted) {
+      throw new DOMException('Metadata probe cancelled.', 'AbortError');
+    }
+    sessionId = await invokeTauri<string>('native_create_temp_session', { inputExt });
+    if (options?.signal) {
+      const sid = sessionId;
+      onAbort = () => {
+        void invokeTauri('native_cancel_session', { sessionId: sid }).catch(() => undefined);
+      };
+      options.signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    const sourceKey = await resolveDroppedSourceKeyForBlob(file);
+    // Avoid copying multi-hundred-MB / multi-GB files across IPC just to probe container headers;
+    // returning null lets readAnyMetadata fall back to extractBoundedMediaProbeBytes.
+    if (!sourceKey && file.size > 64 * 1024 * 1024) {
+      return null;
+    }
+    if (!sourceKey) {
+      let preferRaw = true;
+      for (let offset = 0; offset < file.size; offset += FF_CHUNK_BYTES) {
+        if (options?.signal?.aborted) {
+          throw new DOMException('Metadata probe cancelled.', 'AbortError');
+        }
+        const slice = file.slice(offset, Math.min(file.size, offset + FF_CHUNK_BYTES));
+        const chunkBytes = new Uint8Array(await slice.arrayBuffer());
+        preferRaw = await appendTempChunkStreamed(sessionId, inputExt, chunkBytes, preferRaw);
+        if (options?.onProgress && file.size > 0) {
+          options.onProgress(20 + Math.round(((offset + chunkBytes.byteLength) / file.size) * 35));
+        }
+      }
+    } else {
+      options?.onProgress?.(50);
+    }
+
+    return await invokeTauri<string>('native_probe_media_metadata', {
+      sessionId,
+      inputExt,
+      sourceKey,
+    });
+  } catch (err) {
+    if (options?.signal?.aborted) {
+      throw new DOMException('Metadata probe cancelled.', 'AbortError');
+    }
+    console.warn('Native ffprobe metadata probe failed, falling back to WASM:', err);
+    return null;
+  } finally {
+    if (onAbort && options?.signal) {
+      options.signal.removeEventListener('abort', onAbort);
+    }
+    if (sessionId) {
+      await invokeTauri('native_cleanup_temp_session', { sessionId }).catch(() => undefined);
+    }
+  }
+}
+
 export async function runFfmpegLosslessMultiCutDirectOrBlobWithDesktop(
   file: Blob,
   inputExt: string,
