@@ -28,6 +28,7 @@ import { downloadResult } from '../../utils/batch';
 import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { formatBytes } from '../../utils/image';
+import { isTauriDesktop } from '../../platform/runtime';
 import HoldButton from '../../components/HoldButton';
 import GlideSelect from '../../components/GlideSelect';
 import SlideCommit from '../../components/SlideCommit';
@@ -490,9 +491,9 @@ export function ArchiveHashTool({
                 modeSwitcher={utilityModeSwitcher}
                 toolTitle="Extract ZIP Archive"
                 toolDescription="Inspect folder hierarchies, filter entries, and extract files from ZIP archives safely in memory."
-                toolEngine="JSZip Memory Reader"
+                toolEngine={isTauriDesktop() ? 'Native Rust Core' : 'Rust WASM / fflate'}
                 label="Drop a ZIP archive to inspect and extract"
-                subLabel="Files are unpacked directly in memory with zero uploads"
+                subLabel="Unpacked locally — up to 512 MB per entry (1.5 GB total)"
               />
             )}
 
@@ -505,7 +506,7 @@ export function ArchiveHashTool({
                 modeSwitcher={utilityModeSwitcher}
                 toolTitle="Create ZIP Archive"
                 toolDescription="Bundle multiple local files with custom archive filenames and balanced to maximum compression."
-                toolEngine="JSZip Deflate Archiver"
+                toolEngine={isTauriDesktop() ? 'Native Rust Core' : 'Rust WASM / fflate'}
                 label="Drop files to bundle into a ZIP archive"
                 subLabel="Select multiple files of any type — compressed locally"
               />
@@ -519,9 +520,10 @@ export function ArchiveHashTool({
                 modeSwitcher={utilityModeSwitcher}
                 toolTitle="Verify File Checksum"
                 toolDescription="Compute SHA-256, SHA-1, and SHA-512 cryptographic digests locally and verify installer hashes."
-                toolEngine="Web Crypto SHA Engine"
+                toolEngine={isTauriDesktop() ? 'Native Rust Streaming SHA' : 'Rust WASM / Web Crypto'}
                 label="Drop any file to compute SHA-256, SHA-1 & SHA-512"
-                subLabel="Verify downloads and installers locally using Web Crypto"
+                subLabel="Streamed locally in 4 MB chunks via Rust WASM (constant RAM)"
+                maxSizeMB={10240}
               />
             )}
           </div>
@@ -631,27 +633,6 @@ export function ArchiveHashTool({
                       className="font-mono text-xs min-w-[13rem]"
                     />
                   </ToolbarGroup>
-                  {createFiles.length > 0 && (
-                    <ToolbarGroup alignEnd>
-                      <HoldButton
-                        size="sm"
-                        radius={0}
-                        holdTime={450}
-                        resetAfter={250}
-                        backgroundColor="#151615"
-                        fillColor="#ff4d4d"
-                        textColor="#a1a1aa"
-                        fillTextColor="#ffffff"
-                        icon={<Trash2 className="w-3 h-3" />}
-                        doneIcon={<Trash2 className="w-3 h-3" />}
-                        doneLabel="Cleared"
-                        onHold={resetActiveTabSession}
-                        className="!h-8 !px-2.5 text-[11px] font-mono font-semibold border border-[var(--hw-border)]"
-                      >
-                        Hold to Clear
-                      </HoldButton>
-                    </ToolbarGroup>
-                  )}
                 </>
               )}
 
@@ -732,7 +713,7 @@ export function ArchiveHashTool({
                     <div className="audio-ledger-grid grid grid-cols-1 sm:grid-cols-3 gap-px bg-[var(--hw-border)] border border-[var(--hw-border)]">
                       <div className="bg-[#181918] px-3.5 py-2.5">
                         <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Reader Engine</span>
-                        <strong className="font-mono text-sm text-zinc-100">JSZip / Rust WASM</strong>
+                        <strong className="font-mono text-sm text-zinc-100">{isTauriDesktop() ? 'Native Rust Core' : 'Rust WASM / fflate'}</strong>
                       </div>
                       <div className="bg-[#181918] px-3.5 py-2.5">
                         <span className="block font-mono text-[10px] tracking-wider text-zinc-500 uppercase">Path Protection</span>
@@ -999,7 +980,7 @@ export function ArchiveHashTool({
                         </div>
                       </header>
 
-                      <div className="divide-y divide-[var(--hw-border)] max-h-[300px] overflow-y-auto">
+                      <div className="divide-y divide-[var(--hw-border)] max-h-[min(60vh,540px)] overflow-y-auto">
                         {createFiles.map((item, idx) => {
                           const ext = (item.name.split('.').pop() || 'FILE').slice(0, 5).toUpperCase();
                           const isDraggingThis = dragIndex === idx;
@@ -1174,31 +1155,32 @@ export function ArchiveHashTool({
                       onFilesSelected={handleHashFileSelect}
                       accept="*/*"
                       compact
+                      maxSizeMB={10240}
                       label="Drop any file to compute SHA-256, SHA-1 & SHA-512"
                       subLabel="Digests are hashed directly inside your device memory"
                     />
 
                     <section className="border border-[var(--hw-border)] bg-[#181918] p-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="expected-checksum-input" className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-                          Optional · Pre-load expected checksum
-                        </label>
+                      <label htmlFor="expected-checksum-input" className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                        Optional · Pre-load expected checksum
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="expected-checksum-input"
+                          value={expectedHash}
+                          onChange={(e) => setExpectedHash(e.target.value)}
+                          placeholder="Paste official SHA-256, SHA-1, or SHA-512 before or after dropping file..."
+                          className="h-8 flex-1 min-w-0 px-3 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500 focus-visible:border-white/50"
+                        />
                         <button
                           type="button"
                           onClick={handlePasteExpectedHash}
-                          className="h-6 px-2 border border-[var(--hw-border)] bg-[#151615] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-300 font-mono text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          className="h-8 px-2.5 border border-[var(--hw-border)] bg-[#151615] hover:border-[var(--hw-border-strong)] hover:text-white text-zinc-300 font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
                         >
-                          <ClipboardPaste className="h-3 w-3" aria-hidden="true" />
+                          <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Paste</span>
                         </button>
                       </div>
-                      <Input
-                        id="expected-checksum-input"
-                        value={expectedHash}
-                        onChange={(e) => setExpectedHash(e.target.value)}
-                        placeholder="Paste official SHA-256, SHA-1, or SHA-512 before or after dropping file..."
-                        className="h-8 px-3 bg-[#151615] border-[var(--hw-border)] text-xs font-mono rounded-none text-white placeholder:text-zinc-500 focus-visible:border-white/50"
-                      />
                     </section>
                   </>
                 ) : computingHash ? (

@@ -156,7 +156,8 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      setPosterZoom(value => Math.max(10, Math.min(1600, value + (event.deltaY < 0 ? 10 : -10))));
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setPosterZoom(value => Math.max(10, Math.min(4800, Math.round(value * factor))));
     };
     viewport.addEventListener('wheel', handleWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', handleWheel);
@@ -501,7 +502,7 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
                 onPageSizeChange={handlePageSizeChange}
                 onOrientationChange={handleOrientationChange}
                 onColumnsChange={handleColumnsChange}
-                onRowsChange={(r) => setRows(r)}
+                onRowsChange={(r) => setRows(Math.max(1, Math.min(20, Math.round(r))))}
                 onSwapGrid={handleSwapGrid}
                 onApplyPhysicalWidthPreset={handleApplyPhysicalWidthPreset}
                 setStyleMode={setStyleMode}
@@ -561,7 +562,28 @@ export const Rasterbator: React.FC<RasterbatorProps> = ({ onGoHome, onSelectTool
 
               {/* Floating Zoom Capsule at Bottom-Right of Canvas */}
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={posterZoom} onChange={setPosterZoom} onReset={resetPan} min={10} max={1600} />
+                <WorkspaceZoomControls
+                  value={posterZoom}
+                  onChange={setPosterZoom}
+                  onReset={resetPan}
+                  min={10}
+                  max={4800}
+                  onFitWidth={() => {
+                    resetPan();
+                    setPosterZoom(100);
+                  }}
+                  onFitScreen={() => {
+                    const vp = posterViewportRef.current;
+                    const eff = getEffectiveImageDims();
+                    if (!vp || !eff) return;
+                    resetPan();
+                    const imgAspect = eff.width / Math.max(1, eff.height);
+                    const baseW = imgAspect < 0.25 ? Math.min(vp.clientWidth - 48, 420) : Math.min(vp.clientWidth - 48, (vp.clientHeight - 48) * imgAspect);
+                    const baseH = baseW / Math.max(0.01, imgAspect);
+                    const scale = Math.min((vp.clientWidth - 48) / Math.max(1, baseW), (vp.clientHeight - 48) / Math.max(1, baseH));
+                    setPosterZoom(Math.max(10, Math.min(4800, Math.round(scale * 100))));
+                  }}
+                />
               </div>
             </div>
 

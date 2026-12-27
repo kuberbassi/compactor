@@ -112,6 +112,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               content: (
                 <div className="w-44">
                   <GlideSelect
+                    ariaLabel="Poster page size"
                     value={pageSize}
                     onChange={(v) => { if (v) onPageSizeChange(v as keyof typeof PAGE_SIZES); }}
                     options={Object.keys(PAGE_SIZES).map((key) => ({
@@ -150,29 +151,29 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               id: 'grid',
               label: 'Grid',
               priority: 80,
-              minWidth: 410,
+              minWidth: 440,
               content: (
                 <>
                   <ToolbarNumberInput
                     label="Cols"
                     value={columns}
                     min={1}
-                    max={25}
+                    max={20}
                     step={1}
-                    onChange={(v) => onColumnsChange(Math.round(v))}
+                    onChange={(v) => onColumnsChange(Math.max(1, Math.min(20, Math.round(v))))}
                     className="w-28"
                   />
-                  <div className={lockAspect ? 'w-28 opacity-50 pointer-events-none' : 'w-28'}>
-                    <ToolbarNumberInput
-                      label="Rows"
-                      value={rows}
-                      min={1}
-                      max={25}
-                      step={1}
-                      onChange={(v) => onRowsChange(Math.round(v))}
-                      className="w-full"
-                    />
-                  </div>
+                  <span className="text-zinc-500 font-mono text-xs select-none" aria-hidden="true">×</span>
+                  <ToolbarNumberInput
+                    label="Rows"
+                    value={rows}
+                    min={1}
+                    max={20}
+                    step={1}
+                    disabled={lockAspect}
+                    onChange={(v) => onRowsChange(Math.max(1, Math.min(20, Math.round(v))))}
+                    className="w-28"
+                  />
                   <ToolbarIconButton
                     icon={<ArrowLeftRight />}
                     label="Swap grid"
@@ -229,6 +230,7 @@ export const PosterSettingsPanel: React.FC<PosterSettingsPanelProps> = ({
               content: (
                 <div className="w-48">
                   <GlideSelect
+                    ariaLabel="Raster style"
                     value={styleMode}
                     onChange={(v) => setStyleMode(v as 'color' | 'bw' | 'halftone')}
                     options={[

@@ -68,6 +68,8 @@ async function processRasterInWorker(req: WorkerRasterRequest): Promise<WorkerRa
     const canvas = new OffscreenCanvas(outW, outH);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Failed to create OffscreenCanvas 2D context.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     if (req.grayscale) {
       ctx.filter = 'grayscale(100%)';

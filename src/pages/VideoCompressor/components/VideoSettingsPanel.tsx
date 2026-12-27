@@ -17,7 +17,6 @@ import {
   AdaptiveToolbarRow,
   ToolbarButton,
   ToolbarIconButton,
-  ToolbarPopover,
   ToolbarSegmented,
   ToolbarSliderPopover,
   ToolbarToggle,
@@ -266,7 +265,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                   />
                 ),
               },
-              ...(enableTrim && trimSnapshot && trimTimelineRef?.current
+              ...(enableTrim && trimSnapshot
                 ? [
                     {
                       id: 'mode',
@@ -277,7 +276,7 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                         <ToolbarSegmented
                           ariaLabel="Trim mode"
                           value={trimSnapshot.editorMode}
-                          onChange={nextMode => trimTimelineRef.current?.setEditorMode(nextMode)}
+                          onChange={nextMode => trimTimelineRef?.current?.setEditorMode(nextMode)}
                           options={[
                             { value: 'range', label: 'Range' },
                             { value: 'multi', label: `Sections (${trimSnapshot.segments.length})` },
@@ -285,46 +284,12 @@ export const VideoSettingsPanel: React.FC<VideoSettingsPanelProps> = ({
                         />
                       ),
                     } satisfies AdaptiveToolbarSection,
-                    {
-                      id: 'transitions',
-                      label: 'Transitions',
-                      priority: 55,
-                      minWidth: 145,
-                      content: (
-                        <ToolbarPopover
-                          title="Audio Transitions"
-                          triggerLabel={
-                            trimSnapshot.fadeIn || trimSnapshot.fadeOut
-                              ? `Fades (${[trimSnapshot.fadeIn && 'In', trimSnapshot.fadeOut && 'Out'].filter(Boolean).join('/')})`
-                              : 'Fades'
-                          }
-                          triggerAriaLabel="Video audio fade controls"
-                          triggerTooltip="Configure 1.5s audio fade in and fade out"
-                          width={240}
-                        >
-                          <div className="ctb-popover-section">
-                            <ToolbarToggle
-                              checked={trimSnapshot.fadeIn}
-                              onChange={() => trimTimelineRef.current?.toggleFadeIn()}
-                              label="Fade In (1.5s)"
-                              ariaLabel="Fade in, 1.5 seconds"
-                            />
-                            <ToolbarToggle
-                              checked={trimSnapshot.fadeOut}
-                              onChange={() => trimTimelineRef.current?.toggleFadeOut()}
-                              label="Fade Out (1.5s)"
-                              ariaLabel="Fade out, 1.5 seconds"
-                            />
-                          </div>
-                        </ToolbarPopover>
-                      ),
-                    } satisfies AdaptiveToolbarSection,
                     ...(onToggleFastCut
                       ? [
                           {
                             id: 'fast-cut',
                             label: 'Cut Mode',
-                            priority: 40,
+                            priority: 55,
                             minWidth: 195,
                             content: (
                               <ToolbarToggle

@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 export interface PageSizeDefinition {
   width: number; // PDF points
@@ -81,6 +81,8 @@ export function createTransformedImageCanvas(
   canvas.height = Math.max(1, outH);
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   ctx.translate(outW / 2, outH / 2);
   ctx.rotate((normalizedRot * Math.PI) / 180);
@@ -88,6 +90,20 @@ export function createTransformedImageCanvas(
   ctx.drawImage(sourceImage, -origW / 2, -origH / 2, origW, origH);
 
   return canvas;
+}
+
+export function computeBoundedCanvasSize(
+  width: number,
+  height: number,
+  maxEdge = 2048,
+): { width: number; height: number } {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const scale = Math.min(1, maxEdge / Math.max(safeW, safeH));
+  return {
+    width: Math.max(1, Math.round(safeW * scale)),
+    height: Math.max(1, Math.round(safeH * scale)),
+  };
 }
 
 export function calculatePosterPlan(config: PosterPlanConfig): PosterPlan {
@@ -251,139 +267,193 @@ export async function generatePosterPdfBlob(
     ? transformedCanvas.naturalHeight
     : transformedCanvas.height;
 
-  let exportCanvas: HTMLImageElement | ImageBitmap | HTMLCanvasElement = transformedCanvas;
-  if (config.cropRect) {
-    const crop = config.cropRect;
-    const cropCanvas = document.createElement('canvas');
-    cropCanvas.width = Math.max(1, Math.round(effWidth * crop.width));
-    cropCanvas.height = Math.max(1, Math.round(effHeight * crop.height));
-    const cropContext = cropCanvas.getContext('2d');
-    if (!cropContext) throw new Error('Could not prepare poster crop.');
-    cropContext.drawImage(transformedCanvas, Math.round(effWidth * crop.x), Math.round(effHeight * crop.y), cropCanvas.width, cropCanvas.height, 0, 0, cropCanvas.width, cropCanvas.height);
-    exportCanvas = cropCanvas;
-  }
-  const exportWidth = 'naturalWidth' in exportCanvas ? exportCanvas.naturalWidth : exportCanvas.width;
-  const exportHeight = 'naturalHeight' in exportCanvas ? exportCanvas.naturalHeight : exportCanvas.height;
-  const planConfig: PosterPlanConfig = {
-    ...config,
-    imageWidth: exportWidth,
-    imageHeight: exportHeight,
-  };
+  const isIdentityCrop =
+    !config.cropRect ||
+    (Math.abs(config.cropRect.x) < 0.001 &&
+      Math.abs(config.cropRect.y) < 0.001 &&
+      Math.abs(config.cropRect.width - 1) < 0.001 &&
+      Math.abs(config.cropRect.height - 1) < 0.001);
 
-  const plan = calculatePosterPlan(planConfig);
-  const pdfDoc = await PDFDocument.create();
+  let cropCanvas: HTMLCanvasElement | null = null;
+  let tileCanvas: HTMLCanvasElement | null = null;
+  const ownTransformedCanvas = transformedCanvas !== sourceImage ? (transformedCanvas as HTMLCanvasElement) : null;
 
-  const tileCanvas = document.createElement('canvas');
-  tileCanvas.width = plan.tileWidthPx;
-  tileCanvas.height = plan.tileHeightPx;
-  const tCtx = tileCanvas.getContext('2d');
-  if (!tCtx) throw new Error('Could not instantiate tile canvas context');
+  try {
+    let exportCanvas: HTMLImageElement | ImageBitmap | HTMLCanvasElement = transformedCanvas;
+    if (!isIdentityCrop && config.cropRect) {
+      const crop = config.cropRect;
+      cropCanvas = document.createElement('canvas');
+      cropCanvas.width = Math.max(1, Math.round(effWidth * crop.width));
+      cropCanvas.height = Math.max(1, Math.round(effHeight * crop.height));
+      const cropContext = cropCanvas.getContext('2d');
+      if (!cropContext) throw new Error('Could not prepare poster crop.');
+      cropContext.imageSmoothingEnabled = true;
+      cropContext.imageSmoothingQuality = 'high';
+      cropContext.drawImage(
+        transformedCanvas,
+        Math.round(effWidth * crop.x),
+        Math.round(effHeight * crop.y),
+        cropCanvas.width,
+        cropCanvas.height,
+        0,
+        0,
+        cropCanvas.width,
+        cropCanvas.height,
+      );
+      exportCanvas = cropCanvas;
+    }
+    const exportWidth = 'naturalWidth' in exportCanvas ? exportCanvas.naturalWidth : exportCanvas.width;
+    const exportHeight = 'naturalHeight' in exportCanvas ? exportCanvas.naturalHeight : exportCanvas.height;
+    const planConfig: PosterPlanConfig = {
+      ...config,
+      imageWidth: exportWidth,
+      imageHeight: exportHeight,
+    };
 
-  for (let r = 0; r < plan.rows; r++) {
-    for (let c = 0; c < plan.columns; c++) {
-      if (cancellationRef?.cancelled) {
-        throw new Error('Poster generation cancelled by user.');
-      }
+    const plan = calculatePosterPlan(planConfig);
+    const pdfDoc = await PDFDocument.create();
+    const labelFont = config.showSheetNumbers ? await pdfDoc.embedFont(StandardFonts.Helvetica) : null;
 
-      const idx = r * plan.columns + c + 1;
-      const status = `Processing sheet ${idx} of ${plan.totalPages} (Row ${r + 1}, Col ${c + 1})...`;
-      const progress = Math.round(10 + (idx / plan.totalPages) * 75);
-      onProgress?.(progress, status);
+    tileCanvas = document.createElement('canvas');
+    tileCanvas.width = plan.tileWidthPx;
+    tileCanvas.height = plan.tileHeightPx;
+    const tCtx = tileCanvas.getContext('2d');
+    if (!tCtx) throw new Error('Could not instantiate tile canvas context');
+    tCtx.imageSmoothingEnabled = true;
+    tCtx.imageSmoothingQuality = 'high';
 
-      tCtx.fillStyle = '#ffffff';
-      tCtx.fillRect(0, 0, plan.tileWidthPx, plan.tileHeightPx);
-
-      const tileX = c * plan.tileWidthPx;
-      const tileY = r * plan.tileHeightPx;
-
-      const rawSrcX = (tileX - plan.drawX) * plan.scaleX;
-      const rawSrcY = (tileY - plan.drawY) * plan.scaleY;
-      const rawSrcW = plan.tileWidthPx * plan.scaleX;
-      const rawSrcH = plan.tileHeightPx * plan.scaleY;
-
-      const srcX = Math.max(0, rawSrcX);
-      const srcY = Math.max(0, rawSrcY);
-      const srcRight = Math.min(exportWidth, rawSrcX + rawSrcW);
-      const srcBottom = Math.min(exportHeight, rawSrcY + rawSrcH);
-
-      const srcW = Math.max(0, srcRight - srcX);
-      const srcH = Math.max(0, srcBottom - srcY);
-
-      if (srcW > 0 && srcH > 0) {
-        const dstX = (srcX - rawSrcX) / plan.scaleX;
-        const dstY = (srcY - rawSrcY) / plan.scaleY;
-        const dstW = srcW / plan.scaleX;
-        const dstH = srcH / plan.scaleY;
-
-        tCtx.drawImage(exportCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
-      }
-
-      if (config.styleMode === 'bw') {
-        const tileImgData = tCtx.getImageData(0, 0, plan.tileWidthPx, plan.tileHeightPx);
-        const d = tileImgData.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          d[i] = d[i + 1] = d[i + 2] = lum;
+    for (let r = 0; r < plan.rows; r++) {
+      for (let c = 0; c < plan.columns; c++) {
+        if (cancellationRef?.cancelled) {
+          throw new Error('Poster generation cancelled by user.');
         }
-        tCtx.putImageData(tileImgData, 0, 0);
-      } else if (config.styleMode === 'halftone') {
-        const dotSize = config.dotSize || HALFTONE_CELL_SIZE;
-        renderClassicHalftone(tCtx, plan.tileWidthPx, plan.tileHeightPx, dotSize, tileX, tileY, !!config.invertHalftone);
-      }
 
-      // Lossless PNG for hard dot and monochrome edges; high-quality JPEG for color
-      const useLosslessTile = config.styleMode !== 'color';
-      const mimeType = useLosslessTile ? 'image/png' : 'image/jpeg';
-      const quality = useLosslessTile ? undefined : 0.94;
+        const idx = r * plan.columns + c + 1;
+        const status = `Processing sheet ${idx} of ${plan.totalPages} (Row ${r + 1}, Col ${c + 1})...`;
+        const progress = Math.round(10 + (idx / plan.totalPages) * 75);
+        onProgress?.(progress, status);
 
-      const tileBlob = await new Promise<Blob | null>((resolve) => {
-        tileCanvas.toBlob(resolve, mimeType, quality);
-      });
-      if (!tileBlob) throw new Error('Failed to generate tile image blob');
+        tCtx.fillStyle = '#ffffff';
+        tCtx.fillRect(0, 0, plan.tileWidthPx, plan.tileHeightPx);
 
-      const arrayBuffer = await tileBlob.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
+        const tileX = c * plan.tileWidthPx;
+        const tileY = r * plan.tileHeightPx;
 
-      const embeddedImage = useLosslessTile
-        ? await pdfDoc.embedPng(bytes)
-        : await pdfDoc.embedJpg(bytes);
+        const rawSrcX = (tileX - plan.drawX) * plan.scaleX;
+        const rawSrcY = (tileY - plan.drawY) * plan.scaleY;
+        const rawSrcW = plan.tileWidthPx * plan.scaleX;
+        const rawSrcH = plan.tileHeightPx * plan.scaleY;
 
-      const page = pdfDoc.addPage([plan.pagePdfWidth, plan.pagePdfHeight]);
+        const srcX = Math.max(0, rawSrcX);
+        const srcY = Math.max(0, rawSrcY);
+        const srcRight = Math.min(exportWidth, rawSrcX + rawSrcW);
+        const srcBottom = Math.min(exportHeight, rawSrcY + rawSrcH);
 
-      page.drawImage(embeddedImage, {
-        x: 0,
-        y: 0,
-        width: plan.pagePdfWidth,
-        height: plan.pagePdfHeight,
-      });
+        const srcW = Math.max(0, srcRight - srcX);
+        const srcH = Math.max(0, srcBottom - srcY);
 
-      // Sheet crop marks
-      if (config.showCropMarks) {
-        const markLen = 14;
-        const markColor = rgb(0.55, 0.55, 0.55);
-        const strokeW = 0.65;
+        if (srcW > 0 && srcH > 0) {
+          const dstX = (srcX - rawSrcX) / plan.scaleX;
+          const dstY = (srcY - rawSrcY) / plan.scaleY;
+          const dstW = srcW / plan.scaleX;
+          const dstH = srcH / plan.scaleY;
 
-        // Bottom Left
-        page.drawLine({ start: { x: 0, y: 0 }, end: { x: markLen, y: 0 }, thickness: strokeW, color: markColor });
-        page.drawLine({ start: { x: 0, y: 0 }, end: { x: 0, y: markLen }, thickness: strokeW, color: markColor });
+          tCtx.drawImage(exportCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
+        }
 
-        // Bottom Right
-        page.drawLine({ start: { x: plan.pagePdfWidth, y: 0 }, end: { x: plan.pagePdfWidth - markLen, y: 0 }, thickness: strokeW, color: markColor });
-        page.drawLine({ start: { x: plan.pagePdfWidth, y: 0 }, end: { x: plan.pagePdfWidth, y: markLen }, thickness: strokeW, color: markColor });
+        if (config.styleMode === 'bw') {
+          const tileImgData = tCtx.getImageData(0, 0, plan.tileWidthPx, plan.tileHeightPx);
+          const d = tileImgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            d[i] = d[i + 1] = d[i + 2] = lum;
+          }
+          tCtx.putImageData(tileImgData, 0, 0);
+        } else if (config.styleMode === 'halftone') {
+          const dotSize = config.dotSize || HALFTONE_CELL_SIZE;
+          renderClassicHalftone(tCtx, plan.tileWidthPx, plan.tileHeightPx, dotSize, tileX, tileY, !!config.invertHalftone);
+        }
 
-        // Top Left
-        page.drawLine({ start: { x: 0, y: plan.pagePdfHeight }, end: { x: markLen, y: plan.pagePdfHeight }, thickness: strokeW, color: markColor });
-        page.drawLine({ start: { x: 0, y: plan.pagePdfHeight }, end: { x: 0, y: plan.pagePdfHeight - markLen }, thickness: strokeW, color: markColor });
+        // Lossless PNG for hard dot and monochrome edges; high-quality JPEG for color
+        const useLosslessTile = config.styleMode !== 'color';
+        const mimeType = useLosslessTile ? 'image/png' : 'image/jpeg';
+        const quality = useLosslessTile ? undefined : 0.94;
 
-        // Top Right
-        page.drawLine({ start: { x: plan.pagePdfWidth, y: plan.pagePdfHeight }, end: { x: plan.pagePdfWidth - markLen, y: plan.pagePdfHeight }, thickness: strokeW, color: markColor });
-        page.drawLine({ start: { x: plan.pagePdfWidth, y: plan.pagePdfHeight }, end: { x: plan.pagePdfWidth, y: markLen }, thickness: strokeW, color: markColor });
+        const currentTileCanvas = tileCanvas;
+        const tileBlob = await new Promise<Blob | null>((resolve) => {
+          currentTileCanvas.toBlob(resolve, mimeType, quality);
+        });
+        if (!tileBlob) throw new Error('Failed to generate tile image blob');
+
+        const arrayBuffer = await tileBlob.arrayBuffer();
+        const bytes = new Uint8Array(arrayBuffer);
+
+        const embeddedImage = useLosslessTile
+          ? await pdfDoc.embedPng(bytes)
+          : await pdfDoc.embedJpg(bytes);
+
+        const page = pdfDoc.addPage([plan.pagePdfWidth, plan.pagePdfHeight]);
+
+        page.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width: plan.pagePdfWidth,
+          height: plan.pagePdfHeight,
+        });
+
+        // Sheet crop marks
+        if (config.showCropMarks) {
+          const markLen = 14;
+          const markColor = rgb(0.55, 0.55, 0.55);
+          const strokeW = 0.65;
+
+          // Bottom Left
+          page.drawLine({ start: { x: 0, y: 0 }, end: { x: markLen, y: 0 }, thickness: strokeW, color: markColor });
+          page.drawLine({ start: { x: 0, y: 0 }, end: { x: 0, y: markLen }, thickness: strokeW, color: markColor });
+
+          // Bottom Right
+          page.drawLine({ start: { x: plan.pagePdfWidth, y: 0 }, end: { x: plan.pagePdfWidth - markLen, y: 0 }, thickness: strokeW, color: markColor });
+          page.drawLine({ start: { x: plan.pagePdfWidth, y: 0 }, end: { x: plan.pagePdfWidth, y: markLen }, thickness: strokeW, color: markColor });
+
+          // Top Left
+          page.drawLine({ start: { x: 0, y: plan.pagePdfHeight }, end: { x: markLen, y: plan.pagePdfHeight }, thickness: strokeW, color: markColor });
+          page.drawLine({ start: { x: 0, y: plan.pagePdfHeight }, end: { x: 0, y: plan.pagePdfHeight - markLen }, thickness: strokeW, color: markColor });
+
+          // Top Right
+          page.drawLine({ start: { x: plan.pagePdfWidth, y: plan.pagePdfHeight }, end: { x: plan.pagePdfWidth - markLen, y: plan.pagePdfHeight }, thickness: strokeW, color: markColor });
+          page.drawLine({ start: { x: plan.pagePdfWidth, y: plan.pagePdfHeight }, end: { x: plan.pagePdfWidth, y: plan.pagePdfHeight - markLen }, thickness: strokeW, color: markColor });
+        }
+
+        if (labelFont && config.showSheetNumbers) {
+          const label = `R${r + 1} C${c + 1} · ${idx}/${plan.totalPages}`;
+          const fontSize = 8;
+          const textW = labelFont.widthOfTextAtSize(label, fontSize);
+          const boxW = textW + 10;
+          const boxH = 14;
+          const x = plan.pagePdfWidth - boxW - 10;
+          const y = 10;
+          page.drawRectangle({ x, y, width: boxW, height: boxH, color: rgb(0.08, 0.09, 0.08), opacity: 0.78 });
+          page.drawText(label, { x: x + 5, y: y + 4, size: fontSize, font: labelFont, color: rgb(1, 1, 1) });
+        }
       }
     }
-  }
 
-  onProgress?.(95, 'Assembling final PDF document streams...');
-  const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
-  return new Blob([pdfBytes as any], { type: 'application/pdf' });
+    onProgress?.(95, 'Assembling final PDF document streams...');
+    const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+    return new Blob([pdfBytes as any], { type: 'application/pdf' });
+  } finally {
+    if (tileCanvas) {
+      tileCanvas.width = 0;
+      tileCanvas.height = 0;
+    }
+    if (cropCanvas) {
+      cropCanvas.width = 0;
+      cropCanvas.height = 0;
+    }
+    if (ownTransformedCanvas) {
+      ownTransformedCanvas.width = 0;
+      ownTransformedCanvas.height = 0;
+    }
+  }
 }
 

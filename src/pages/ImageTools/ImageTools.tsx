@@ -205,9 +205,11 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
   };
   const previewViewportRef = useRef<HTMLDivElement>(null);
   const cancellationRef = useRef<boolean>(false);
+  const [isSpaceHeld, setIsSpaceHeld] = useState(false);
   const { panOffset, isPanning, handleViewportPanStart, resetPan } = useViewportPan({
     viewportRef: previewViewportRef,
     disabled: cropMode || activeTab === 'annotate',
+    spaceHeld: isSpaceHeld,
   });
 
   // ── Fabric Canvas Overlay (Edit Image: Text, Shapes, Uploaded Overlays) ──
@@ -300,6 +302,37 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     };
     viewport.addEventListener('wheel', handleWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', handleWheel);
+  }, [files.length]);
+
+  useEffect(() => {
+    const isInteractiveForSpace = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(
+        el?.closest(
+          'button, a, summary, [role="button"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"]',
+        ),
+      );
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (files.length === 0) return;
+      if (isEditableShortcutTarget(e.target) || isInteractiveForSpace(e.target)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) setIsSpaceHeld(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setIsSpaceHeld(false);
+    };
+    const onBlur = () => setIsSpaceHeld(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [files.length]);
 
   useEffect(() => {
@@ -701,7 +734,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       newSettings.push({
         quality, format, maxWidth: ow ? ow.toString() : maxWidth,
         maxHeight: oh ? oh.toString() : maxHeight, compressMethod, dpi: 150, targetSize, targetUnit,
-        aspectRatioLocked, origWidth: ow, origHeight: oh, rotation, flipH, flipV, cropAspect: 'full',
+        aspectRatioLocked, origWidth: ow, origHeight: oh, rotation, flipH, flipV, cropAspect: 'none',
         grayscale, cropLeftPct, cropTopPct, cropWidthPct, cropHeightPct, cropApplied: false,
         watermarkText: '', watermarkPosition: 'center', watermarkOpacity: 0.4,
         watermarkFontSize: 48, watermarkColor: '#ffffff',
@@ -828,7 +861,7 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
           resolve(null);
           return;
         }
-        const timer = window.setTimeout(() => resolve(null), 1500);
+        const timer = window.setTimeout(() => resolve(null), 15_000);
         try {
           composite.toBlob((b) => {
             window.clearTimeout(timer);
@@ -841,10 +874,13 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
       });
       composite.width = 0;
       composite.height = 0;
-      if (!blob) return sourceFile;
-      return new File([blob], sourceFile.name, { type: sourceFile.type || 'image/png' });
-    } catch {
-      return sourceFile;
+      if (!blob) {
+        throw new Error('Failed to render image annotations before export.');
+      }
+      const pngName = sourceFile.name.replace(/\.[^.]+$/, '') + '.png';
+      return new File([blob], pngName, { type: 'image/png' });
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Failed to render image annotations.');
     }
   };
 
@@ -860,8 +896,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
     if (!hasBlur && !hasTransform) return sourceFile;
 
     const processed = await processImage(sourceFile, {
-      quality: 0.96,
-      format: sourceFile.type || 'image/png',
+      quality: 1.0,
+      format: 'image/png',
       rotation: includeRotation ? s.rotation : 0,
       flipH: s.flipH,
       flipV: s.flipV,
@@ -1291,6 +1327,32 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
         return;
       }
     }
+    if (event.key === 'Escape' && files.length > 0 && !processing && results.length === 0) {
+      if (cropMode) {
+        event.preventDefault();
+        setCropMode(false);
+        return;
+      }
+      if (activeTab === 'annotate') {
+        const deselected = fabricLayerRef.current?.deselectAll() ?? false;
+        if (!deselected && canvasTool !== 'select') {
+          setCanvasTool('select');
+        }
+        return;
+      }
+    }
+    if (
+      (event.key === 'Delete' || event.key === 'Backspace') &&
+      activeTab === 'annotate' &&
+      selectedObjectId &&
+      files.length > 0 &&
+      !processing &&
+      results.length === 0
+    ) {
+      event.preventDefault();
+      fabricLayerRef.current?.deleteById(selectedObjectId);
+      return;
+    }
     if (mod && event.key === 'Enter' && files.length > 0 && !processing) {
       event.preventDefault();
       handlePrimaryAction();
@@ -1537,7 +1599,15 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                         : undefined
                     }
                   >
-                    <div className="image-preview-zoom-layer" style={{ zoom: `${imageZoom}%` }}>
+                    <div
+                      className="image-preview-zoom-layer"
+                      style={
+                        {
+                          zoom: `${imageZoom}%`,
+                          '--inv-zoom': String(100 / Math.max(10, imageZoom)),
+                        } as React.CSSProperties
+                      }
+                    >
                     <div
                       className="image-preview-image-frame relative inline-flex"
                       style={!cropMode && activeTab !== 'image-to-pdf' ? { transform: previewTransform || undefined } : undefined}
@@ -1614,12 +1684,10 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                     {/* Interactive Fabric Annotation Canvas Overlay (Text, Uploaded Images, Shapes) */}
                     {activeTab !== 'image-to-pdf' && !cropMode && activeFile && (
                       <div
-                        className={`absolute top-0 left-0 ${activeTab === 'annotate' ? 'pointer-events-auto' : 'pointer-events-none'}`}
+                        className={`absolute top-0 left-0 ${activeTab === 'annotate' && !isSpaceHeld ? 'pointer-events-auto' : 'pointer-events-none'}`}
                         style={{
-                          width: fabricLogicalW,
-                          height: fabricLogicalH,
-                          transform: `scale(${fabricScaleX}, ${fabricScaleY})`,
-                          transformOrigin: 'top left',
+                          width: imageDisplaySize.width > 0 ? imageDisplaySize.width : fabricLogicalW,
+                          height: imageDisplaySize.height > 0 ? imageDisplaySize.height : fabricLogicalH,
                           zIndex: 18,
                         }}
                       >
@@ -1629,8 +1697,9 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                           pageIndex={activeIndex ?? 0}
                           width={fabricLogicalW}
                           height={fabricLogicalH}
+                          zoomScale={Math.max(0.1, Math.min(fabricScaleX, fabricScaleY))}
                           initialState={annotationStatesRef.current[getQueueFileKey(activeFile)] ?? null}
-                          activeTool={activeTab === 'annotate' ? canvasTool : 'copy-text'}
+                          activeTool={activeTab === 'annotate' && !isSpaceHeld ? canvasTool : 'copy-text'}
                           defaults={annotationDefaults}
                           onToolComplete={() => setCanvasTool('select')}
                           onPageActivated={() => undefined}
@@ -1657,7 +1726,9 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                     {activeSettings?.blurRegions && activeSettings.blurRegions.length > 0 && activeSettings.blurRegions.map((region, idx) => (
                       <div
                         key={region.id}
+                        data-no-pan="true"
                         aria-label={`Blur region ${idx + 1}`}
+                        onMouseDown={(e) => e.stopPropagation()}
                         onPointerDown={(e) => {
                           if (e.button !== 0) return;
                           e.stopPropagation();
@@ -1713,12 +1784,15 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                               (activeSettings?.blurRegions ?? []).filter(r => r.id !== region.id),
                             );
                           }}
-                          className="opacity-0 group-hover:opacity-100 absolute -top-2.5 -right-2.5 w-5 h-5 bg-[#151615] border border-[#2ce583] text-white text-[10px] font-mono flex items-center justify-center cursor-pointer hover:bg-[#ff4d4d] hover:border-[#ff4d4d] transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 absolute -top-2.5 -right-2.5 w-5 h-5 bg-[#151615] border border-[#2ce583] text-white text-[10px] font-mono flex items-center justify-center cursor-pointer hover:bg-[#ff4d4d] hover:border-[#ff4d4d] transition-opacity origin-top-right"
+                          style={{ transform: 'scale(var(--inv-zoom, 1))' }}
                         >
                           ×
                         </button>
                         <div
                           role="presentation"
+                          data-no-pan="true"
+                          onMouseDown={e => e.stopPropagation()}
                           onPointerDown={(e) => {
                             if (e.button !== 0) return;
                             e.stopPropagation();
@@ -1753,7 +1827,8 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
                             window.addEventListener('pointermove', onMove);
                             window.addEventListener('pointerup', onUp);
                           }}
-                          className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-white border border-[#151615] cursor-nwse-resize"
+                          className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-white border border-[#151615] cursor-nwse-resize origin-bottom-right"
+                          style={{ transform: 'scale(var(--inv-zoom, 1))' }}
                         />
                       </div>
                     ))}
@@ -1834,7 +1909,23 @@ export const ImageTools: React.FC<ImageToolsProps> = ({ initialTab = 'compress',
             </div>
               {/* Floating Zoom Capsule Locked at Bottom-Right of Non-Scrolling Stage */}
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={imageZoom} onChange={setImageZoom} onReset={resetPan} />
+                <WorkspaceZoomControls
+                  value={imageZoom}
+                  onChange={setImageZoom}
+                  onReset={resetPan}
+                  onFitScreen={() => {
+                    resetPan();
+                    setImageZoom(100);
+                  }}
+                  onFitWidth={() => {
+                    const vp = previewViewportRef.current;
+                    const dispW = imageDisplaySize.width || 0;
+                    if (!vp || dispW <= 0) return;
+                    resetPan();
+                    const fitPct = Math.round(((Math.max(120, vp.clientWidth - 48)) / dispW) * 100);
+                    setImageZoom(Math.max(10, Math.min(1600, fitPct)));
+                  }}
+                />
               </div>
             </div>
 

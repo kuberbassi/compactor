@@ -709,7 +709,7 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       const cursorY = e.clientY - rect.top + elem.scrollTop;
       const stepDelta = Math.abs(e.deltaY) >= 40 ? Math.sign(-e.deltaY) * 6 : Math.round(-e.deltaY * 0.15) || (e.deltaY < 0 ? 4 : -4);
       setZoom(currentZoom => {
-        const nextZoom = Math.max(40, Math.min(200, currentZoom + stepDelta));
+        const nextZoom = Math.max(40, Math.min(400, currentZoom + stepDelta));
         if (nextZoom === currentZoom) return currentZoom;
         pendingZoomAnchorRef.current = {
           cursorX,
@@ -870,11 +870,20 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       target instanceof HTMLSelectElement ||
       (target instanceof HTMLElement && target.isContentEditable);
 
+    const isInteractiveForSpace = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      Boolean(
+        target.closest(
+          'button, a, summary, [role="button"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"]',
+        ),
+      );
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditable(e.target)) return;
 
-      if (e.code === 'Space' && !e.repeat) {
-        setIsSpaceHeld(true);
+      if (e.code === 'Space' && !isInteractiveForSpace(e.target)) {
+        e.preventDefault();
+        if (!e.repeat) setIsSpaceHeld(true);
       }
 
       const mod = e.ctrlKey || e.metaKey;
@@ -938,11 +947,18 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
       if (e.code === 'Space') setIsSpaceHeld(false);
     };
 
+    const onBlur = () => {
+      setIsSpaceHeld(false);
+      setIsPanning(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, [activeTool, currentPage, handleRedo, handleUndo, selectedId, selectedPageIdx, selectedSummary?.pageIndex]);
 
@@ -2133,10 +2149,12 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
             <GlideSelect
               value={String(zoom)}
               ariaLabel="Zoom level"
-              options={[40, 60, 75, 85, 100, 125, 150, 200].map(preset => ({
-                value: String(preset),
-                label: `${preset}%`,
-              }))}
+              options={Array.from(new Set([40, 60, 75, 85, 100, 125, 150, 200, 300, 400, zoom]))
+                .sort((a, b) => a - b)
+                .map(preset => ({
+                  value: String(preset),
+                  label: `${preset}%`,
+                }))}
               onChange={v => {
                 const n = Number(v);
                 if (Number.isFinite(n) && n > 0) setZoom(n);
@@ -2410,6 +2428,9 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
                           setObjectsByPage(prev => ({ ...prev, [idx]: items }));
                         }}
                         onSelectionChanged={(idx, id) => {
+                          if (id && selectedPageIdx !== null && selectedPageIdx !== idx) {
+                            fabricRefs.current[selectedPageIdx]?.deselectAll();
+                          }
                           setSelectedId(id);
                           setSelectedPageIdx(id ? idx : null);
                         }}
@@ -2451,7 +2472,21 @@ export const PdfEditor: React.FC<PdfEditorProps> = ({
           {/* Floating Bottom-Right Zoom Pill (locked to viewport frame across scrolling) */}
           {!loading && (
             <div className="workspace-floating-zoom">
-              <WorkspaceZoomControls value={zoom} onChange={setZoom} min={40} max={200} step={10} />
+              <WorkspaceZoomControls
+                value={zoom}
+                onChange={setZoom}
+                min={40}
+                max={400}
+                step={10}
+                onFitWidth={() => {
+                  const vp = viewportRef.current;
+                  const meta = pageDimensions[currentPage] ?? pageDimensions[0];
+                  if (!vp || !meta) return;
+                  const availW = Math.max(200, vp.clientWidth - 64);
+                  const fitPct = Math.round((availW / Math.max(1, meta.width)) * 100);
+                  setZoom(Math.max(40, Math.min(400, fitPct)));
+                }}
+              />
             </div>
           )}
         </div>

@@ -386,10 +386,11 @@ export const processImage = async (
   const img = await loadImage(file);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  
   if (!ctx) {
     throw new Error('Could not get 2D context from canvas');
   }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   try {
 
@@ -621,6 +622,8 @@ export const processImage = async (
     const cvs = document.createElement('canvas');
     const cCtx = cvs.getContext('2d');
     if (!cCtx) throw new Error('Could not get 2D context from canvas');
+    cCtx.imageSmoothingEnabled = true;
+    cCtx.imageSmoothingQuality = 'high';
 
     const scaledW = Math.max(1, Math.round(width * scaleFactor));
     const scaledH = Math.max(1, Math.round(height * scaleFactor));
@@ -925,6 +928,8 @@ export const watermarkImage = async (
   canvas.height = img.naturalHeight || img.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not get 2D canvas context');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   ctx.drawImage(img, 0, 0);
 

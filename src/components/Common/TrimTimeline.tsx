@@ -60,10 +60,15 @@ export interface TrimTimelineHandle {
 export function formatTrimTime(secs: number): string {
   if (!Number.isFinite(secs) || secs < 0) return '00:00.0';
   const totalTenths = Math.round(secs * 10);
-  const mins = Math.floor(totalTenths / 600);
-  const remTenths = totalTenths % 600;
+  const hours = Math.floor(totalTenths / 36000);
+  const remAfterHours = totalTenths % 36000;
+  const mins = Math.floor(remAfterHours / 600);
+  const remTenths = remAfterHours % 600;
   const wholeSecs = Math.floor(remTenths / 10);
   const frac = remTenths % 10;
+  if (hours > 0) {
+    return `${hours}:${mins.toString().padStart(2, '0')}:${wholeSecs.toString().padStart(2, '0')}.${frac}`;
+  }
   return `${mins.toString().padStart(2, '0')}:${wholeSecs.toString().padStart(2, '0')}.${frac}`;
 }
 
@@ -255,6 +260,7 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
           const next = prev[idx + 1];
           const minTime = current.start + 0.2;
           const maxTime = next.end - 0.2;
+          if (minTime > maxTime) return prev;
           const clampedTime = Math.max(minTime, Math.min(targetTime, maxTime));
 
           const updated = [...prev];
@@ -296,6 +302,7 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
 
   const handleStartDrag = (e: React.MouseEvent | React.TouchEvent | React.PointerEvent, type: 'start' | 'end' | 'pan' | 'playhead' | { type: 'boundary'; index: number }) => {
     e.stopPropagation();
+    if ('touches' in e && e.touches.length === 0) return;
     setActiveDrag(type);
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     setDragStartX(clientX);
@@ -449,6 +456,8 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
 
   return (
     <div
+      role="region"
+      aria-label="Video trim timeline"
       tabIndex={0}
       onKeyDown={(e) => {
         if (duration <= 0) return;
@@ -465,46 +474,46 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           const step = e.shiftKey ? 1 : 0.1;
-          const minBound = editorMode === 'range' ? rangeStart : 0;
-          const maxBound = editorMode === 'range' ? rangeEnd : duration;
-          const next = Math.max(minBound, Math.min(maxBound, currentTime + (e.key === 'ArrowRight' ? step : -step)));
+          const next = Math.max(0, Math.min(duration, currentTime + (e.key === 'ArrowRight' ? step : -step)));
           onSeekRef.current(parseFloat(next.toFixed(2)));
         }
       }}
-      className={`trim-gallery-container trim-timeline-editor w-full rounded-none bg-[#141514] border-t border-[var(--hw-border)] px-3 py-2 space-y-1.5 select-none focus:outline-none ${className}`}
+      className={`trim-gallery-container trim-timeline-editor w-full rounded-none bg-[#141514] border-t border-[var(--hw-border)] px-3 py-2 space-y-1.5 select-none focus-visible:outline-2 focus-visible:outline-[#ececed] focus-visible:outline-offset-[-2px] ${className}`}
     >
 
       {/* Header: Mode Selector & Compact Transport */}
       <div className="trim-timeline-toolbar flex flex-wrap items-center justify-between gap-2 text-xs">
 
-        {/* Left: Sharp Hardware Mode Tabs */}
-        <div className="trim-timeline-modes inline-flex items-center bg-[#181918] border border-[var(--hw-border)] p-0.5 rounded-none">
-          <button
-            type="button"
-            onClick={() => setEditorMode('range')}
-            className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
-              editorMode === 'range'
-                ? 'bg-[#ececed] text-[#151615]'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Scissors className="w-3 h-3" />
-            <span>Range Trimmer</span>
-          </button>
+        {/* Left: Sharp Hardware Mode Tabs (hidden when external ribbon owns Mode switching) */}
+        {inspectorPlacement !== 'external' && (
+          <div className="trim-timeline-modes inline-flex items-center bg-[#181918] border border-[var(--hw-border)] p-0.5 rounded-none">
+            <button
+              type="button"
+              onClick={() => setEditorMode('range')}
+              className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                editorMode === 'range'
+                  ? 'bg-[#ececed] text-[#151615]'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Scissors className="w-3 h-3" />
+              <span>Range Trimmer</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setEditorMode('multi')}
-            className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
-              editorMode === 'multi'
-                ? 'bg-[#ececed] text-[#151615]'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Layers className="w-3 h-3" />
-            <span>Multi-Cut Splitter</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setEditorMode('multi')}
+              className={`h-7 px-2.5 rounded-none text-[11px] font-mono font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                editorMode === 'multi'
+                  ? 'bg-[#ececed] text-[#151615]'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span>Multi-Cut Splitter</span>
+            </button>
+          </div>
+        )}
 
         {/* Right: Mark In/Out, Split, Duration Readout, Play, Reset */}
         <div className="trim-timeline-transport flex items-center flex-wrap gap-1.5 ml-auto">
@@ -604,7 +613,7 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
         <div
           onMouseDown={(e) => handleStartDrag(e, 'playhead')}
           onTouchStart={(e) => handleStartDrag(e, 'playhead')}
-          className="trim-timeline-ruler relative h-6 bg-[#111211] border-t border-x border-[var(--hw-border)] cursor-ew-resize select-none overflow-hidden"
+          className="trim-timeline-ruler relative h-6 bg-[#111211] border-t border-x border-[var(--hw-border)] cursor-ew-resize select-none"
           style={{ pointerEvents: 'auto', touchAction: 'none' }}
           title="Click or drag ruler to scrub playhead"
         >
@@ -622,7 +631,7 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
                 {isMajor && (
                   <div
                     className={`absolute top-1 text-[10px] font-mono text-zinc-400 leading-none whitespace-nowrap tabular-nums ${
-                      isFirst ? 'left-1.5' : isLast ? 'right-1.5 -translate-x-full' : '-translate-x-1/2'
+                      isFirst ? 'left-1.5' : isLast ? 'right-1.5' : '-translate-x-1/2'
                     }`}
                   >
                     {formatTime((duration * pct) / 100)}
@@ -873,7 +882,7 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
             </div>
           </div>
 
-          {showFadeControls && <div className="trim-timeline-fades !min-w-0 !h-8 !px-2.5 !py-0 !rounded-none bg-[#181918] border border-[var(--hw-border)]" aria-label="Audio fades">
+          {showFadeControls && <div className="trim-timeline-fades !min-w-0 !h-8 !px-2.5 !py-0 !rounded-none bg-[#181918] border border-[var(--hw-border)]">
             <span className="trim-timeline-fades__label">Fade</span>
             <div className="trim-timeline-fades__actions flex items-center gap-1" role="group" aria-label="Audio fade controls">
               <button
@@ -924,12 +933,12 @@ export const TrimTimeline = forwardRef<TrimTimelineHandle, TrimTimelineProps>(({
                     type="button"
                     onClick={() => toggleSegmentMode(idx)}
                     className={`px-1.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
-                      isKeep
+                      isActive
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                         : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
                     }`}
                   >
-                    {isKeep ? 'Keep' : 'Cut'}
+                    {isActive ? 'Keep' : 'Cut'}
                   </button>
                   {idx < segments.length - 1 && (
                     <HoldButton

@@ -124,7 +124,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
   setCropTopPct,
   setCropWidthPct,
   setCropHeightPct,
-  setCropApplied,
+  setCropApplied: _setCropApplied,
   setCropAspect: _setCropAspect,
   measureImage,
   displayGrid,
@@ -296,6 +296,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 content: (
                   <div className="w-40">
                     <GlideSelect
+                      ariaLabel="Compression method"
                       value={compressMethod}
                       onChange={(v) => updateSetting('compressMethod', v as 'auto' | 'dpi' | 'target')}
                       options={[
@@ -357,6 +358,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                     <>
                       <Input
                         type="number"
+                        aria-label="Target file size"
                         placeholder="150"
                         value={targetSize}
                         onChange={(e) => updateSetting('targetSize', e.target.value)}
@@ -364,6 +366,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       />
                       <div className="w-20">
                         <GlideSelect
+                          ariaLabel="Target size unit"
                           value={targetUnit}
                           onChange={v => updateSetting('targetUnit', (v || 'KB') as 'KB' | 'MB')}
                           options={[
@@ -381,6 +384,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       </div>
                       <div className="w-44">
                         <GlideSelect
+                          ariaLabel="Government or ID preset"
                           placeholder="Govt / ID Preset..."
                           options={GOVT_ID_PRESETS.map(p => ({
                             value: p.id,
@@ -420,6 +424,7 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 content: (
                   <div className="w-36">
                     <GlideSelect
+                      ariaLabel="Output image format"
                       value={format}
                       onChange={(v) => updateSetting('format', v ?? 'preserve')}
                       options={[
@@ -468,24 +473,17 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                 id: 'dimensions',
                 label: 'Dimensions',
                 priority: 95,
-                minWidth: 235,
+                minWidth: 270,
                 content: (
                   <>
                     <Input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       placeholder="W"
                       aria-label="Width"
                       value={maxWidth}
-                      onChange={e => handleWidthChange(e.target.value)}
-                      className="w-16 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5 rounded-none"
-                    />
-                    <Input
-                      type="number"
-                      placeholder="H"
-                      aria-label="Height"
-                      value={maxHeight}
-                      onChange={e => handleHeightChange(e.target.value)}
-                      className="w-16 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-1.5 rounded-none"
+                      onChange={e => handleWidthChange(e.target.value.replace(/[^\d]/g, ''))}
+                      className="w-20 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2 rounded-none tabular-nums text-center"
                     />
                     <ToolbarIconButton
                       icon={aspectRatioLocked ? <Lock /> : <Unlock />}
@@ -493,6 +491,15 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                       tooltip={aspectRatioLocked ? 'Aspect ratio locked' : 'Aspect ratio unlocked'}
                       active={aspectRatioLocked}
                       onClick={() => updateSetting('aspectRatioLocked', !aspectRatioLocked)}
+                    />
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="H"
+                      aria-label="Height"
+                      value={maxHeight}
+                      onChange={e => handleHeightChange(e.target.value.replace(/[^\d]/g, ''))}
+                      className="w-20 h-8 text-xs font-mono bg-[#151615] border-[var(--hw-border)] px-2 rounded-none tabular-nums text-center"
                     />
                   </>
                 ),
@@ -582,8 +589,10 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
               },
               {
                 id: 'crop',
-                priority: 90,
-                minWidth: cropMode ? 360 : 120,
+                cacheKey: cropApplied ? 'applied' : cropMode ? 'editing' : 'idle',
+                priority: 95,
+                overflowEligible: !cropMode,
+                minWidth: cropMode ? 430 : 120,
                 content: cropApplied ? (
                   <ToolbarButton
                     icon={<Crop />}
@@ -681,10 +690,6 @@ export const ImageSidebarControls: React.FC<ImageSidebarControlsProps> = ({
                             setCropTopPct(bounds.top);
                             setCropWidthPct(bounds.width);
                             setCropHeightPct(bounds.height);
-                            updateSetting('cropApplied', true);
-                            setCropApplied(true);
-                            setCropMode(false);
-                            setTimeout(measureImage, 80);
                           }
                         }
                       }}

@@ -505,7 +505,7 @@
   min-width: 100% !important;
   height: max-content !important;
   min-height: 100% !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   padding: 0 !important;
   background-color: #111216 !important;
   background-image: repeating-conic-gradient(rgba(255, 255, 255, 0.025) 0% 25%, transparent 0% 50%) !important;
@@ -537,7 +537,7 @@
 .image-tool-layout.has-active-session .image-preview-image-frame > img { display: block; border-radius: .55rem !important; box-shadow: 0 18px 46px rgba(0,0,0,.32) !important; max-width: 100% !important; max-height: calc(100vh - 12rem) !important; object-fit: contain !important; }
 .image-editor-stage { display: grid; flex: 1 1 0%; min-width: 0; min-height: 0; grid-template-columns: minmax(0,1fr) 5.5rem; overflow: hidden; }
 .image-tool-layout.has-active-session .image-editor-stage .image-preview-viewport { grid-column: 1; width: 100% !important; min-width: 0 !important; height: 100% !important; }
-.image-tool-layout.has-active-session .image-editor-stage .image-preview-stage { width: 100% !important; min-width: 0 !important; }
+.image-tool-layout.has-active-session .image-editor-stage .image-preview-stage { width: max-content !important; min-width: 100% !important; }
 .image-queue-rail { display: flex; min-width: 0; min-height: 0; flex-direction: column; align-items: center; gap: .45rem; overflow: hidden; padding: .65rem .55rem; border-left: 1px solid rgba(255,255,255,.08); background: #18191e; }
 .image-queue-rail__header { flex: none; color: #8a8e98; font-size: .58rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
 .image-queue-rail__header b { display: inline-grid; min-width: 1rem; height: 1rem; place-items: center; margin-left: .18rem; border-radius: 999px; background: rgba(255,255,255,.1); color: #f2f2f3; font-size: .56rem; }

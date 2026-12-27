@@ -246,7 +246,7 @@ Card,
 }
 
 /* Glassmorphic input controls override */
-input,
+input:not([data-scrub-input="true"]),
 select,
 textarea,
 [data-slot="input"],
@@ -262,7 +262,7 @@ textarea,
   transition: all 0.2s ease !important;
 }
 
-input:focus,
+input:not([data-scrub-input="true"]):focus,
 select:focus,
 textarea:focus,
 [data-slot="input"]:focus-visible,

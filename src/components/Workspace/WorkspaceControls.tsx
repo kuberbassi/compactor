@@ -1,4 +1,4 @@
-import { ArrowLeft, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Maximize2, MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import WarmTooltip, { WarmTooltipGroup } from '../WarmTooltip';
 
@@ -6,6 +6,8 @@ interface WorkspaceZoomControlsProps {
   value: number;
   onChange: (value: number) => void;
   onReset?: () => void;
+  onFitWidth?: () => void;
+  onFitScreen?: () => void;
   min?: number;
   max?: number;
   step?: number;
@@ -16,6 +18,8 @@ export function WorkspaceZoomControls({
   value,
   onChange,
   onReset,
+  onFitWidth,
+  onFitScreen,
   min = 10,
   max = 1600,
   step = 10,
@@ -47,6 +51,20 @@ export function WorkspaceZoomControls({
             <ZoomIn aria-hidden="true" />
           </button>
         </WarmTooltip>
+        {onFitWidth && (
+          <WarmTooltip content="Fit to width" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+            <button type="button" onClick={onFitWidth} aria-label="Fit to width">
+              <MoveHorizontal aria-hidden="true" />
+            </button>
+          </WarmTooltip>
+        )}
+        {onFitScreen && (
+          <WarmTooltip content="Fit to screen" side="top" size="sm" radius={0} surfaceColor="#1b1c1b" inkColor="#ececed">
+            <button type="button" onClick={onFitScreen} aria-label="Fit to screen">
+              <Maximize2 aria-hidden="true" />
+            </button>
+          </WarmTooltip>
+        )}
       </div>
     </WarmTooltipGroup>
   );

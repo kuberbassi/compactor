@@ -77,7 +77,7 @@ export const DEFAULT_FILE_SETTINGS: FileSettings = {
   rotation: 0,
   flipH: false,
   flipV: false,
-  cropAspect: 'free',
+  cropAspect: 'none',
   grayscale: false,
   cropLeftPct: 0,
   cropTopPct: 0,

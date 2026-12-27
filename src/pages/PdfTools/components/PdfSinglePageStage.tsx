@@ -49,7 +49,7 @@ export const PdfSinglePageStage: React.FC<PdfSinglePageStageProps> = ({
   zoom,
   onZoomChange,
   minZoom = 40,
-  maxZoom = 200,
+  maxZoom = 400,
   zoomStep = 10,
   onPreviousPage,
   onNextPage,

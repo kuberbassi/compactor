@@ -187,7 +187,7 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
         ? Math.sign(-event.deltaY) * 8
         : Math.round(-event.deltaY * 0.16) || (event.deltaY < 0 ? 4 : -4);
       setZoom(current => {
-        const next = Math.max(40, Math.min(200, current + stepDelta));
+        const next = Math.max(40, Math.min(400, current + stepDelta));
         if (next === current) return current;
         pendingZoomAnchorRef.current = {
           cursorX,
@@ -471,7 +471,7 @@ export const ImagesToPdfPanel: React.FC<ImagesToPdfPanelProps> = ({
               </div>
 
               <div className="workspace-floating-zoom">
-                <WorkspaceZoomControls value={zoom} onChange={setZoom} onReset={resetPan} min={40} max={200} step={10} />
+                <WorkspaceZoomControls value={zoom} onChange={setZoom} onReset={resetPan} min={40} max={400} step={10} />
               </div>
             </>
           ) : (

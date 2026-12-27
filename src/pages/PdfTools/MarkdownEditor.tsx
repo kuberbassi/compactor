@@ -584,10 +584,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 <GlideSelect
                   value={String(previewZoom)}
                   ariaLabel="Preview zoom level"
-                  options={[75, 100, 125, 150, 200].map(pct => ({
-                    value: String(pct),
-                    label: `${pct}%`,
-                  }))}
+                  options={Array.from(new Set([40, 60, 75, 100, 125, 150, 200, 250, 300, 400, previewZoom]))
+                    .sort((a, b) => a - b)
+                    .map(pct => ({
+                      value: String(pct),
+                      label: `${pct}%`,
+                    }))}
                   onChange={v => {
                     const n = Number(v);
                     if (Number.isFinite(n) && n > 0) setPreviewZoom(n);
@@ -764,8 +766,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                   <WorkspaceZoomControls
                     value={previewZoom}
                     onChange={setPreviewZoom}
-                    min={60}
-                    max={250}
+                    min={40}
+                    max={400}
                     step={10}
                   />
                 </div>

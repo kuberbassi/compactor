@@ -31,10 +31,12 @@ export function computeViewportPanAxis({
 interface UseViewportPanOptions {
   viewportRef: React.RefObject<HTMLDivElement | null>;
   disabled?: boolean;
+  /** When true, left-drag pans even if `disabled` (e.g. holding Space in crop/annotate mode). */
+  spaceHeld?: boolean;
 }
 
-/** Enables left-button canvas drag panning across both overflowing and fit-to-view viewports. */
-export function useViewportPan({ viewportRef, disabled = false }: UseViewportPanOptions) {
+/** Enables left-button (and middle-button / Space+drag) canvas panning across overflowing and fit-to-view viewports. */
+export function useViewportPan({ viewportRef, disabled = false, spaceHeld = false }: UseViewportPanOptions) {
   const [panOffset, setPanOffset] = useState<ViewportPanOffset>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const panOffsetRef = useRef<ViewportPanOffset>({ x: 0, y: 0 });
@@ -58,9 +60,15 @@ export function useViewportPan({ viewportRef, disabled = false }: UseViewportPan
 
   const handleViewportPanStart = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
-      if (disabled || e.button !== 0) return;
+      const isMiddle = e.button === 1;
+      const isLeftAllowed = e.button === 0 && (!disabled || spaceHeld);
+      if (!isMiddle && !isLeftAllowed) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, input, select, textarea, a, [role="slider"], .ReactCrop__drag-handle, .ReactCrop__crop-selection')) {
+      if (
+        !isMiddle &&
+        !spaceHeld &&
+        target?.closest('button, input, select, textarea, a, [role="slider"], [data-no-pan="true"], .ReactCrop__drag-handle, .ReactCrop__crop-selection')
+      ) {
         return;
       }
       const viewport = viewportRef.current;
@@ -148,7 +156,7 @@ export function useViewportPan({ viewportRef, disabled = false }: UseViewportPan
       document.addEventListener('mouseup', onMouseUp);
       window.addEventListener('blur', cleanup);
     },
-    [disabled, viewportRef],
+    [disabled, spaceHeld, viewportRef],
   );
 
   return {

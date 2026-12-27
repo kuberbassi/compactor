@@ -372,6 +372,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
       <input
         ref={inputRef}
         id={id}
+        data-scrub-input="true"
         className="m-0 w-full min-w-0 flex-1 cursor-[inherit] border-0 bg-transparent p-0 text-right font-medium tabular-nums outline-0 [color:inherit] [font-family:inherit] [font-size:inherit] [transition:color_120ms_ease] group-data-[typing=true]:cursor-text group-data-[over=true]:[color:color-mix(in_srgb,currentColor_55%,transparent)]"
         type="text"
         inputMode="decimal"

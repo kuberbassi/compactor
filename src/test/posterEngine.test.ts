@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   calculatePosterPlan,
+  computeBoundedCanvasSize,
   PAGE_SIZES,
   HALFTONE_CELL_SIZE,
   HALFTONE_SAMPLE_POINTS
@@ -99,5 +100,14 @@ describe('posterEngine', () => {
       expect(y).toBeLessThanOrEqual(1);
     }
   });
-});
 
+  it('bounds both axes of extreme-aspect preview canvases to stay within browser limits', () => {
+    const tall = computeBoundedCanvasSize(1272, 25552, 2048);
+    expect(tall.height).toBeLessThanOrEqual(2048);
+    expect(tall.width).toBeGreaterThan(0);
+    expect(tall.width).toBeCloseTo(102, 0);
+
+    const normal = computeBoundedCanvasSize(1200, 800, 2048);
+    expect(normal).toEqual({ width: 1200, height: 800 });
+  });
+});

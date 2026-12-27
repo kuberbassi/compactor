@@ -8,6 +8,8 @@ import './toolbar.css';
 
 export interface AdaptiveToolbarSection {
   id: string;
+  /** Optional suffix appended to width-cache key so dynamic mode changes invalidate stale cached width. */
+  cacheKey?: string;
   label?: string;
   /** Higher values remain inline longer (default 10). */
   priority?: number;
@@ -57,7 +59,7 @@ export const AdaptiveToolbarRow: React.FC<AdaptiveToolbarRowProps> = ({
   const overflowIdsRef = useRef<string[]>([]);
   const [overflowIds, setOverflowIds] = useState<string[]>([]);
 
-  const sectionIdsKey = sections.map(section => section.id).join('\0');
+  const sectionIdsKey = sections.map(section => `${section.id}:${section.cacheKey ?? ''}`).join('\0');
 
   const recompute = useCallback(() => {
     const row = rowRef.current;
@@ -68,8 +70,9 @@ export const AdaptiveToolbarRow: React.FC<AdaptiveToolbarRowProps> = ({
     // Cache current inline measurements without mutating DOM or causing layout thrash loops.
     for (const section of currentSections) {
       const el = sectionRefs.current.get(section.id);
+      const cacheKey = `${section.id}::${section.cacheKey ?? ''}`;
       if (el && el.offsetWidth > 0) {
-        widthCacheRef.current.set(section.id, el.offsetWidth);
+        widthCacheRef.current.set(cacheKey, el.offsetWidth);
       }
     }
 
@@ -77,7 +80,7 @@ export const AdaptiveToolbarRow: React.FC<AdaptiveToolbarRowProps> = ({
       id: section.id,
       priority: section.priority,
       overflowEligible: section.overflowEligible,
-      width: widthCacheRef.current.get(section.id) ?? section.minWidth ?? 96,
+      width: widthCacheRef.current.get(`${section.id}::${section.cacheKey ?? ''}`) ?? section.minWidth ?? 96,
     }));
 
     const result = computeOverflowGroups(specs, availableWidth, {

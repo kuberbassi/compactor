@@ -229,6 +229,9 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
     container.scrollTop = anchor.contentY * anchor.ratio - anchor.pointerY;
   }, [pageWidth]);
 
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -241,7 +244,7 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
       const pointerY = event.clientY - rect.top;
       const contentX = container.scrollLeft + pointerX;
       const contentY = container.scrollTop + pointerY;
-      const currentScale = zoom / 100;
+      const currentScale = zoomRef.current / 100;
       const next = nextPreviewZoom(currentScale, event.deltaY);
       if (Math.abs(next - currentScale) < 0.001) return;
       pendingZoomAnchorRef.current = {
@@ -255,7 +258,7 @@ export function MarkdownPdfPreview({ blob, zoom, onZoomChange, scrollProgress, o
     };
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
-  }, [onZoomChange, zoom]);
+  }, [onZoomChange]);
 
   return (
     <div

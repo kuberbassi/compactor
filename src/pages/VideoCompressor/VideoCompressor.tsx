@@ -615,20 +615,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
         onRedo={file && !result && !processing ? () => videoHistory.redo() : undefined}
         canUndo={Boolean(file && !result && !processing && videoHistory.canUndo)}
         canRedo={Boolean(file && !result && !processing && videoHistory.canRedo)}
-        actions={
-          !sourceIsGif && enableTrim && videoDuration > 0 && !result && !processing ? (
-            <button
-              type="button"
-              onClick={() => setShowTrimInspector(prev => !prev)}
-              aria-pressed={showTrimInspector}
-              aria-label="Toggle trimmer sidebar"
-              title={showTrimInspector ? 'Hide trimmer panel' : 'Show trimmer panel'}
-              className={`workspace-icon-button ${showTrimInspector ? 'text-white' : ''}`}
-            >
-              <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          ) : undefined
-        }
         onGoHome={() => {
           if (file || result || processing) {
             reset();
@@ -668,7 +654,9 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                   label: tab.label,
                   disabled: extractAudio
                     ? tab.id === 'compress' || tab.id === 'format'
-                    : createsGif && (tab.id === 'compress' || tab.id === 'audio'),
+                    : sourceIsGif
+                      ? tab.id === 'compress' || tab.id === 'audio' || tab.id === 'trim'
+                      : createsGif && (tab.id === 'compress' || tab.id === 'audio'),
                 }))}
               />
 
@@ -851,7 +839,6 @@ export const VideoCompressor: React.FC<VideoCompressorProps> = ({ mode, initialT
                         onChange={(segs, mode) => {
                           setTrimSegments(segs);
                           setTrimCompileMode(mode);
-                          setEnableTrim(true);
                         }}
                       />
                     )}

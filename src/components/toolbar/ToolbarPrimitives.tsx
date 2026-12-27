@@ -281,6 +281,7 @@ export interface ToolbarNumberInputProps {
   step?: number;
   suffix?: string;
   tooltip?: string;
+  disabled?: boolean;
   onChange: (value: number) => void;
   className?: string;
 }
@@ -293,6 +294,7 @@ export const ToolbarNumberInput: React.FC<ToolbarNumberInputProps> = ({
   step = 1,
   suffix,
   tooltip,
+  disabled = false,
   onChange,
   className,
 }) => {
@@ -306,6 +308,7 @@ export const ToolbarNumberInput: React.FC<ToolbarNumberInputProps> = ({
         max={max}
         step={step}
         size="sm"
+        disabled={disabled}
         accent="#ececed"
         chipColor="#151615"
         onChange={onChange}

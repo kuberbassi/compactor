@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 describe('Markdown editor workflow', () => {
-  it('keeps wheel zoom within 60% and 250%', () => {
-    expect(nextPreviewZoom(1, 100_000)).toBe(0.6);
-    expect(nextPreviewZoom(1, -100_000)).toBe(2.5);
+  it('keeps wheel zoom within 40% and 400%', () => {
+    expect(nextPreviewZoom(1, 100_000)).toBe(0.4);
+    expect(nextPreviewZoom(1, -100_000)).toBe(4.0);
     expect(nextPreviewZoom(1, -100)).toBeGreaterThan(1);
     expect(nextPreviewZoom(1, 100)).toBeLessThan(1);
   });
