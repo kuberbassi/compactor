@@ -24,3 +24,10 @@ Run **Actions → Release → Run workflow** on the `release` branch and pick `m
 ## Secrets (optional until needed)
 - **Android signing (add all 4 together):** `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
 - **Optional Ed25519 checksum signing:** `UPDATE_SIGNING_PRIVATE_KEY` (generate with `node scripts/release/sign-checksums.mjs --generate` and back up in Bitwarden)
+
+
+## Ed25519 Checksum Signing Public Key
+Releases automatically sign `checksums-sha256.txt` → `checksums-sha256.txt.sig` using the repository's `UPDATE_SIGNING_PRIVATE_KEY` secret. Verify with:
+```sh
+node scripts/release/sign-checksums.mjs --verify checksums-sha256.txt checksums-sha256.txt.sig MCowBQYDK2VwAyEAkgVmRevFXRwEVkAEqSzNKOlebvJ714qiaRls8PsGMKk=
+```
