@@ -1,8 +1,40 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val keystoreProps = Properties().apply {
+    val propsFile = File(rootDir, "keystore.properties")
+    if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+}
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: keystoreProps.getProperty("storeFile")?.trim().orEmpty()
+val releaseKeystoreFile = if (releaseKeystorePath.isNotEmpty()) {
+    val candidate = File(releaseKeystorePath)
+    if (candidate.isAbsolute) candidate else File(rootDir, releaseKeystorePath)
+} else null
+val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: keystoreProps.getProperty("storePassword")?.trim().orEmpty()
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: keystoreProps.getProperty("keyAlias")?.trim().orEmpty()
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: keystoreProps.getProperty("keyPassword")?.trim().orEmpty()
+val hasReleaseSigning = releaseKeystoreFile != null &&
+    releaseKeystoreFile.exists() &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty()
+
+if (providers.gradleProperty("requireReleaseSigning").orNull == "true" && !hasReleaseSigning) {
+    error("Release signing credentials are missing. Set ANDROID_KEYSTORE_PATH (or ANDROID_KEYSTORE_BASE64 in CI), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.")
+}
+
+val appVersionName = providers.gradleProperty("appVersion").orElse("0.2.0").get()
+val appVersionCode = providers.gradleProperty("versionCode").orElse("2000").get().toInt()
 
 android {
     namespace = "app.compactor.android"
@@ -12,12 +44,26 @@ android {
         applicationId = "app.compactor.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 200
-        versionName = "0.2.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
@@ -27,8 +73,12 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // Keep R8 disabled until cold-launch verified on a real Android device with UniFFI/JNA keep rules.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

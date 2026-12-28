@@ -41,6 +41,10 @@ fi
 for pair in "aarch64-linux-android:arm64-v8a" "armv7-linux-androideabi:armeabi-v7a" "x86_64-linux-android:x86_64"; do
   TARGET="${pair%%:*}"
   ABI="${pair##*:}"
+  if [[ -n "${ANDROID_ABIS:-}" && " ${ANDROID_ABIS} " != *" ${ABI} "* ]]; then
+    echo "Skipping ${ABI} (ANDROID_ABIS=${ANDROID_ABIS})"
+    continue
+  fi
   echo "Building compactor-mobile (${PROFILE}) for ${TARGET} -> ${ABI}..."
   cargo build --manifest-path "$MANIFEST" --target "$TARGET" --lib "${CARGO_FLAGS[@]}"
   mkdir -p "${JNILIBS_ROOT}/${ABI}"
