@@ -138,3 +138,12 @@ License: [AGPL-3.0-only](LICENSE)
 
 
 Copyright © 2026 Kuber Bassi. Original project source code is licensed under the [GNU Affero General Public License v3.0 only](LICENSE). Third-party components and assets retain their own licenses and notices.
+
+
+## Android keystore recovery
+
+If you need to restore `compactor-release.jks` from your `ANDROID_KEYSTORE_BASE64` backup (PowerShell):
+
+```powershell
+[IO.File]::WriteAllBytes("C:\path\to\compactor-release.jks", [Convert]::FromBase64String("PASTE_BASE64_HERE"))
+```
