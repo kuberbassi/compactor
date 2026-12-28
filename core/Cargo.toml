@@ -34,7 +34,7 @@ lopdf = { version = "0.42", features = ["wasm_js"] }
 
 [dev-dependencies]
 # Used only by tests to decode our output and verify it pixel-for-pixel.
-png = "0.17"
+png = "0.18"
 
 [profile.release]
 opt-level = 3
