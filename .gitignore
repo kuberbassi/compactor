@@ -68,3 +68,10 @@ android/app/src/main/jniLibs/
 android/app/src/main/java/uniffi/
 *.keystore
 *.jks
+
+# Local AI agent instructions & skills
+AGENTS.md
+AGENT.md
+CLAUDE.md
+.agents/
+.claude/
