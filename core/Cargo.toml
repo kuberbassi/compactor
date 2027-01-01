@@ -24,7 +24,7 @@ crc32fast = "1"
 color_quant = "1.1"
 zopfli = { version = "0.8", optional = true }
 rayon = { version = "1.12", optional = true }
-sha2 = "0.10"
+sha2 = "0.11"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 lopdf = "0.42"
 
